@@ -596,6 +596,25 @@
       r.addEventListener('result', function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; dbgNote('speech result "' + t.slice(-40) + '"'); });
       r.addEventListener('error', function (e) { dbgNote('speech error ' + (e && e.error)); });
       r.addEventListener('end', function () { ended = true; clearTimeout(endT); dbgNote('speech end'); });
+      // iOS repeats earlier words in later results (each new result can hold the whole text so far), which the screens
+      // add up into duplicated text. Hand the screens a cleaned list: a result that the next one already contains is dropped.
+      var userResult = null;
+      r.onresult = function (e) {
+        if (!userResult) return;
+        var list = [];
+        for (var i = 0; i < e.results.length; i++) list.push({ t: e.results[i][0].transcript, f: e.results[i].isFinal });
+        var norm = function (x) { return String(x).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); };
+        var out = [];
+        list.forEach(function (it) {
+          var n = norm(it.t); if (!n) return;
+          while (out.length && n.indexOf(norm(out[out.length - 1].t)) === 0) out.pop();     // new one repeats the previous: keep the new one
+          if (out.length && norm(out[out.length - 1].t).indexOf(n) === 0) return;            // previous already holds it
+          out.push(it);
+        });
+        var res = out.map(function (it) { var alt = [{ transcript: it.t, confidence: 1 }]; alt.isFinal = it.f; return alt; });
+        try { userResult.call(r, { results: res, resultIndex: Math.max(0, res.length - 1), type: 'result' }); } catch (err) { console.error(err); }
+      };
+      Object.defineProperty(r, 'onresult', { configurable: true, get: function () { return userResult; }, set: function (f) { userResult = f; } });
       var stop0 = r.stop.bind(r), abort0 = r.abort.bind(r);
       r.stop = function () {
         dbgNote('speech stop()'); try { stop0(); } catch (e) {}
