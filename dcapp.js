@@ -552,7 +552,15 @@
     var vv = window.visualViewport, s = document.getElementById('stage'); if (!vv || !s) return;
     var gap = window.innerHeight - vv.height, open = gap > 80 && !sideways();
     if (open !== kbOpen) { kbOpen = open; s.classList.toggle('kb', open); }
-    s.style.bottom = open ? Math.round(gap) + 'px' : '';
+    // Lift the screen only as far as the focused field needs to clear the keyboard (a search field at the top of a sheet
+    // stays put, a note field at the bottom rises just above the keys); lists get the rest as bottom padding (--kb)
+    var lift = 0, el = document.activeElement;
+    if (open && el && s.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.nodeName)) {
+      var cur = parseFloat(s.style.bottom) || 0, bottom = el.getBoundingClientRect().bottom + cur;
+      lift = Math.max(0, Math.min(gap, bottom + 16 - (window.innerHeight - gap)));
+    }
+    s.style.bottom = lift ? Math.round(lift) + 'px' : '';
+    s.style.setProperty('--kb', open ? Math.round(gap - lift) + 'px' : '0px');
     if (open && (vv.offsetTop || window.scrollY)) window.scrollTo(0, 0);
   }
   function scrollerFor(el, axis, delta) {
@@ -601,11 +609,11 @@
   function start() {
     stage = document.getElementById('stage');
     orient();
-    window.addEventListener('resize', orientSoon); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
-    ['touchstart', 'touchend', 'pointerdown', 'click'].forEach(function (t) { window.addEventListener(t, dbgEvent, { capture: true, passive: true }); });
+    ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture', 'click'].forEach(function (t) { window.addEventListener(t, dbgEvent, { capture: true, passive: true }); });
     window.addEventListener('click', function (e) { if (dbgOn()) setTimeout(function () { dbgLog[0] = (dbgLog[0] || '') + (e.defaultPrevented ? ' [prevented later]' : ''); dbgPaint(); }, 0); }, false);
     window.addEventListener('resize', function () { setTimeout(dbgPaint, 100); }); setInterval(function () { if (dbg) dbgPaint(); }, 1000);
     setTimeout(dbgPaint, 500);

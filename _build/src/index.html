@@ -35,6 +35,7 @@ body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-ser
 [data-proto-statusbar]{display:none!important}
 /* lists stop at their ends instead of dragging the screen behind them (iOS keyboard open) */
 #stage *{overscroll-behavior:contain}
+#stage.kb [data-search-list]{padding-bottom:calc(28px + var(--kb,0px))!important}
 #stage.land{top:0;max-width:none;border-radius:0}
 #turnup{display:none;position:fixed;inset:0;z-index:4000;background:#FFFFFF;color:#141815;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;font-family:Inter,system-ui,sans-serif}
 body.turnup #turnup{display:flex}
