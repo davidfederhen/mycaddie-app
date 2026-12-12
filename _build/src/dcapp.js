@@ -146,7 +146,13 @@
     function wrap(fn) {
       if (typeof fn !== 'function') return fn;
       var w = wraps.get(fn);
-      if (!w) { w = function () { if (App.activeName() !== name) return; return fn.apply(this, arguments); }; wraps.set(fn, w); }
+      if (!w) { w = function (ev) {
+        if (App.activeName() !== name) return;
+        // Phones capture a finger on the element it touched; moving that capture to <body> (swipe rows do) fires a
+        // lostpointercapture on the row that the screens would take as "finger lifted". Only body's own loss counts.
+        if (ev && ev.type === 'lostpointercapture' && ev.target !== document.body && ev.target !== document.documentElement) return;
+        return fn.apply(this, arguments);
+      }; wraps.set(fn, w); }
       return w;
     }
     function layer() { var l = App.layerOf(name); return l || document; }
@@ -572,6 +578,27 @@
     if (kbAxis === 'y' && !scrollerFor(e.target, 'y', dy) && e.cancelable) e.preventDefault();
     kbX = e.touches[0].clientX; kbY = e.touches[0].clientY;
   }
+  // ---- Dictation (iOS): log what the speech recogniser does to the readout, and make sure stop() always ends it
+  // (iOS sometimes never fires 'end', which left the mic stuck on)
+  function dbgNote(msg) { if (!dbgOn()) return; dbgLog.unshift(msg); dbgLog = dbgLog.slice(0, 10); dbgPaint(); }
+  (function () {
+    var SR0 = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR0) return;
+    function SR() {
+      var r = new SR0(), ended = false, endT = 0;
+      ['start', 'audiostart', 'speechstart', 'speechend', 'audioend', 'nomatch'].forEach(function (t) { r.addEventListener(t, function () { dbgNote('speech ' + t); }); });
+      r.addEventListener('result', function (e) { var t = ''; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; dbgNote('speech result "' + t.slice(-40) + '"'); });
+      r.addEventListener('error', function (e) { dbgNote('speech error ' + (e && e.error)); });
+      r.addEventListener('end', function () { ended = true; clearTimeout(endT); dbgNote('speech end'); });
+      var stop0 = r.stop.bind(r), abort0 = r.abort.bind(r);
+      r.stop = function () {
+        dbgNote('speech stop()'); try { stop0(); } catch (e) {}
+        clearTimeout(endT);
+        endT = setTimeout(function () { if (ended) return; try { abort0(); } catch (e) {} ended = true; dbgNote('speech end (forced)'); if (typeof r.onend === 'function') r.onend(new Event('end')); }, 1200);
+      };
+      return r;
+    }
+    window.SpeechRecognition = SR; window.webkitSpeechRecognition = SR;
+  })();
   function start() {
     stage = document.getElementById('stage');
     orient();
