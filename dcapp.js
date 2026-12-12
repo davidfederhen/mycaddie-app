@@ -207,12 +207,11 @@
       orientMode = mode;
       s.classList.toggle('rot', mode === 'rot'); s.classList.toggle('land', mode === 'land');
       s.style.width = s.style.height = s.style.transform = '';
-      if (mode === 'rot') {
-        s.style.width = window.innerHeight + 'px'; s.style.height = window.innerWidth + 'px';
-        s.style.transform = devAngle() === 270 ? 'rotate(90deg) translateY(-100%)' : 'rotate(-90deg) translateX(-100%)';
-      }
+      // Sideways outside the media viewer: home-screen web apps can't lock to portrait and a counter-rotated page gets
+      // its finger directions wrong, so we ask to turn the phone upright instead (David chose this, 2026-12-12)
+      document.body.classList.toggle('turnup', mode === 'rot');
       Object.keys(window.__dcHosts || {}).forEach(function (k) { try { window.__dcHosts[k].forceUpdate(); } catch (e) {} });
-    } else if (mode === 'rot') { s.style.width = window.innerHeight + 'px'; s.style.height = window.innerWidth + 'px'; }
+    }
     s.style.setProperty('--dcz', String(stageW() / 390));
   }
   var orientQueued = false;
