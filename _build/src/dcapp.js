@@ -186,21 +186,38 @@
     return a;
   }
   function sideways() { return window.matchMedia('(pointer: coarse)').matches && window.innerWidth > window.innerHeight; }
+  // A screen showing its own full-screen landscape view (Home's media viewer: an open dialog on the top screen) gets the
+  // real landscape screen, untransformed: iOS doesn't deliver taps reliably inside a rotated page.
+  function landView() {
+    var t = stack[stack.length - 1];
+    return !!(t && LANDVIEW[t.name] && t.el.querySelector(LANDVIEW[t.name]));
+  }
+  var LANDVIEW = { Main: '[role="dialog"][aria-modal="true"]' };
+  var orientMode = '';
   function orient() {
     var s = document.getElementById('stage'); if (!s) return;
-    if (!sideways()) { s.classList.remove('rot'); s.style.width = s.style.height = s.style.transform = ''; }
-    else {
-      s.classList.add('rot');
-      s.style.width = window.innerHeight + 'px'; s.style.height = window.innerWidth + 'px';
-      s.style.transform = devAngle() === 270 ? 'rotate(90deg) translateY(-100%)' : 'rotate(-90deg) translateX(-100%)';
-    }
-    s.style.setProperty('--dcz', String((s.clientWidth || 390) / 390));
+    var mode = !sideways() ? 'portrait' : landView() ? 'land' : 'rot';
+    if (mode !== orientMode) {
+      orientMode = mode;
+      s.classList.toggle('rot', mode === 'rot'); s.classList.toggle('land', mode === 'land');
+      s.style.width = s.style.height = s.style.transform = '';
+      if (mode === 'rot') {
+        s.style.width = window.innerHeight + 'px'; s.style.height = window.innerWidth + 'px';
+        s.style.transform = devAngle() === 270 ? 'rotate(90deg) translateY(-100%)' : 'rotate(-90deg) translateX(-100%)';
+      }
+      Object.keys(window.__dcHosts || {}).forEach(function (k) { try { window.__dcHosts[k].forceUpdate(); } catch (e) {} });
+    } else if (mode === 'rot') { s.style.width = window.innerHeight + 'px'; s.style.height = window.innerWidth + 'px'; }
+    s.style.setProperty('--dcz', String(stageW() / 390));
   }
+  var orientQueued = false;
+  function orientSoon() { if (orientQueued) return; orientQueued = true; requestAnimationFrame(function () { orientQueued = false; orient(); }); }
   function viewerTurn() {
-    return sideways() && devAngle() === 270 ? 'translateY(' + stageH() + 'px) rotate(-90deg)' : 'translateX(' + stageW() + 'px) rotate(90deg)';
+    if (orientMode === 'land') return 'none';
+    return orientMode === 'rot' && devAngle() === 270 ? 'translateY(' + stageH() + 'px) rotate(-90deg)' : 'translateX(' + stageW() + 'px) rotate(90deg)';
   }
-  function stageW() { var s = document.getElementById('stage'); return (s && s.clientWidth) || 390; }
-  function stageH() { var s = document.getElementById('stage'); return (s && s.clientHeight) || 844; }
+  // Board size in the screens' terms: the phone's portrait width and height, however it's held
+  function stageW() { var s = document.getElementById('stage'); return s ? Math.min(s.clientWidth, s.clientHeight) || 390 : 390; }
+  function stageH() { var s = document.getElementById('stage'); return s ? Math.max(s.clientWidth, s.clientHeight) || 844 : 844; }
   var defs = {};
   function getDef(name) {
     if (defs[name]) return defs[name];
@@ -458,7 +475,8 @@
   function start() {
     stage = document.getElementById('stage');
     orient();
-    window.addEventListener('resize', orient); window.addEventListener('orientationchange', function () { setTimeout(orient, 50); });
+    window.addEventListener('resize', orient); window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     var first = (location.hash || '').replace('#', '');
     go(window.DC_SCREENS[first] ? first : (CFG.start || 'Main'));
