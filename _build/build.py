@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Build the myCaddie phone app from the design canvas.
+
+Usage: python3 build.py <canvas_project_dir> <assets_dir> <out_dir>
+  canvas_project_dir: the canvas's project/ folder (*.dc.html + canvas.json), downloaded unchanged
+  assets_dir:         canvas assets named by their id (e.g. e3bdf....json)
+  out_dir:            the finished app (index.html, screens.js, ...) ready for GitHub Pages
+
+The canvas files are NOT edited by hand: every app-only change is a rule below, so a rebuild after any canvas
+change gives the same app. App-only rules:
+  - screens fill the phone (390x844 board size -> 100%)
+  - the simulated status bar is hidden by the shell's CSS (the phone shows its real one)
+  - keyframe names used by several screens with different meanings get a per-screen suffix
+  - canvas asset URLs (/_blob/<id>) point at the bundled copy (assets/<id>.<ext>)
+"""
+import json, os, re, shutil, sys, hashlib, datetime
+
+SKIP = {'Workbench'}                      # design sandbox, not part of the app
+TABS = ['Main', 'Stats', 'Play', 'Caddie', 'Profile']
+SHEETS = ['Club', 'Course']               # pages of Play's course sheet (switch in place, Play shows behind)
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def parse(path):
+    s = open(path, encoding='utf-8').read()
+    a, b = s.index('<x-dc>') + 6, s.rindex('</x-dc>')
+    inner = s[a:b]
+    helmet = ''
+    m = re.search(r'<helmet>([\s\S]*?)</helmet>', inner)
+    if m:
+        helmet = m.group(1)
+        inner = inner[:m.start()] + inner[m.end():]
+    m = re.search(r'<script type="text/x-dc" data-dc-script([^>]*)>([\s\S]*?)</script>', s)
+    js = m.group(2) if m else ''
+    props = {}
+    pm = re.search(r"data-props='([^']*)'", m.group(1)) if m else None
+    if not pm and m:
+        pm = re.search(r'data-props="([^"]*)"', m.group(1))
+    if pm:
+        raw = pm.group(1).replace('&quot;', '"').replace('&#39;', "'").replace('&amp;', '&')
+        try:
+            props = json.loads(raw)
+        except Exception as e:
+            print('  ! props not parsed in', path, e)
+    css = '\n'.join(re.findall(r'<style[^>]*>([\s\S]*?)</style>', helmet))
+    title = re.search(r'<title>([^<]*)</title>', s)
+    return dict(template=inner, js=js, props=props, css=css, title=title.group(1) if title else '')
+
+
+def main(src, assets, out):
+    names = sorted(f[:-8] for f in os.listdir(src) if f.endswith('.dc.html') and f[:-8] not in SKIP)
+    screens = {n: parse(os.path.join(src, n + '.dc.html')) for n in names}
+
+    # keyframes defined differently by several screens -> make them per screen
+    kf = {}
+    for n, sc in screens.items():
+        for m in re.finditer(r'@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*)\s*\}', sc['css']):
+            kf.setdefault(m.group(1), {})[n] = re.sub(r'\s+', '', m.group(2))
+    clash = [k for k, v in kf.items() if len(set(v.values())) > 1]
+    for n, sc in screens.items():
+        for k in clash:
+            if n in kf[k]:
+                pat = re.compile(r'(?<![\w-])' + re.escape(k) + r'(?![\w-])')
+                for part in ('css', 'template', 'js'):
+                    sc[part] = pat.sub(k + '__' + n, sc[part])
+    if clash:
+        print('  renamed per-screen keyframes:', ', '.join(clash))
+
+    # Canvas bug fixes the app needs (also worth fixing on the canvas; harmless once fixed there):
+    # swipe-back cancels "whatever started under the finger" with a synthetic pointercancel, which its own window
+    # listener also catches, so a finger swipe-back always cancelled itself (trackpad swipes weren't affected)
+    for n, sc in screens.items():
+        sc['js'] = sc['js'].replace('if (ev.pointerId !== id) return; off(); if (!on) return;',
+                                    'if (ev.pointerId !== id || !ev.isTrusted) return; off(); if (!on) return;')
+
+    # fill the phone instead of the 390x844 board
+    for n, sc in screens.items():
+        t, c = re.subn(r'(<div data-ch-root=""[^>]*?style="[^"]*?)width: 390px; height: 844px;', r'\1width: 100%; height: 100%;', sc['template'], count=1)
+        if not c:
+            t, c = re.subn(r'width: 390px; height: 844px;', 'width: 100%; height: 100%;', sc['template'], count=1)
+        if not c:
+            print('  ! no 390x844 root found in', n)
+        sc['template'] = t
+
+    # board-size numbers in code (Home's full-screen viewer) -> the phone's real size
+    for n, sc in screens.items():
+        j = sc['js']
+        j = j.replace("'translateX(390px) rotate(90deg)'", "'translateX(' + DCW() + 'px) rotate(90deg)'")
+        j = j.replace("'390px'", "(DCW() + 'px')").replace("'844px'", "(DCH() + 'px')")
+        j = j.replace('844 : 390', 'DCH() : DCW()').replace('390 / 318', 'DCW() / 318')
+        j = j.replace('Math.min(812 / 318, 366 / 214)', 'Math.min((DCH() - 32) / 318, (DCW() - 24) / 214)')
+        sc['js'] = j
+        sc['template'] = sc['template'].replace('<svg width="390" ', '<svg width="100%" ')
+        left = re.findall(r'.{30}\b(?:390|844)\b.{30}', j)
+        if left:
+            print('  ! board-size numbers left in', n, left[:3])
+
+    # canvas assets
+    os.makedirs(os.path.join(out, 'assets'), exist_ok=True)
+    used = set()
+    for n, sc in screens.items():
+        for part in ('template', 'js', 'css'):
+            for bid in re.findall(r'/_blob/([0-9a-f]{16,})', sc[part]):
+                used.add(bid)
+    blobmap = {}
+    for bid in used:
+        hit = [f for f in os.listdir(assets) if f.split('.')[0] == bid]
+        if not hit:
+            print('  ! asset missing locally:', bid)
+            continue
+        shutil.copy(os.path.join(assets, hit[0]), os.path.join(out, 'assets', hit[0]))
+        blobmap[bid] = 'assets/' + hit[0]
+    for n, sc in screens.items():
+        for part in ('template', 'js', 'css'):
+            sc[part] = re.sub(r'/_blob/([0-9a-f]{16,})', lambda m: blobmap.get(m.group(1), m.group(0)), sc[part])
+
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+    data = {n: {k: sc[k] for k in ('template', 'js', 'props', 'css', 'title')} for n, sc in screens.items()}
+    cfg = {'tabs': TABS, 'sheets': SHEETS, 'start': 'Main', 'built': stamp}
+    body = 'window.DC_APP=' + json.dumps(cfg) + ';\nwindow.DC_SCREENS=' + json.dumps(data, ensure_ascii=False) + ';\n'
+    open(os.path.join(out, 'screens.js'), 'w', encoding='utf-8').write(body)
+
+    # shell files
+    for f in os.listdir(os.path.join(HERE, 'src')):
+        p = os.path.join(HERE, 'src', f)
+        if os.path.isfile(p):
+            shutil.copy(p, os.path.join(out, f))
+    # cache version for the service worker = hash of everything shipped
+    h = hashlib.sha256()
+    for root, _, files in sorted(os.walk(out)):
+        for f in sorted(files):
+            if f != 'sw.js':
+                h.update(open(os.path.join(root, f), 'rb').read())
+    ver = h.hexdigest()[:12]
+    sw = os.path.join(out, 'sw.js')
+    if os.path.exists(sw):
+        t = open(sw).read(); open(sw, 'w').write(t.replace('__VERSION__', ver))
+    idx = os.path.join(out, 'index.html')
+    t = open(idx).read(); open(idx, 'w').write(t.replace('__BUILT__', stamp).replace('__VERSION__', ver))
+    print('built %d screens -> %s (version %s)' % (len(screens), out, ver))
+
+
+if __name__ == '__main__':
+    main(*sys.argv[1:4])

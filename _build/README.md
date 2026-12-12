@@ -1,0 +1,28 @@
+# myCaddie phone app build
+
+The phone app is GENERATED from the design canvas. The canvas stays the single source of truth: never edit the
+generated app by hand. Change the canvas, rebuild, publish.
+
+## Files
+- `build.py`: canvas `project/*.dc.html` + canvas assets -> finished app folder (index.html, screens.js, ...).
+  All app-only adjustments are rules in this script (see its docstring), so they survive every rebuild.
+- `src/dcapp.js`: the app runtime. Renders the canvas screen format ({{holes}}, sc-if, sc-for, DCLogic classes)
+  with React 18, plus the screen stack (push / back / tab switch / swipe-back showing the real previous screen).
+- `src/index.html`, `manifest.webmanifest`, `sw.js` (offline, network-first), icons, React UMD builds.
+- `icon.svg` + `icons.js`: app icon source and renderer (headless Chrome via Playwright).
+
+## Rebuild (what Claude does on "update the app")
+1. Download the canvas files unchanged (artifact b5e353c1-3398-464d-8603-ccd8f2ebe7ee, read_file with paths
+   project/*.dc.html + project/canvas.json) into `<canvas>/project/`.
+2. Put canvas assets in `<canvas>/assets/<asset id>.<ext>` (course data = /mnt/project-files/data/app/courses-de.app-v1.json,
+   asset id e3bdf1509eebb69b9456ed30b526b755; check list_assets for new ones).
+3. `python3 build.py <canvas>/project <canvas>/assets <out>`; read its warnings (renamed keyframes, sizes left, missing assets).
+4. Test with Playwright at 393x852 (iPhone 15) and 430x932 (Pro Max); then publish <out> to the GitHub Pages repo.
+
+## Runtime rules worth knowing
+- Screens in `TABS` switch instantly; others slide in from the right; going back slides out.
+- `SHEETS` (Club, Course) are pages of Play's course sheet: they switch in place and the screen below shows dimmed.
+- Each screen's code gets its own `document`/`window`: lookups stay inside that screen, global listeners only fire
+  while it's on top. Coming back to a screen rebuilds it from localStorage (keeps scroll position).
+- The canvas' simulated status bar is hidden; the stage starts 50px above the safe area so headers sit under the clock.
+- Canvas bug patched in build: finger swipe-back cancelled itself (synthetic pointercancel); fix it on the canvas too.

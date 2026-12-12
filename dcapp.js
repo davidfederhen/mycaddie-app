@@ -1,0 +1,449 @@
+/* myCaddie phone app runtime.
+   Renders the design canvas screens (.dc.html, bundled into screens.js by build.py) as one app:
+   - a small template engine that follows the Design canvas format ({{holes}}, sc-if, sc-for, events, DCLogic classes)
+   - a screen stack with native-feeling transitions (push slides in from the right, back slides out, tabs switch instantly)
+   - swipe-back reveals the REAL previous screen underneath
+   Nothing here is screen specific: change a screen on the canvas, rebuild, and the app follows. */
+(function () {
+  'use strict';
+  var React = window.React, ReactDOM = window.ReactDOM, h = React.createElement;
+
+  // ---------------------------------------------------------------- template engine
+  var CE = 'sc-camel-';
+  var RAW = { select: 'sc-raw-select', table: 'sc-raw-table', tbody: 'sc-raw-tbody', thead: 'sc-raw-thead', tfoot: 'sc-raw-tfoot', tr: 'sc-raw-tr', td: 'sc-raw-td', th: 'sc-raw-th', caption: 'sc-raw-caption' };
+  var UNRAW = {}; Object.keys(RAW).forEach(function (k) { UNRAW[RAW[k]] = k; });
+  var BOOL = new Set('allowFullScreen async autoFocus autoPlay checked controls default defer disabled disablePictureInPicture disableRemotePlayback formNoValidate hidden itemScope loop multiple muted noModule noValidate open playsInline readOnly required reversed scoped seamless selected'.split(' '));
+  var EV = { onclick: 'onClick', onchange: 'onChange', oninput: 'onInput', onsubmit: 'onSubmit', onkeydown: 'onKeyDown', onkeyup: 'onKeyUp', onkeypress: 'onKeyPress', onmousedown: 'onMouseDown', onmouseup: 'onMouseUp', onmouseenter: 'onMouseEnter', onmouseleave: 'onMouseLeave', onfocus: 'onFocus', onblur: 'onBlur', ondoubleclick: 'onDoubleClick', oncontextmenu: 'onContextMenu', onmousemove: 'onMouseMove', onmouseover: 'onMouseOver', onmouseout: 'onMouseOut', onpointerdown: 'onPointerDown', onpointerup: 'onPointerUp', onpointermove: 'onPointerMove', onpointerenter: 'onPointerEnter', onpointerleave: 'onPointerLeave', onpointercancel: 'onPointerCancel', onpointerover: 'onPointerOver', onpointerout: 'onPointerOut', ongotpointercapture: 'onGotPointerCapture', onlostpointercapture: 'onLostPointerCapture', ontouchstart: 'onTouchStart', ontouchend: 'onTouchEnd', ontouchmove: 'onTouchMove', ontouchcancel: 'onTouchCancel', ondragstart: 'onDragStart', ondragend: 'onDragEnd', ondragenter: 'onDragEnter', ondragleave: 'onDragLeave', ondragover: 'onDragOver', onanimationstart: 'onAnimationStart', onanimationend: 'onAnimationEnd', onanimationiteration: 'onAnimationIteration', ontransitionend: 'onTransitionEnd', onscroll: 'onScroll', onwheel: 'onWheel' };
+  var UT = '(?:=\\s*"[^"]*"|=\\s*\'[^\']*\'|=(?!\\s*["\'])|[^>=])*';
+  var UN = new RegExp('(<!---?>|<!--[\\s\\S]*?--!?>)|(<(script|style|textarea|title)(?=[\\s/>])' + UT + '>)([\\s\\S]*?<\\/\\3(?=[\\s/>])[^>]*>)|<[a-zA-Z][^\\s/>]*(?=[\\s/>])' + UT + '>', 'gi');
+  var ZN = /=\s*"[^"]*"|=\s*'[^']*'|(\s)([a-z]+[A-Z][A-Za-z0-9]*)(?=\s*=)/g;
+  function camelize(s) { return s.replace(/-([a-z])/g, function (m, c) { return c.toUpperCase(); }); }
+  function keepCase(html) {
+    var fix = function (t) { return t.replace(ZN, function (r, o, s) { return s === undefined ? r : o + CE + s.replace(/[A-Z]/g, function (c) { return '-' + c.toLowerCase(); }); }); };
+    return html.replace(UN, function (t, r, o, s, i) { return r !== undefined ? t : o ? fix(o) + i : fix(t); });
+  }
+  function prep(html) {
+    html = keepCase(html);
+    Object.keys(RAW).forEach(function (k) { html = html.replace(new RegExp('(</?)' + k + '(?=[\\s>])', 'gi'), '$1' + RAW[k]); });
+    return html;
+  }
+  function lookup(scope, path) {
+    path = path.trim();
+    if (path === 'true') return true; if (path === 'false') return false; if (path === 'null') return null; if (path === 'undefined') return undefined;
+    if (/^-?\d+(\.\d+)?$/.test(path)) return Number(path);
+    if (/^(['"]).*\1$/.test(path)) return path.slice(1, -1);
+    var parts = path.split('.'), v = scope;
+    for (var i = 0; i < parts.length; i++) { if (v == null) return undefined; v = v[parts[i]]; }
+    return v;
+  }
+  function getter(text) {
+    if (text.indexOf('{{') < 0) return function () { return text; };
+    var whole = text.match(/^\s*\{\{([\s\S]+?)\}\}\s*$/);
+    if (whole) { var p = whole[1]; return function (s) { return lookup(s, p); }; }
+    var parts = text.split(/\{\{([\s\S]+?)\}\}/g);
+    return function (s) { return parts.map(function (x, i) { if (!(i & 1)) return x; var v = lookup(s, x); return v == null ? '' : v; }).join(''); };
+  }
+  function parseStyle(str) {
+    var o = {};
+    String(str).split(';').forEach(function (d) {
+      var i = d.indexOf(':'); if (i < 0) return;
+      var k = d.slice(0, i).trim(), v = d.slice(i + 1).trim(); if (!k) return;
+      o[k.indexOf('--') === 0 ? k : camelize(k)] = v;
+    });
+    return o;
+  }
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  function attrGetters(el) {
+    var out = [], svg = el.namespaceURI === SVGNS;
+    Array.prototype.forEach.call(el.attributes, function (a) {
+      var n = a.name, v = a.value;
+      if (n.indexOf(CE) === 0) n = camelize(n.slice(CE.length));
+      if (n === 'hint-size' || n.indexOf('hint-placeholder') === 0) return;
+      if (n === 'class') n = 'className';
+      else if (n === 'for') n = 'htmlFor';
+      else if (n === 'xlink:href') n = 'xlinkHref';
+      else if (svg && n.indexOf('-') > 0 && n.indexOf('data-') !== 0 && n.indexOf('aria-') !== 0) n = camelize(n);
+      else if (/^on/i.test(n)) n = EV[n.toLowerCase()] || ('on' + n[2].toUpperCase() + n.slice(3));
+      if (n === 'checked' && el.localName === 'input' && v.indexOf('{{') < 0) { out.push(['defaultChecked', function () { return true; }]); return; }
+      if (v === '' && BOOL.has(n)) { out.push([n, function () { return true; }]); return; }
+      out.push([n, getter(v)]);
+    });
+    return out;
+  }
+  function compileText(node) {
+    var t = node.nodeValue || '';
+    if (t.indexOf('{{') < 0) { if (!t.trim() && t.indexOf(' ') < 0) return null; return function () { return t; }; }
+    var parts = t.split(/\{\{([\s\S]+?)\}\}/g);
+    var par = node.parentNode, inSvgText = par && par.namespaceURI === SVGNS && /^(text|tspan|textPath|a)$/.test(par.localName);
+    return function (s, k) {
+      return h(React.Fragment, { key: k }, parts.map(function (x, i) {
+        if (!(i & 1)) return x;
+        var v = lookup(s, x);
+        if (v == null || typeof v === 'boolean') return null;
+        if (React.isValidElement(v) || Array.isArray(v)) return h(React.Fragment, { key: i }, v);
+        return h(inSvgText ? 'tspan' : 'span', { key: i, className: 'sc-interp' }, String(v));
+      }));
+    };
+  }
+  function compileChildren(node) { var a = []; node.childNodes.forEach(function (c) { var f = compileNode(c); if (f) a.push(f); }); return a; }
+  function renderAll(fns, s) { return fns.map(function (f, i) { return f(s, i); }); }
+  function compileNode(node) {
+    if (node.nodeType === 3) return compileText(node);
+    if (node.nodeType !== 1) return null;
+    var tag = node.localName;
+    if (tag === 'sc-if') {
+      var cond = getter(node.getAttribute('value') || ''), kids = compileChildren(node);
+      return function (s, k) { return cond(s) ? h(React.Fragment, { key: k }, renderAll(kids, s)) : null; };
+    }
+    if (tag === 'sc-for') {
+      var list = getter(node.getAttribute('list') || ''), as = node.getAttribute('as') || 'item', body = compileChildren(node);
+      return function (s, k) {
+        var arr = list(s); if (!Array.isArray(arr)) arr = [];
+        return h(React.Fragment, { key: k }, arr.map(function (it, i) {
+          var sc = Object.assign({}, s); sc[as] = it; sc.$index = i;
+          return h(React.Fragment, { key: i }, renderAll(body, sc));
+        }));
+      };
+    }
+    if (tag === 'sc-helmet' || tag === 'helmet' || tag === 'script') return null;
+    var real = UNRAW[tag] || node.localName;
+    var getters = attrGetters(node);
+    var taText = real === 'textarea' && node.textContent.indexOf('{{') >= 0 ? getter(node.textContent) : null;
+    var kids = taText ? [] : compileChildren(node);
+    return function (s, k) {
+      var p = { key: k };
+      for (var i = 0; i < getters.length; i++) {
+        var n = getters[i][0], v = getters[i][1](s);
+        if (n === 'style' && typeof v === 'string') v = parseStyle(v);
+        if (n.indexOf('on') === 0 && n.length > 2 && n[2] === n[2].toUpperCase() && typeof v !== 'function') continue;
+        if ((n === 'value' || n === 'checked') && v === undefined) v = n === 'checked' ? false : '';
+        p[n] = v;
+      }
+      if (taText && !('value' in p)) { p.defaultValue = String(taText(s)); }
+      return h.apply(null, [real, p].concat(renderAll(kids, s)));
+    };
+  }
+  function compileTemplate(html) {
+    var t = document.createElement('template');
+    t.innerHTML = prep(html);
+    var fns = compileChildren(t.content);
+    return function (s) { return renderAll(fns, s); };
+  }
+
+  // ---------------------------------------------------------------- logic classes
+  function DCLogic(props) { this.props = props || {}; this.state = {}; }
+  DCLogic.prototype.setState = function (p, cb) { if (this.__host) this.__host.__setLogicState(p, cb); };
+  DCLogic.prototype.forceUpdate = function (cb) { if (this.__host) this.__host.forceUpdate(cb); };
+  DCLogic.prototype.componentDidMount = function () {};
+  DCLogic.prototype.componentDidUpdate = function () {};
+  DCLogic.prototype.componentWillUnmount = function () {};
+  DCLogic.prototype.renderVals = function () { return {}; };
+
+  // Every screen's code sees its own `document` and `window`: lookups stay inside that screen (several screens can be
+  // mounted at once in the stack), and global listeners only fire while the screen is on top.
+  function scopedGlobals(name) {
+    var wraps = new WeakMap();
+    function wrap(fn) {
+      if (typeof fn !== 'function') return fn;
+      var w = wraps.get(fn);
+      if (!w) { w = function () { if (App.activeName() !== name) return; return fn.apply(this, arguments); }; wraps.set(fn, w); }
+      return w;
+    }
+    function layer() { var l = App.layerOf(name); return l || document; }
+    var docOver = {
+      querySelector: function (s) { return layer().querySelector(s); },
+      querySelectorAll: function (s) { return layer().querySelectorAll(s); },
+      getElementById: function (id) { return layer().querySelector('#' + CSS.escape(id)); },
+      addEventListener: function (t, fn, o) { document.addEventListener(t, wrap(fn), o); },
+      removeEventListener: function (t, fn, o) { document.removeEventListener(t, wraps.get(fn) || fn, o); }
+    };
+    function proxy(target, over) {
+      return new Proxy(target, {
+        get: function (t, k) {
+          if (Object.prototype.hasOwnProperty.call(over, k)) return over[k];
+          var v = t[k];
+          if (typeof v === 'function' && typeof k === 'string' && /^[a-z]/.test(k)) return v.bind(t);
+          return v;
+        },
+        set: function (t, k, v) { t[k] = v; return true; }
+      });
+    }
+    var doc = proxy(document, docOver);
+    var winOver = {
+      document: doc,
+      addEventListener: function (t, fn, o) { window.addEventListener(t, wrap(fn), o); },
+      removeEventListener: function (t, fn, o) { window.removeEventListener(t, wraps.get(fn) || fn, o); }
+    };
+    var win = proxy(window, winOver);
+    winOver.window = win; winOver.self = win; winOver.globalThis = win;
+    return { window: win, document: doc };
+  }
+
+  function stageW() { var s = document.getElementById('stage'); return (s && s.clientWidth) || 390; }
+  function stageH() { var s = document.getElementById('stage'); return (s && s.clientHeight) || 844; }
+  var defs = {};
+  function getDef(name) {
+    if (defs[name]) return defs[name];
+    var src = window.DC_SCREENS[name]; if (!src) throw new Error('Unknown screen ' + name);
+    var g = scopedGlobals(name), Cls = null, err = null;
+    try {
+      Cls = new Function('DCLogic', 'StreamableLogic', 'React', 'window', 'document', 'self', 'globalThis', 'DCW', 'DCH',
+        src.js + '\n;return typeof Component !== "undefined" ? Component : undefined;')(DCLogic, DCLogic, React, g.window, g.document, g.window, g.window, stageW, stageH);
+    } catch (e) { err = e; console.error('[' + name + '] logic failed to load', e); }
+    var props = {};
+    Object.keys(src.props || {}).forEach(function (k) { if (k[0] !== '$' && src.props[k] && 'default' in src.props[k]) props[k] = src.props[k].default; });
+    defs[name] = { name: name, Cls: Cls || DCLogic, err: err, tpl: compileTemplate(src.template), props: props };
+    return defs[name];
+  }
+
+  class Host extends React.Component {
+    constructor(p) {
+      super(p);
+      var d = p.def, logic;
+      try { logic = new d.Cls(Object.assign({}, d.props)); } catch (e) { console.error(e); logic = new DCLogic({}); this.ctorErr = e; }
+      logic.__host = this; this.logic = logic; (window.__dcHosts = window.__dcHosts || {})[p.def.name] = this;
+      this.state = logic.state || {};
+    }
+    __setLogicState(p, cb) { this.setState(p, cb); }
+    componentDidMount() { this.logic.state = this.state; try { this.logic.componentDidMount(); } catch (e) { console.error(e); } }
+    componentDidUpdate(pp, ps) { this.logic.state = this.state; try { this.logic.componentDidUpdate(this.logic.props, ps); } catch (e) { console.error(e); } }
+    componentWillUnmount() { try { this.logic.componentWillUnmount(); } catch (e) { console.error(e); } }
+    render() {
+      this.logic.state = this.state;
+      var vals, err = this.props.def.err || this.ctorErr;
+      try { vals = Object.assign({}, this.logic.props, this.logic.renderVals() || {}); }
+      catch (e) { console.error(e); err = e; vals = Object.assign({}, this.logic.props); }
+      return h('div', { className: 'dc-host' },
+        err ? h('div', { className: 'dc-error' }, this.props.def.name + ': ' + (err.message || err)) : null,
+        this.props.def.tpl(vals));
+    }
+  }
+
+  // ---------------------------------------------------------------- scoped screen CSS
+  function scopeSel(sel, scope) {
+    return splitTop(sel).map(function (s) {
+      s = s.trim(); if (!s) return s;
+      var m = s.match(/^(html|body|:root)\b(.*)$/);
+      if (m) return scope + m[2].replace(/^\s*body\b/, '');
+      return scope + ' ' + s;
+    }).join(', ');
+  }
+  function splitTop(sel) { var out = [], d = 0, cur = ''; for (var i = 0; i < sel.length; i++) { var c = sel[i]; if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d--; if (c === ',' && !d) { out.push(cur); cur = ''; } else cur += c; } out.push(cur); return out; }
+  function scopeRules(rules, scope) {
+    var out = '';
+    Array.prototype.forEach.call(rules, function (r) {
+      if (r.type === 1) out += scopeSel(r.selectorText, scope) + '{' + r.style.cssText + '}\n';
+      else if (r.type === 4) out += '@media ' + r.conditionText + '{' + scopeRules(r.cssRules, scope) + '}\n';
+      else if (r.type === 12) out += '@supports ' + r.conditionText + '{' + scopeRules(r.cssRules, scope) + '}\n';
+      else out += r.cssText + '\n';
+    });
+    return out;
+  }
+  var cssDone = {};
+  function ensureCss(name) {
+    if (cssDone[name]) return; cssDone[name] = true;
+    var css = window.DC_SCREENS[name].css || ''; if (!css) return;
+    var el = document.createElement('style'); el.setAttribute('data-for', name);
+    el.textContent = css; document.head.appendChild(el);
+    try { el.textContent = scopeRules(el.sheet.cssRules, '[data-screen="' + name + '"]'); } catch (e) { console.error('css scope', name, e); }
+  }
+
+  // ---------------------------------------------------------------- app shell: screen stack
+  var CFG = window.DC_APP || {};
+  var TABS = CFG.tabs || [];
+  var SHEETS = CFG.sheets || [];
+  var stage, stack = [], busy = false;
+  var DUR = 340, EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+
+  var App = window.DCApp = {
+    activeName: function () { var t = stack[stack.length - 1]; return t && !t.leaving ? t.name : null; },
+    layerOf: function (name) { for (var i = stack.length - 1; i >= 0; i--) if (stack[i].name === name) return stack[i].el; return null; },
+    stack: function () { return stack.map(function (e) { return e.name; }); }
+  };
+  function isTab(n) { return TABS.indexOf(n) >= 0; }
+  function isSheet(n) { return SHEETS.indexOf(n) >= 0; }
+
+  function makeEntry(name) {
+    ensureCss(name);
+    var el = document.createElement('div');
+    el.className = 'dc-layer'; el.setAttribute('data-screen', name);
+    if (isSheet(name)) el.setAttribute('data-kind', 'sheet');
+    var dim = document.createElement('div'); dim.className = 'dc-dim'; el.appendChild(dim);
+    var mount = document.createElement('div'); mount.className = 'dc-mount'; el.appendChild(mount);
+    stage.appendChild(el);
+    var e = { name: name, el: el, dim: dim, root: ReactDOM.createRoot(mount), gen: 0 };
+    renderEntry(e);
+    return e;
+  }
+  function renderEntry(e) {
+    var def = getDef(e.name);
+    ReactDOM.flushSync(function () { e.root.render(h(Host, { key: e.name + ':' + e.gen, def: def })); });
+  }
+  function dropEntry(e) { observeTop(null); try { e.root.unmount(); } catch (x) {} e.el.remove(); }
+
+  // Coming back to a screen: rebuild it from saved data (screens read localStorage when they start), keep scroll positions
+  function refresh(e) {
+    var saved = [];
+    e.el.querySelectorAll('*').forEach(function (n, i) { if (n.scrollTop || n.scrollLeft) saved.push({ i: i, t: n.scrollTop, l: n.scrollLeft, k: n.getAttribute('data-ch-scroll') }); });
+    var count = e.el.querySelectorAll('*').length;
+    e.gen++; renderEntry(e);
+    var all = e.el.querySelectorAll('*');
+    saved.forEach(function (s) {
+      var n = s.k ? e.el.querySelector('[data-ch-scroll="' + s.k + '"]') : (all.length === count ? all[s.i] : null);
+      if (n) { n.scrollTop = s.t; n.scrollLeft = s.l; }
+    });
+  }
+
+  // Which layer shows under the top one: the previous screen; under a sheet page, the first real screen below it
+  function underIndex() {
+    var top = stack.length - 1; if (top < 1) return -1;
+    var i = top - 1;
+    if (isSheet(stack[top].name)) while (i > 0 && isSheet(stack[i].name)) i--;
+    return i;
+  }
+  function layout() {
+    var top = stack.length - 1, u = underIndex();
+    stack.forEach(function (e, i) {
+      e.el.style.zIndex = String(i + 1);
+      e.el.style.visibility = (i === top || i === u) ? 'visible' : 'hidden';
+      e.el.style.pointerEvents = i === top ? '' : 'none';
+      e.el.setAttribute('aria-hidden', i === top ? 'false' : 'true');
+    });
+    if (u >= 0) setUnder(stack[u], isSheet(stack[top].name) ? 1 : 0);
+    observeTop(stack[top]);
+  }
+  // p = how far the top screen has moved away (0 = covering, 1 = gone): previous screen drifts in from the left and brightens
+  function setUnder(e, p, trans) {
+    var w = stage.clientWidth, x = isSheet(stack[stack.length - 1].name) ? 0 : -0.28 * w * (1 - p);
+    e.el.style.transition = trans ? 'transform ' + trans : 'none';
+    e.el.style.transform = x ? 'translateX(' + x + 'px)' : '';
+    e.dim.style.transition = trans ? 'opacity ' + trans : 'none';
+    e.dim.style.opacity = String(isSheet(stack[stack.length - 1].name) ? 0 : 0.16 * (1 - p));
+  }
+  // Follow the screens' own swipe-back (they move their [data-ch-root]) so the real previous screen moves along
+  var mo = null, moRoot = null;
+  function observeTop(e) {
+    if (mo) { mo.disconnect(); mo = null; moRoot = null; }
+    if (!e || stack.length < 2 || isSheet(e.name)) return;
+    var root = e.el.querySelector('[data-ch-root]'); if (!root) return;
+    moRoot = root;
+    mo = new MutationObserver(function () {
+      var u = underIndex(); if (u < 0 || busy) return;
+      var x = shiftOf(root), w = stage.clientWidth || 1;
+      var tr = root.style.transition && root.style.transition !== 'none' ? root.style.transition.replace(/^transform\s+/, '') : '';
+      setUnder(stack[u], Math.max(0, Math.min(1, x / w)), tr);
+    });
+    mo.observe(root, { attributes: true, attributeFilter: ['style'] });
+  }
+  function shiftOf(root) { var m = /translateX\((-?[\d.]+)px\)/.exec(root.style.transform || ''); return m ? parseFloat(m[1]) : 0; }
+
+  function animate(el, from, to, done) {
+    el.style.transition = 'none'; el.style.transform = from; void el.offsetWidth;
+    el.style.transition = 'transform ' + DUR + 'ms ' + EASE; el.style.transform = to;
+    var fin = false, end = function () { if (fin) return; fin = true; el.style.transition = ''; done && done(); };
+    el.addEventListener('transitionend', end, { once: true }); setTimeout(end, DUR + 80);
+  }
+
+  function push(name, instant) {
+    var prev = stack[stack.length - 1];
+    var e = makeEntry(name); stack.push(e); layout();
+    if (instant || !prev || isSheet(name)) { finishPush(); return; }
+    busy = true;
+    setUnder(prev, 1); setUnder(prev, 0, DUR + 'ms ' + EASE);
+    animate(e.el, 'translateX(100%)', 'translateX(0)', function () { e.el.style.transform = ''; busy = false; finishPush(); });
+  }
+  function finishPush() { layout(); }
+
+  function popTo(index, instant) {
+    var top = stack[stack.length - 1], target = stack[index];
+    var swiped = top.el.querySelector('[data-ch-root]'), already = swiped && shiftOf(swiped) > stage.clientWidth * 0.5;
+    var done = function () {
+      var gone = stack.splice(index + 1);
+      gone.forEach(dropEntry);
+      target.el.style.transform = ''; target.el.style.transition = ''; target.dim.style.opacity = '0';
+      refresh(target); layout(); busy = false;
+    };
+    if (instant || already || isSheet(top.name) || underIndex() !== index) {
+      if (underIndex() !== index && !instant && !already && !isSheet(top.name)) {
+        // jumping back several screens: show the target under the leaving one
+        target.el.style.visibility = 'visible'; target.el.style.zIndex = String(stack.length);
+        top.el.style.zIndex = String(stack.length + 1);
+        busy = true; top.leaving = true;
+        animate(top.el, 'translateX(0)', 'translateX(100%)', done);
+        return;
+      }
+      done(); return;
+    }
+    busy = true; top.leaving = true;
+    setUnder(target, 1, DUR + 'ms ' + EASE);
+    animate(top.el, 'translateX(0)', 'translateX(100%)', done);
+  }
+
+  function replaceAll(name, mode) {
+    // mode 'instant' (tab switch) or 'back' (leave a deep screen for a tab that isn't underneath)
+    var old = stack.slice(), top = old[old.length - 1];
+    var e = makeEntry(name);
+    if (mode === 'back' && top) {
+      stack = [e, top]; old.forEach(function (o) { if (o !== top) dropEntry(o); });
+      layout(); busy = true; top.leaving = true;
+      setUnder(e, 0); setUnder(e, 1, DUR + 'ms ' + EASE);
+      animate(top.el, 'translateX(0)', 'translateX(100%)', function () { stack = [e]; dropEntry(top); e.el.style.transform = ''; layout(); busy = false; });
+      return;
+    }
+    stack = [e]; old.forEach(dropEntry); layout();
+  }
+
+  function go(name) {
+    if (!window.DC_SCREENS[name]) { console.warn('No screen', name); return; }
+    if (busy) { setTimeout(function () { go(name); }, 60); return; }
+    var top = stack[stack.length - 1];
+    if (top && top.name === name) { refresh(top); return; }
+    var at = -1; for (var i = stack.length - 2; i >= 0; i--) if (stack[i].name === name) { at = i; break; }
+    if (isSheet(name) || (top && isSheet(top.name) && at < 0)) {
+      // pages of the course sheet switch in place (the sheet animates its own pages)
+      if (at >= 0) { popTo(at, true); return; }
+      if (top && isSheet(top.name)) { var t = stack.pop(); push(name, true); dropEntry(t); layout(); return; }
+      push(name, true); return;
+    }
+    if (at >= 0) { popTo(at, isSheet(top.name)); return; }
+    if (isTab(name)) { replaceAll(name, top && !isTab(top.name) ? 'back' : 'instant'); return; }
+    push(name);
+  }
+  App.go = go;
+
+  function screenFromHref(href) {
+    if (!href) return null;
+    var m = /(?:^|\/)([A-Za-z0-9_-]+)\.dc\.html(?:[?#].*)?$/.exec(href);
+    return m && !/^[a-z]+:/i.test(href) ? m[1] : null;
+  }
+  function linkOf(e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || !stage.contains(a)) return null;
+    return screenFromHref(a.getAttribute('href'));
+  }
+  // A tap on a link: after the screen's own handlers ran (they often save what to open next), unless they stopped it
+  function onClick(e) {
+    if (!e.isTrusted) return;
+    var name = linkOf(e); if (!name) return;
+    e.preventDefault();
+    if (!busy) go(name);
+  }
+  // A link clicked by a screen's code (e.g. back.click() after a swipe-back): screens briefly block clicks after a
+  // swipe, so catch these first, then navigate once the click has finished
+  function onScriptClick(e) {
+    if (e.isTrusted) return;
+    var name = linkOf(e); if (!name) return;
+    e.preventDefault();
+    setTimeout(function () { go(name); }, 0);
+  }
+
+  function start() {
+    stage = document.getElementById('stage');
+    document.addEventListener('click', onClick);
+    window.addEventListener('click', onScriptClick, true);
+    var first = (location.hash || '').replace('#', '');
+    go(window.DC_SCREENS[first] ? first : (CFG.start || 'Main'));
+    var sp = document.getElementById('splash'); if (sp) { sp.style.opacity = '0'; setTimeout(function () { sp.remove(); }, 300); }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();

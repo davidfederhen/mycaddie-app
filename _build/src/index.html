@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>myCaddie</title>
+<meta name="claude:search" content="A phone web app prototype of a golf scoring and stats app. You browse a home feed of rounds, check progress and handicap, search German golf courses, and enter hole by hole scores. Green and white mobile interface with a floating tab bar, like a golf tracker app.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="myCaddie">
+<meta name="robots" content="noindex">
+<meta name="mycaddie-build" content="__BUILT__ / __VERSION__">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#E2E4E2;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-serif}
+/* The screens keep a 50px top band for the phone's status bar. The real status bar takes the safe area, so the stage
+   starts 50px above it: on a notch / Dynamic Island phone the header lands right under the clock. */
+#stage{position:absolute;left:0;right:0;bottom:0;top:calc(env(safe-area-inset-top, 0px) - 50px);overflow:hidden;max-width:480px;margin:0 auto;background:#141815}
+.dc-layer{position:absolute;inset:0;background:transparent;overflow:hidden;contain:layout paint}
+.dc-layer[data-kind=sheet]{background:transparent}
+.dc-mount,.dc-host{position:absolute;inset:0}
+.dc-dim{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:1000}
+.dc-layer:not(:first-child){box-shadow:-12px 0 32px rgba(20,24,21,0.22)}
+.dc-layer[data-kind=sheet]{box-shadow:none}
+/* course sheet pages: the screen they were opened from shows dimmed behind the sheet */
+.dc-layer[data-kind=sheet] [data-ch-root]{background:rgba(20,24,21,0.35)!important}
+[data-proto-statusbar]{display:none!important}
+.dc-error{position:absolute;z-index:2000;left:8px;right:8px;top:60px;padding:10px 12px;border-radius:10px;background:#B42318;color:#fff;font:12px/1.4 system-ui}
+#splash{position:fixed;inset:0;z-index:5000;background:#FFFFFF;display:flex;align-items:center;justify-content:center;transition:opacity .25s}
+@media (min-width:600px){body{background:#C9CFCA}#stage{top:16px;bottom:16px;border-radius:28px;max-width:430px;box-shadow:0 20px 60px rgba(0,0,0,.25)}}
+</style>
+</head>
+<body>
+<div id="splash"><img src="icon-192.png" width="96" height="96" alt="myCaddie" style="border-radius:22px"></div>
+<div id="stage"></div>
+<script src="react.min.js"></script>
+<script src="react-dom.min.js"></script>
+<script src="screens.js"></script>
+<script src="dcapp.js"></script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('sw', e); });
+}
+</script>
+</body>
+</html>
