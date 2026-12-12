@@ -441,28 +441,25 @@
     if (!a || !stage.contains(a)) return null;
     return screenFromHref(a.getAttribute('href'));
   }
-  // A tap on a link: after the screen's own handlers ran (they often save what to open next), unless they stopped it
-  function onClick(e) {
-    if (!e.isTrusted) return;
+  // Links to screens are caught first (window, capture phase, before any screen code), so the browser never follows
+  // them: a screen may remove the tapped link while handling the tap (e.g. a dialog closing), which used to let the
+  // browser load "X.dc.html" itself (404). We navigate once the screen's own handlers have run, unless a screen
+  // blocked the click outright (screens swallow the click that ends a swipe, in the capture phase).
+  function onCapture(e) {
     var name = linkOf(e); if (!name) return;
-    e.preventDefault();
-    if (!busy) go(name);
+    var blocked = false, stop = e.stopPropagation, stopNow = e.stopImmediatePropagation, prevent = e.preventDefault;
+    prevent.call(e);
+    // a screen calling preventDefault() means "don't follow this link" (e.g. a tap that closes an open swipe row)
+    e.preventDefault = function () { blocked = true; return prevent.call(e); };
+    e.stopPropagation = function () { if (e.eventPhase === 1 && e.isTrusted) blocked = true; return stop.call(e); };
+    e.stopImmediatePropagation = function () { if (e.eventPhase === 1 && e.isTrusted) blocked = true; return stopNow.call(e); };
+    setTimeout(function () { if (!blocked || !e.isTrusted) go(name); }, 0);   // link clicks made by screen code (back.click() after a swipe) always go
   }
-  // A link clicked by a screen's code (e.g. back.click() after a swipe-back): screens briefly block clicks after a
-  // swipe, so catch these first, then navigate once the click has finished
-  function onScriptClick(e) {
-    if (e.isTrusted) return;
-    var name = linkOf(e); if (!name) return;
-    e.preventDefault();
-    setTimeout(function () { go(name); }, 0);
-  }
-
   function start() {
     stage = document.getElementById('stage');
     orient();
     window.addEventListener('resize', orient); window.addEventListener('orientationchange', function () { setTimeout(orient, 50); });
-    document.addEventListener('click', onClick);
-    window.addEventListener('click', onScriptClick, true);
+    window.addEventListener('click', onCapture, true);
     var first = (location.hash || '').replace('#', '');
     go(window.DC_SCREENS[first] ? first : (CFG.start || 'Main'));
     var sp = document.getElementById('splash'); if (sp) { sp.style.opacity = '0'; setTimeout(function () { sp.remove(); }, 300); }
