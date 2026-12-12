@@ -225,6 +225,10 @@
       s.querySelectorAll('*').forEach(function (el) { if (el.scrollTop || el.scrollLeft) keep.push([el, el.scrollTop, el.scrollLeft]); });
       s.style.display = 'none'; void s.offsetHeight; s.style.display = '';
       keep.forEach(function (k) { k[0].scrollTop = k[1]; k[0].scrollLeft = k[2]; });
+      // nudge iOS to finish its rotation: re-apply the viewport tag and the page scroll
+      var vp = document.querySelector('meta[name=viewport]');
+      if (vp) { var c = vp.getAttribute('content'); vp.setAttribute('content', c + ', shrink-to-fit=no'); setTimeout(function () { vp.setAttribute('content', c); }, 30); }
+      window.scrollTo(0, 1); setTimeout(function () { window.scrollTo(0, 0); }, 30);
       rebuilds++; dbgPaint();
     }, 600);
   }
@@ -539,7 +543,7 @@
   function start() {
     stage = document.getElementById('stage');
     orient();
-    window.addEventListener('resize', orient); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
