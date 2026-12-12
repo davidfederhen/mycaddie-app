@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Rotation test</title>
+<style>
+html,body{margin:0;height:100%;font:16px -apple-system,system-ui,sans-serif;background:#0E110F;color:#fff}
+.bar{display:flex;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 12px 10px}
+button{flex:1;height:56px;border:0;border-radius:14px;background:#1F6F4A;color:#fff;font-size:17px;font-weight:600}
+#log{white-space:pre-wrap;font:12px/1.35 ui-monospace,Menlo,monospace;color:#7CFC9A;padding:8px 12px}
+</style></head><body>
+<div class="bar"><button id="a">A</button><button id="b">B</button><button id="back">Back to app</button></div>
+<div id="log"></div>
+<script>
+var L=[],log=document.getElementById('log');
+function info(){return 'win='+innerWidth+'x'+innerHeight+' scr='+screen.width+'x'+screen.height+' o='+((screen.orientation&&screen.orientation.type)||'-')+' wo='+window.orientation+' sa='+(navigator.standalone?1:0);}
+function paint(){log.textContent=info()+'\n'+L.join('\n');}
+function add(s){L.unshift(s);L=L.slice(0,22);paint();}
+['touchstart','click'].forEach(function(t){window.addEventListener(t,function(e){var p=e.touches&&e.touches[0]||e;add(t+' '+Math.round(p.clientX)+','+Math.round(p.clientY)+' on '+(e.target.id||e.target.nodeName));},true);});
+document.getElementById('a').onclick=function(){add('>> A pressed');};
+document.getElementById('b').onclick=function(){add('>> B pressed');};
+document.getElementById('back').onclick=function(){location.href='./';};
+addEventListener('resize',function(){add('resize '+innerWidth+'x'+innerHeight);});
+paint();
+</script></body></html>

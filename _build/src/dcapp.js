@@ -483,8 +483,8 @@
     return (b ? b.nodeName.toLowerCase() + ' "' + lab + '"' : el.nodeName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '')) + (scr ? ' @' + scr.getAttribute('data-screen') : '');
   }
   function dbgPaint() {
-    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; } return; }
-    if (!dbg) { dbg = document.createElement('div'); dbg.id = 'dcdbg'; document.body.appendChild(dbg); }
+    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; var r0 = document.getElementById('dcrt'); if (r0) r0.remove(); } return; }
+    if (!dbg) { dbg = document.createElement('div'); dbg.id = 'dcdbg'; document.body.appendChild(dbg); var rt = document.createElement('a'); rt.id = 'dcrt'; rt.href = 'rt.html'; rt.textContent = 'Rotation test'; document.body.appendChild(rt); }
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
     dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0)].concat(btnProbe()).concat(dbgLog).join('\n');
   }
