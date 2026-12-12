@@ -33,6 +33,8 @@ body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-ser
 /* course sheet pages: the screen they were opened from shows dimmed behind the sheet */
 .dc-layer[data-kind=sheet] [data-ch-root]{background:rgba(20,24,21,0.35)!important}
 [data-proto-statusbar]{display:none!important}
+/* lists stop at their ends instead of dragging the screen behind them (iOS keyboard open) */
+#stage *{overscroll-behavior:contain}
 #stage.land{top:0;max-width:none;border-radius:0}
 #stage.rot{position:fixed;top:0;left:0;right:auto;bottom:auto;max-width:none;margin:0;transform-origin:0 0}
 /* Home's media strip: same proportions as the 390px canvas board on every phone width */

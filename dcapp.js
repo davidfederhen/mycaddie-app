@@ -540,10 +540,42 @@
     if (logoTaps.length >= 5) { logoTaps = []; try { localStorage.setItem('mycaddie.debug', dbgOn() ? '0' : '1'); } catch (x) {} dbgLog = []; dbgPaint(); }
   }
 
+  // ---- Keyboard (iOS): when the on-screen keyboard is up, end the stage at the keyboard's top edge (sheets sit on it),
+  // keep the page from panning, and stop drags outside a scrollable list from moving the whole screen.
+  var kbOpen = false, kbAxis = null, kbY = 0, kbX = 0;
+  function kbUpdate() {
+    var vv = window.visualViewport, s = document.getElementById('stage'); if (!vv || !s) return;
+    var gap = window.innerHeight - vv.height, open = gap > 80 && !sideways();
+    if (open !== kbOpen) { kbOpen = open; s.classList.toggle('kb', open); }
+    s.style.bottom = open ? Math.round(gap) + 'px' : '';
+    if (open && (vv.offsetTop || window.scrollY)) window.scrollTo(0, 0);
+  }
+  function scrollerFor(el, axis, delta) {
+    for (; el && el !== document.body; el = el.parentElement) {
+      var cs = getComputedStyle(el), ov = axis === 'y' ? cs.overflowY : cs.overflowX;
+      if (ov !== 'auto' && ov !== 'scroll') continue;
+      if (axis === 'y') {
+        if (el.scrollHeight <= el.clientHeight + 1) continue;
+        if (delta > 0 && el.scrollTop <= 0) return null;                                        // at the top, pulling down
+        if (delta < 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) return null;     // at the end, pushing up
+        return el;
+      }
+      if (el.scrollWidth > el.clientWidth + 1) return el;
+    }
+    return null;
+  }
+  function kbStart(e) { if (!kbOpen || !e.touches[0]) return; kbAxis = null; kbX = e.touches[0].clientX; kbY = e.touches[0].clientY; }
+  function kbMove(e) {
+    if (!kbOpen || !e.touches[0] || e.touches.length > 1) return;
+    var dx = e.touches[0].clientX - kbX, dy = e.touches[0].clientY - kbY;
+    if (!kbAxis) { if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return; kbAxis = Math.abs(dy) >= Math.abs(dx) ? 'y' : 'x'; }
+    if (kbAxis === 'y' && !scrollerFor(e.target, 'y', dy) && e.cancelable) e.preventDefault();
+    kbX = e.touches[0].clientX; kbY = e.touches[0].clientY;
+  }
   function start() {
     stage = document.getElementById('stage');
     orient();
-    window.addEventListener('resize', orientSoon); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
