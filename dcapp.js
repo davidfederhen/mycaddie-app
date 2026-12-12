@@ -472,12 +472,47 @@
     e.stopImmediatePropagation = function () { if (e.eventPhase === 1 && e.isTrusted) blocked = true; return stopNow.call(e); };
     setTimeout(function () { if (!blocked || !e.isTrusted) go(name); }, 0);   // link clicks made by screen code (back.click() after a swipe) always go
   }
+  // ---- Diagnostics (tap the myCaddie logo on Home 5 times quickly to switch on/off): shows where taps land
+  var dbg = null, dbgLog = [], logoTaps = [];
+  function dbgOn() { try { return localStorage.getItem('mycaddie.debug') === '1'; } catch (e) { return false; } }
+  function describe(el) {
+    if (!el || !el.closest) return String(el && el.nodeName);
+    var b = el.closest('button,a,[role=button]');
+    var lab = b ? (b.getAttribute('aria-label') || (b.textContent || '').trim().slice(0, 18)) : '';
+    var scr = el.closest('[data-screen]');
+    return (b ? b.nodeName.toLowerCase() + ' "' + lab + '"' : el.nodeName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '')) + (scr ? ' @' + scr.getAttribute('data-screen') : '');
+  }
+  function dbgPaint() {
+    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; } return; }
+    if (!dbg) { dbg = document.createElement('div'); dbg.id = 'dcdbg'; document.body.appendChild(dbg); }
+    var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '')].concat(dbgLog).join('\n');
+  }
+  function dbgEvent(e) {
+    if (!dbgOn()) return;
+    var p = e.touches && e.touches[0] ? e.touches[0] : (e.changedTouches && e.changedTouches[0]) || e;
+    var x = Math.round(p.clientX), y = Math.round(p.clientY), at = document.elementFromPoint(x, y);
+    dbgLog.unshift(e.type + ' ' + x + ',' + y + ' t=' + describe(e.target) + (at !== e.target ? ' pt=' + describe(at) : '') + (e.defaultPrevented ? ' [prevented]' : ''));
+    dbgLog = dbgLog.slice(0, 8); dbgPaint();
+  }
+  function logoTap(e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-screen="Main"] [data-ch-title], [data-screen="Main"] h1') : null;
+    if (!t) return;
+    var now = Date.now(); logoTaps = logoTaps.filter(function (x) { return now - x < 2500; }); logoTaps.push(now);
+    if (logoTaps.length >= 5) { logoTaps = []; try { localStorage.setItem('mycaddie.debug', dbgOn() ? '0' : '1'); } catch (x) {} dbgLog = []; dbgPaint(); }
+  }
+
   function start() {
     stage = document.getElementById('stage');
     orient();
     window.addEventListener('resize', orient); window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
+    window.addEventListener('click', logoTap, true);
+    ['touchstart', 'touchend', 'pointerdown', 'click'].forEach(function (t) { window.addEventListener(t, dbgEvent, { capture: true, passive: true }); });
+    window.addEventListener('click', function (e) { if (dbgOn()) setTimeout(function () { dbgLog[0] = (dbgLog[0] || '') + (e.defaultPrevented ? ' [prevented later]' : ''); dbgPaint(); }, 0); }, false);
+    window.addEventListener('resize', function () { setTimeout(dbgPaint, 100); });
+    setTimeout(dbgPaint, 500);
     var first = (location.hash || '').replace('#', '');
     go(window.DC_SCREENS[first] ? first : (CFG.start || 'Main'));
     var sp = document.getElementById('splash'); if (sp) { sp.style.opacity = '0'; setTimeout(function () { sp.remove(); }, 300); }
