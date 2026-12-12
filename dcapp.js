@@ -211,6 +211,23 @@
   }
   var orientQueued = false;
   function orientSoon() { if (orientQueued) return; orientQueued = true; requestAnimationFrame(function () { orientQueued = false; orient(); }); }
+  // iOS home-screen apps can keep stale touch regions after the phone turns (taps land nowhere or at the wrong spot).
+  // Once a rotation has settled, take the stage out of the page and put it back so iOS rebuilds them; scroll positions are kept.
+  var lastDims = '', settleT = 0, rebuilds = 0;
+  function rotFixOn() { try { return localStorage.getItem('mycaddie.rotfix') !== 'off'; } catch (e) { return true; } }
+  function settle() {
+    clearTimeout(settleT);
+    settleT = setTimeout(function () {
+      var d = innerWidth + 'x' + innerHeight; if (d === lastDims) return;
+      var first = !lastDims; lastDims = d; if (first || !rotFixOn()) return;
+      var s = document.getElementById('stage'); if (!s) return;
+      var keep = [];
+      s.querySelectorAll('*').forEach(function (el) { if (el.scrollTop || el.scrollLeft) keep.push([el, el.scrollTop, el.scrollLeft]); });
+      s.style.display = 'none'; void s.offsetHeight; s.style.display = '';
+      keep.forEach(function (k) { k[0].scrollTop = k[1]; k[0].scrollLeft = k[2]; });
+      rebuilds++; dbgPaint();
+    }, 600);
+  }
   function viewerTurn() {
     if (orientMode === 'land') return 'none';
     return orientMode === 'rot' && devAngle() === 270 ? 'translateY(' + stageH() + 'px) rotate(-90deg)' : 'translateX(' + stageW() + 'px) rotate(90deg)';
@@ -483,10 +500,12 @@
     return (b ? b.nodeName.toLowerCase() + ' "' + lab + '"' : el.nodeName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '')) + (scr ? ' @' + scr.getAttribute('data-screen') : '');
   }
   function dbgPaint() {
-    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; var r0 = document.getElementById('dcrt'); if (r0) r0.remove(); } return; }
-    if (!dbg) { dbg = document.createElement('div'); dbg.id = 'dcdbg'; document.body.appendChild(dbg); var rt = document.createElement('a'); rt.id = 'dcrt'; rt.href = 'rt.html'; rt.textContent = 'Rotation test'; document.body.appendChild(rt); }
+    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; ['dcrt', 'dcfx'].forEach(function (i) { var r0 = document.getElementById(i); if (r0) r0.remove(); }); } return; }
+    if (!dbg) { dbg = document.createElement('div'); dbg.id = 'dcdbg'; document.body.appendChild(dbg); var rt = document.createElement('a'); rt.id = 'dcrt'; rt.href = 'rt.html'; rt.textContent = 'Rotation test'; document.body.appendChild(rt);
+      var fx = document.createElement('button'); fx.id = 'dcfx'; fx.textContent = 'Fix on/off'; document.body.appendChild(fx);
+      fx.addEventListener('click', function () { try { localStorage.setItem('mycaddie.rotfix', rotFixOn() ? 'off' : 'on'); } catch (e) {} dbgPaint(); }); }
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0)].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -520,13 +539,13 @@
   function start() {
     stage = document.getElementById('stage');
     orient();
-    window.addEventListener('resize', orient); window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orient); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
     ['touchstart', 'touchend', 'pointerdown', 'click'].forEach(function (t) { window.addEventListener(t, dbgEvent, { capture: true, passive: true }); });
     window.addEventListener('click', function (e) { if (dbgOn()) setTimeout(function () { dbgLog[0] = (dbgLog[0] || '') + (e.defaultPrevented ? ' [prevented later]' : ''); dbgPaint(); }, 0); }, false);
-    window.addEventListener('resize', function () { setTimeout(dbgPaint, 100); });
+    window.addEventListener('resize', function () { setTimeout(dbgPaint, 100); }); setInterval(function () { if (dbg) dbgPaint(); }, 1000);
     setTimeout(dbgPaint, 500);
     var first = (location.hash || '').replace('#', '');
     go(window.DC_SCREENS[first] ? first : (CFG.start || 'Main'));
