@@ -85,7 +85,7 @@ def main(src, assets, out):
     # board-size numbers in code (Home's full-screen viewer) -> the phone's real size
     for n, sc in screens.items():
         j = sc['js']
-        j = j.replace("'translateX(390px) rotate(90deg)'", "'translateX(' + DCW() + 'px) rotate(90deg)'")
+        j = j.replace("'translateX(390px) rotate(90deg)'", "DCTURN()")
         j = j.replace("'390px'", "(DCW() + 'px')").replace("'844px'", "(DCH() + 'px')")
         j = j.replace('844 : 390', 'DCH() : DCW()').replace('390 / 318', 'DCW() / 318')
         j = j.replace('Math.min(812 / 318, 366 / 214)', 'Math.min((DCH() - 32) / 318, (DCW() - 24) / 214)')

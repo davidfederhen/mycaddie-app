@@ -179,6 +179,26 @@
     return { window: win, document: doc };
   }
 
+  // Phone held sideways: keep the app upright to the phone (like a portrait-locked app). Screens that have their own
+  // landscape view (Home's full-screen viewer) rotate themselves inside it, as on the canvas.
+  function devAngle() {
+    var a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : ((window.orientation || 0) + 360) % 360;
+    return a;
+  }
+  function sideways() { return window.matchMedia('(pointer: coarse)').matches && window.innerWidth > window.innerHeight; }
+  function orient() {
+    var s = document.getElementById('stage'); if (!s) return;
+    if (!sideways()) { s.classList.remove('rot'); s.style.width = s.style.height = s.style.transform = ''; }
+    else {
+      s.classList.add('rot');
+      s.style.width = window.innerHeight + 'px'; s.style.height = window.innerWidth + 'px';
+      s.style.transform = devAngle() === 270 ? 'rotate(90deg) translateY(-100%)' : 'rotate(-90deg) translateX(-100%)';
+    }
+    s.style.setProperty('--dcz', String((s.clientWidth || 390) / 390));
+  }
+  function viewerTurn() {
+    return sideways() && devAngle() === 270 ? 'translateY(' + stageH() + 'px) rotate(-90deg)' : 'translateX(' + stageW() + 'px) rotate(90deg)';
+  }
   function stageW() { var s = document.getElementById('stage'); return (s && s.clientWidth) || 390; }
   function stageH() { var s = document.getElementById('stage'); return (s && s.clientHeight) || 844; }
   var defs = {};
@@ -187,8 +207,8 @@
     var src = window.DC_SCREENS[name]; if (!src) throw new Error('Unknown screen ' + name);
     var g = scopedGlobals(name), Cls = null, err = null;
     try {
-      Cls = new Function('DCLogic', 'StreamableLogic', 'React', 'window', 'document', 'self', 'globalThis', 'DCW', 'DCH',
-        src.js + '\n;return typeof Component !== "undefined" ? Component : undefined;')(DCLogic, DCLogic, React, g.window, g.document, g.window, g.window, stageW, stageH);
+      Cls = new Function('DCLogic', 'StreamableLogic', 'React', 'window', 'document', 'self', 'globalThis', 'DCW', 'DCH', 'DCTURN',
+        src.js + '\n;return typeof Component !== "undefined" ? Component : undefined;')(DCLogic, DCLogic, React, g.window, g.document, g.window, g.window, stageW, stageH, viewerTurn);
     } catch (e) { err = e; console.error('[' + name + '] logic failed to load', e); }
     var props = {};
     Object.keys(src.props || {}).forEach(function (k) { if (k[0] !== '$' && src.props[k] && 'default' in src.props[k]) props[k] = src.props[k].default; });
@@ -439,6 +459,8 @@
 
   function start() {
     stage = document.getElementById('stage');
+    orient();
+    window.addEventListener('resize', orient); window.addEventListener('orientationchange', function () { setTimeout(orient, 50); });
     document.addEventListener('click', onClick);
     window.addEventListener('click', onScriptClick, true);
     var first = (location.hash || '').replace('#', '');

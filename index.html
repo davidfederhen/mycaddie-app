@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="myCaddie">
 <meta name="robots" content="noindex">
-<meta name="mycaddie-build" content="2026-12-12 00:54 UTC / 247760544457">
+<meta name="mycaddie-build" content="2026-12-12 01:31 UTC / 7f222425fbf9">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -33,6 +33,9 @@ body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-ser
 /* course sheet pages: the screen they were opened from shows dimmed behind the sheet */
 .dc-layer[data-kind=sheet] [data-ch-root]{background:rgba(20,24,21,0.35)!important}
 [data-proto-statusbar]{display:none!important}
+#stage.rot{position:fixed;top:0;left:0;right:auto;bottom:auto;max-width:none;margin:0;transform-origin:0 0}
+/* Home's media strip: same proportions as the 390px canvas board on every phone width */
+[data-screen="Main"] .strip{zoom:var(--dcz,1)}
 .dc-error{position:absolute;z-index:2000;left:8px;right:8px;top:60px;padding:10px 12px;border-radius:10px;background:#B42318;color:#fff;font:12px/1.4 system-ui}
 #splash{position:fixed;inset:0;z-index:5000;background:#FFFFFF;display:flex;align-items:center;justify-content:center;transition:opacity .25s}
 @media (min-width:600px){body{background:#C9CFCA}#stage{top:16px;bottom:16px;border-radius:28px;max-width:430px;box-shadow:0 20px 60px rgba(0,0,0,.25)}}
