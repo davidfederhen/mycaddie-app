@@ -486,14 +486,29 @@
     if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; } return; }
     if (!dbg) { dbg = document.createElement('div'); dbg.id = 'dcdbg'; document.body.appendChild(dbg); }
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0)].concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0)].concat(btnProbe()).concat(dbgLog).join('\n');
+  }
+  function fp(el) {
+    if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
+    var r = el.getBoundingClientRect();
+    return el.nodeName.toLowerCase() + '[' + Math.round(r.x) + ',' + Math.round(r.y) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + '] ' + ((el.id ? '#' + el.id + ' ' : '') + (el.getAttribute('style') || '').replace(/\s+/g, ' ')).slice(0, 70);
+  }
+  function btnProbe() {
+    var out = [];
+    ['Close', 'Zoom in', 'Zoom out'].forEach(function (lab) {
+      var b = document.querySelector('[data-screen] button[aria-label="' + lab + '"]'); if (!b) return;
+      var r = b.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2, at = document.elementFromPoint(cx, cy);
+      out.push(lab + ' btn@' + Math.round(cx) + ',' + Math.round(cy) + ' hit=' + (at && b.contains(at) ? 'OK' : fp(at)));
+    });
+    return out;
   }
   function dbgEvent(e) {
     if (!dbgOn()) return;
     var p = e.touches && e.touches[0] ? e.touches[0] : (e.changedTouches && e.changedTouches[0]) || e;
     var x = Math.round(p.clientX), y = Math.round(p.clientY), at = document.elementFromPoint(x, y);
+    if (e.type === 'click' || e.type === 'touchend') dbgLog.unshift('  target ' + fp(e.target) + (e.target && e.target.parentElement ? ' < ' + fp(e.target.parentElement) : ''));
     dbgLog.unshift(e.type + ' ' + x + ',' + y + (p.screenX != null ? ' s' + Math.round(p.screenX) + ',' + Math.round(p.screenY) : '') + ' t=' + describe(e.target) + (at !== e.target ? ' pt=' + describe(at) : '') + (e.defaultPrevented ? ' [prevented]' : ''));
-    dbgLog = dbgLog.slice(0, 8); dbgPaint();
+    dbgLog = dbgLog.slice(0, 10); dbgPaint();
   }
   function logoTap(e) {
     var t = e.target && e.target.closest ? e.target.closest('[data-screen="Main"] [data-ch-title], [data-screen="Main"] h1') : null;
