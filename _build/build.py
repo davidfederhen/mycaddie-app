@@ -18,6 +18,7 @@ import json, os, re, shutil, sys, hashlib, datetime
 SKIP = {'Workbench'}                      # design sandbox, not part of the app
 TABS = ['Main', 'Stats', 'Play', 'Caddie', 'Profile']
 SHEETS = ['Club', 'Course']               # pages of Play's course sheet (switch in place, Play shows behind); missing boards are skipped (Club merged into Course, 2026-12-12)
+SLIDERS = ['Course']                      # full-screen boards that slide themselves in (2026-12-13): the real screen underneath shifts/dims; their dark root background becomes transparent
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -82,6 +83,13 @@ def main(src, assets, out):
             print('  ! no 390x844 root found in', n)
         sc['template'] = t
 
+    # sliders fake the previous screen with a dark root background; in the app the real screen shows through instead
+    for n in SLIDERS:
+        if n in screens:
+            t, c = re.subn(r'(<div data-ch-root=""[^>]*?)background: #1D211E;', r'\1background: transparent;', screens[n]['template'], count=1)
+            if not c: print('  ! slider root background not found in', n)
+            screens[n]['template'] = t
+
     # board-size numbers in code (Home's full-screen viewer) -> the phone's real size
     for n, sc in screens.items():
         j = sc['js']
@@ -118,7 +126,7 @@ def main(src, assets, out):
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
     data = {n: {k: sc[k] for k in ('template', 'js', 'props', 'css', 'title')} for n, sc in screens.items()}
-    cfg = {'tabs': [t for t in TABS if t in screens], 'sheets': [t for t in SHEETS if t in screens], 'start': 'Main', 'built': stamp}
+    cfg = {'tabs': [t for t in TABS if t in screens], 'sheets': [t for t in SHEETS if t in screens], 'sliders': [t for t in SLIDERS if t in screens], 'start': 'Main', 'built': stamp}
     body = 'window.DC_APP=' + json.dumps(cfg) + ';\nwindow.DC_SCREENS=' + json.dumps(data, ensure_ascii=False) + ';\n'
     open(os.path.join(out, 'screens.js'), 'w', encoding='utf-8').write(body)
 

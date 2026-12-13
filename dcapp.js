@@ -315,6 +315,8 @@
   var CFG = window.DC_APP || {};
   var TABS = CFG.tabs || [];
   var SHEETS = CFG.sheets || [];
+  // SLIDERS: full-screen boards that slide themselves in/out (their [data-sheet] moves); routed like sheets, but the real screen underneath shifts and dims like a push (Course, 2026-12-13)
+  var SLIDERS = CFG.sliders || [];
   var stage, stack = [], busy = false;
   var DUR = 340, EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
@@ -325,6 +327,8 @@
   };
   function isTab(n) { return TABS.indexOf(n) >= 0; }
   function isSheet(n) { return SHEETS.indexOf(n) >= 0; }
+  function isSlider(n) { return SLIDERS.indexOf(n) >= 0; }
+  function flatTop() { var t = stack[stack.length - 1]; return t && isSheet(t.name) && !isSlider(t.name); }
 
   function makeEntry(name) {
     ensureCss(name);
@@ -372,23 +376,23 @@
       e.el.style.pointerEvents = i === top ? '' : 'none';
       e.el.setAttribute('aria-hidden', i === top ? 'false' : 'true');
     });
-    if (u >= 0) setUnder(stack[u], isSheet(stack[top].name) ? 1 : 0);
+    if (u >= 0) setUnder(stack[u], flatTop() ? 1 : 0);
     observeTop(stack[top]);
   }
   // p = how far the top screen has moved away (0 = covering, 1 = gone): previous screen drifts in from the left and brightens
   function setUnder(e, p, trans) {
-    var w = stage.clientWidth, x = isSheet(stack[stack.length - 1].name) ? 0 : -0.28 * w * (1 - p);
+    var w = stage.clientWidth, x = flatTop() ? 0 : -0.28 * w * (1 - p);
     e.el.style.transition = trans ? 'transform ' + trans : 'none';
     e.el.style.transform = x ? 'translateX(' + x + 'px)' : '';
     e.dim.style.transition = trans ? 'opacity ' + trans : 'none';
-    e.dim.style.opacity = String(isSheet(stack[stack.length - 1].name) ? 0 : 0.16 * (1 - p));
+    e.dim.style.opacity = String(flatTop() ? 0 : 0.16 * (1 - p));
   }
   // Follow the screens' own swipe-back (they move their [data-ch-root]) so the real previous screen moves along
   var mo = null, moRoot = null;
   function observeTop(e) {
     if (mo) { mo.disconnect(); mo = null; moRoot = null; }
-    if (!e || stack.length < 2 || isSheet(e.name)) return;
-    var root = e.el.querySelector('[data-ch-root]'); if (!root) return;
+    if (!e || stack.length < 2 || (isSheet(e.name) && !isSlider(e.name))) return;
+    var root = isSlider(e.name) ? e.el.querySelector('[data-ch-root] > [data-sheet]') : e.el.querySelector('[data-ch-root]'); if (!root) return;
     moRoot = root;
     mo = new MutationObserver(function () {
       var u = underIndex(); if (u < 0 || busy) return;
@@ -398,7 +402,7 @@
     });
     mo.observe(root, { attributes: true, attributeFilter: ['style'] });
   }
-  function shiftOf(root) { var m = /translateX\((-?[\d.]+)px\)/.exec(root.style.transform || ''); return m ? parseFloat(m[1]) : 0; }
+  function shiftOf(root) { var t = root.style.transform || ''; if (/translateX\(100%\)/.test(t)) return stage.clientWidth; var m = /translateX\((-?[\d.]+)px\)/.exec(t); return m ? parseFloat(m[1]) : 0; }
 
   function animate(el, from, to, done) {
     el.style.transition = 'none'; el.style.transform = from; void el.offsetWidth;
@@ -410,6 +414,7 @@
   function push(name, instant) {
     var prev = stack[stack.length - 1];
     var e = makeEntry(name); stack.push(e); layout();
+    if (!instant && prev && isSlider(name)) { setUnder(prev, 1); void prev.el.offsetWidth; setUnder(prev, 0, '300ms ' + EASE); return; }
     if (instant || !prev || isSheet(name)) { finishPush(); return; }
     busy = true;
     setUnder(prev, 1); setUnder(prev, 0, DUR + 'ms ' + EASE);
