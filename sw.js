@@ -1,6 +1,6 @@
 // Offline support: always try the network first (so a new build shows up straight away), fall back to the saved
 // copy when there's no signal (golf courses...). Version changes with every build.
-const CACHE = 'mycaddie-b33fe7ce8c58';
+const CACHE = 'mycaddie-6906abc15347';
 const CORE = ['./', 'index.html', 'react.min.js', 'react-dom.min.js', 'screens.js', 'dcapp.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).catch(() => {})); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
