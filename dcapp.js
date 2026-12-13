@@ -714,6 +714,17 @@
   function start() {
     stage = document.getElementById('stage');
     orient();
+    // focus() on a field that is still sliding in made the browser scroll clipped (overflow: hidden) boxes to reveal it, so a whole
+    // sheet or page jumped up for a moment (New note, 2026-12-13). Screens' focus() calls never scroll, and clipped boxes snap back.
+    (function () {
+      var of = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (o) { if (stage && stage.contains(this) && !(o && o.preventScroll === false)) return of.call(this, Object.assign({}, o || {}, { preventScroll: true })); return of.apply(this, arguments); };
+      document.addEventListener('scroll', function (e) {
+        var t = e.target; if (!t || t.nodeType !== 1 || !stage || !stage.contains(t) && t !== stage) return;
+        var cs = getComputedStyle(t);
+        if (t.scrollTop && (cs.overflowY === 'hidden' || cs.overflowY === 'clip')) t.scrollTop = 0;
+      }, true);
+    })();
     window.addEventListener('resize', orientSoon); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
