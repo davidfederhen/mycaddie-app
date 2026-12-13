@@ -90,6 +90,12 @@ def main(src, assets, out):
             if not c: print('  ! slider root background not found in', n)
             screens[n]['template'] = t
 
+    # Course's search page header has no data-ch-header (the canvas keys collapse logic on that); mark it for the runtime's HEADER RULE
+    if 'Course' in screens:
+        t, c = re.subn(r'(<div data-search-layer=""[^>]*>\s*<div )(style="flex-shrink: 0; position: relative; z-index: 4; height: 98px;)', r'\1data-app-head="" \2', screens['Course']['template'], count=1)
+        if not c: print('  ! Course search header not found')
+        screens['Course']['template'] = t
+
     # board-size numbers in code (Home's full-screen viewer) -> the phone's real size
     for n, sc in screens.items():
         j = sc['js']

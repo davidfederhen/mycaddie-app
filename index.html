@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="myCaddie">
 <meta name="robots" content="noindex">
-<meta name="mycaddie-build" content="2026-12-13 02:50 UTC / d5ab524e7065">
+<meta name="mycaddie-build" content="2026-12-13 03:13 UTC / bbfb46b1300c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -28,6 +28,17 @@ body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-ser
 .dc-layer[data-kind=sheet]{background:transparent}
 .dc-mount,.dc-host{position:absolute;inset:0}
 .dc-dim{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:1000}
+.dc-headfx{position:absolute;left:0;right:0;top:0;z-index:5000;pointer-events:none;overflow:hidden}
+@keyframes dcHdIn{from{transform:translateX(-100%)}to{transform:translateX(0)}}
+@keyframes dcHdOut{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@keyframes dcFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes dcFadeOut{from{opacity:1}to{opacity:0}}
+.dc-hdin{animation:dcHdIn .3s cubic-bezier(0.2,0.8,0.2,1) var(--dcd,0ms) both!important}
+.dc-hdin>*{animation:dcFadeIn .3s cubic-bezier(0.2,0.8,0.2,1) var(--dcd,0ms) both!important}
+.dc-hdin-l [data-app-head]{animation:dcHdIn .3s cubic-bezier(0.2,0.8,0.2,1) both!important}
+.dc-hdin-l [data-app-head]>*{animation:dcFadeIn .3s cubic-bezier(0.2,0.8,0.2,1) both!important}
+.dc-hdout{animation:dcHdOut .28s cubic-bezier(0.25,0.8,0.35,1) forwards!important}
+.dc-hdout>*{animation:dcFadeOut .28s cubic-bezier(0.25,0.8,0.35,1) forwards!important}
 .dc-layer:not(:first-child){box-shadow:-12px 0 32px rgba(20,24,21,0.22)}
 .dc-layer[data-kind=sheet]{box-shadow:none}
 /* course sheet pages: the screen they were opened from shows dimmed behind the sheet */

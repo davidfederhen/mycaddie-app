@@ -318,7 +318,8 @@
   // SLIDERS: full-screen boards that slide themselves in/out (their [data-sheet] moves); routed like sheets, but the real screen underneath shifts and dims like a push (Course, 2026-12-13)
   var SLIDERS = CFG.sliders || [];
   var stage, stack = [], busy = false;
-  var DUR = 340, EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+  var DUR = 300, EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';                 // push (HEADER RULE, David 2026-12-13)
+  var BDUR = 280, BEASE = 'cubic-bezier(0.25, 0.8, 0.35, 1)';             // back / release
 
   var App = window.DCApp = {
     activeName: function () { var t = stack[stack.length - 1]; return t && !t.leaving ? t.name : null; },
@@ -398,27 +399,96 @@
       var u = underIndex(); if (u < 0 || busy) return;
       var x = shiftOf(root), w = stage.clientWidth || 1;
       var tr = root.style.transition && root.style.transition !== 'none' ? root.style.transition.replace(/^transform\s+/, '') : '';
-      setUnder(stack[u], Math.max(0, Math.min(1, x / w)), tr);
+      var p = Math.max(0, Math.min(1, x / w));
+      setUnder(stack[u], p, tr);
+      // header crossfade while the screen follows the finger; ends when the screen resets (transform cleared, no transition)
+      clearTimeout(e._hfxT);
+      if (x > 0) { hfxStart(e, stack[u]); hfxSet(p, tr); }
+      else if (hfx && hfx.top === e && !e.el.classList.contains('dc-hdin-l')) {
+        if (tr) { hfxSet(0, tr); var f = hfx; e._hfxT = setTimeout(function () { if (hfx === f) hfxEnd(); }, (parseFloat(tr) || 0.3) * 1000 + 60); }
+        else hfxEnd();
+      }
     });
     mo.observe(root, { attributes: true, attributeFilter: ['style'] });
   }
   function shiftOf(root) { var t = root.style.transform || ''; if (/translateX\(100%\)/.test(t)) return stage.clientWidth; var m = /translateX\((-?[\d.]+)px\)/.exec(t); return m ? parseFloat(m[1]) : 0; }
 
-  function animate(el, from, to, done) {
+  // ---- HEADER RULE (David, 2026-12-13): on push / back / swipe back the header never slides. The top screen's header is held in place
+  // (counter-moved) and its contents fade; the screen underneath gets a static copy of its header laid over the bar that fades the other way.
+  function headOf(e) {
+    if (!e) return null;
+    var lr = e.el.getBoundingClientRect(), best = null, bd = 1e9;
+    e.el.querySelectorAll('[data-app-head], [data-ch-header]').forEach(function (h) {
+      var r = h.getBoundingClientRect(); if (!r.width || !r.height || r.top - lr.top > 40) return;
+      var cs = getComputedStyle(h); if (cs.visibility === 'hidden' || cs.display === 'none') return;
+      var sh = h.closest('[data-sheet]'), ref = sh && e.el.contains(sh) ? sh.getBoundingClientRect().left : lr.left;   // a slider's sheet may still sit off-screen
+      var d = Math.abs(r.left - ref); if (d <= bd) { bd = d; best = h; }
+    });
+    return bd < lr.width * 0.5 ? best : null;
+  }
+  var hfx = null;   // { wrap, uh, th, top }
+  function hfxStart(topE, underE) {
+    if (hfx && hfx.top === topE) return hfx;
+    hfxEnd();
+    var uh = headOf(underE), th = headOf(topE);
+    var f = { top: topE, uh: uh, th: th, wrap: null };
+    // the bar stays solid while it is held (iOS: one shared bar); transparent bars get the white the screens use at rest
+    if (th) { f.thBg = th.style.background; var bg = getComputedStyle(th).backgroundColor; if (!bg || bg === 'transparent' || /rgba\(.*,\s*0\)$/.test(bg)) th.style.background = '#FFFFFF'; }
+    if (uh) {
+      var w = document.createElement('div'); w.className = 'dc-headfx'; w.setAttribute('data-screen', underE.name); w.setAttribute('aria-hidden', 'true');
+      var c = uh.cloneNode(true);
+      c.removeAttribute('data-ch-header'); c.querySelectorAll('[data-ch-veil]').forEach(function (v) { v.remove(); });
+      c.querySelectorAll('[id]').forEach(function (n) { n.removeAttribute('id'); });
+      c.style.transform = 'none'; c.style.transition = 'none'; c.style.background = 'transparent'; c.style.boxShadow = 'none'; c.style.borderBottom = '0';
+      c.style.position = 'absolute'; c.style.top = '0'; c.style.left = '0'; c.style.right = '0'; c.style.width = '100%'; c.style.height = uh.offsetHeight + 'px';
+      w.style.height = uh.offsetHeight + 'px';
+      w.appendChild(c); stage.appendChild(w); f.wrap = w;
+      uh.style.visibility = 'hidden';
+    }
+    hfx = f; return f;
+  }
+  function hfxSet(p, trans) {   // p: 1 = under screen's header fully shown
+    if (!hfx || !hfx.wrap) return;
+    hfx.wrap.style.transition = trans ? 'opacity ' + trans : 'none'; hfx.wrap.style.opacity = String(p);
+  }
+  function hfxEnd() {
+    if (!hfx) return;
+    if (hfx.uh) hfx.uh.style.visibility = '';
+    if (hfx.wrap) hfx.wrap.remove();
+    if (hfx.th) { hfx.th.classList.remove('dc-hdin', 'dc-hdout'); if (hfx.thBg !== undefined) hfx.th.style.background = hfx.thBg; }
+    if (hfx.ovs) hfx.ovs.forEach(function (o) { o[0].style.overflow = o[1]; o[0].style.contain = o[2]; });
+    hfx = null;
+  }
+  // let the held header reach past the moving page's left edge while it moves
+  function hfxOpen(els) { if (!hfx) return; hfx.ovs = hfx.ovs || []; els.forEach(function (el) { if (!el) return; hfx.ovs.push([el, el.style.overflow, el.style.contain]); el.style.overflow = 'visible'; el.style.contain = 'none'; }); }
+
+  function animate(el, from, to, done, dur, ease) {
+    dur = dur || DUR; ease = ease || EASE;
     el.style.transition = 'none'; el.style.transform = from; void el.offsetWidth;
-    el.style.transition = 'transform ' + DUR + 'ms ' + EASE; el.style.transform = to;
-    var fin = false, end = function () { if (fin) return; fin = true; el.style.transition = ''; done && done(); };
-    el.addEventListener('transitionend', end, { once: true }); setTimeout(end, DUR + 80);
+    el.style.transition = 'transform ' + dur + 'ms ' + ease; el.style.transform = to;
+    var fin = false, end = function (ev) { if (ev && ev.target !== el) { el.addEventListener('transitionend', end, { once: true }); return; } if (fin) return; fin = true; el.style.transition = ''; done && done(); };
+    el.addEventListener('transitionend', end, { once: true }); setTimeout(end, dur + 80);
   }
 
   function push(name, instant) {
     var prev = stack[stack.length - 1];
     var e = makeEntry(name); stack.push(e); layout();
-    if (!instant && prev && isSlider(name)) { setUnder(prev, 1); void prev.el.offsetWidth; setUnder(prev, 0, '300ms ' + EASE); return; }
+    if (!instant && prev && isSlider(name)) {
+      setUnder(prev, 1); void prev.el.offsetWidth; setUnder(prev, 0, DUR + 'ms ' + EASE);
+      var f = hfxStart(e, prev); hfxSet(1); void stage.offsetWidth; hfxSet(0, DUR + 'ms ' + EASE);
+      // the board may draw its header a moment after mounting: hold it as soon as it appears, in step with the sheet's own slide
+      // the board re-creates its first-level header right after mounting, so the hold is a class on the layer (CSS finds [data-app-head])
+      e.el.style.setProperty('--dcd', '0ms'); e.el.classList.add('dc-hdin-l');
+      hfxOpen([e.el, e.el.querySelector('[data-ch-root]'), e.el.querySelector('[data-ch-root] > [data-sheet]')]);
+      setTimeout(function () { e.el.classList.remove('dc-hdin-l'); e.el.style.removeProperty('--dcd'); if (hfx === f) hfxEnd(); }, DUR + 60);
+      return;
+    }
     if (instant || !prev || isSheet(name)) { finishPush(); return; }
     busy = true;
     setUnder(prev, 1); setUnder(prev, 0, DUR + 'ms ' + EASE);
-    animate(e.el, 'translateX(100%)', 'translateX(0)', function () { e.el.style.transform = ''; busy = false; finishPush(); });
+    var hf = hfxStart(e, prev); hfxSet(1); void stage.offsetWidth; hfxSet(0, DUR + 'ms ' + EASE);
+    if (hf.th) { hfxOpen([e.el, e.el.querySelector('[data-ch-root]')]); hf.th.classList.add('dc-hdin'); }
+    animate(e.el, 'translateX(100%)', 'translateX(0)', function () { e.el.style.transform = ''; hfxEnd(); busy = false; finishPush(); });
   }
   function finishPush() { layout(); }
 
@@ -426,6 +496,7 @@
     var top = stack[stack.length - 1], target = stack[index];
     var swiped = top.el.querySelector('[data-ch-root]'), already = swiped && shiftOf(swiped) > stage.clientWidth * 0.5;
     var done = function () {
+      hfxEnd();
       var gone = stack.splice(index + 1);
       gone.forEach(dropEntry);
       target.el.style.transform = ''; target.el.style.transition = ''; target.dim.style.opacity = '0';
@@ -436,15 +507,19 @@
         // jumping back several screens: show the target under the leaving one
         target.el.style.visibility = 'visible'; target.el.style.zIndex = String(stack.length);
         top.el.style.zIndex = String(stack.length + 1);
-        busy = true; top.leaving = true;
-        animate(top.el, 'translateX(0)', 'translateX(100%)', done);
+        busy = true; top.leaving = true; hfxBack(top, target);
+        animate(top.el, 'translateX(0)', 'translateX(100%)', done, BDUR, BEASE);
         return;
       }
       done(); return;
     }
     busy = true; top.leaving = true;
-    setUnder(target, 1, DUR + 'ms ' + EASE);
-    animate(top.el, 'translateX(0)', 'translateX(100%)', done);
+    setUnder(target, 1, BDUR + 'ms ' + BEASE); hfxBack(top, target);
+    animate(top.el, 'translateX(0)', 'translateX(100%)', done, BDUR, BEASE);
+  }
+  function hfxBack(top, target) {
+    var f = hfxStart(top, target); hfxSet(0); void stage.offsetWidth; hfxSet(1, BDUR + 'ms ' + BEASE);
+    if (f.th) { hfxOpen([top.el, top.el.querySelector('[data-ch-root]')]); f.th.classList.add('dc-hdout'); }
   }
 
   function replaceAll(name, mode) {
@@ -471,7 +546,7 @@
       // pages of the course sheet switch in place (the sheet animates its own pages)
       if (at >= 0) { popTo(at, true); return; }
       if (top && isSheet(top.name)) { var t = stack.pop(); push(name, true); dropEntry(t); layout(); return; }
-      push(name, true); return;
+      push(name, !(isSlider(name) && top && !isSheet(top.name))); return;   // a slider opened from a real screen animates (HEADER RULE)
     }
     if (at >= 0) { popTo(at, isSheet(top.name)); return; }
     if (isTab(name)) { replaceAll(name, top && !isTab(top.name) ? 'back' : 'instant'); return; }
