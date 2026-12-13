@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="myCaddie">
 <meta name="robots" content="noindex">
-<meta name="mycaddie-build" content="2026-12-13 02:32 UTC / 18e951dbf694">
+<meta name="mycaddie-build" content="2026-12-13 02:38 UTC / 2d14ac057c44">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -32,7 +32,7 @@ body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-ser
 .dc-layer[data-kind=sheet]{box-shadow:none}
 /* course sheet pages: the screen they were opened from shows dimmed behind the sheet */
 .dc-layer[data-kind=sheet] [data-ch-root]{background:rgba(20,24,21,0.35)!important}
-[data-proto-statusbar]{display:none!important}
+[data-proto-statusbar],[data-proto-picker]{display:none!important}
 /* lists stop at their ends instead of dragging the screen behind them (iOS keyboard open) */
 #stage *{overscroll-behavior:contain}
 #stage.kb [data-search-list]{padding-bottom:calc(28px + var(--kb,0px))!important}
