@@ -388,6 +388,21 @@
     e.dim.style.transition = trans ? 'opacity ' + trans : 'none';
     e.dim.style.opacity = String(flatTop() ? 0 : 0.16 * (1 - p));
   }
+  // Edge swipe vs sideways scrollers (2026-12-14): on iOS a back swipe that starts over a horizontal scroller (My Round's photo strip)
+  // let Safari scroll that strip instead and cancel the pointer, so the screen sprang back ("reopened"). A sideways move that starts
+  // within 16px of the left edge on a pushed screen now blocks native scrolling, so the screen's own swipe-back keeps the pointer.
+  var edgeT = null;
+  function edgeStart(ev) {
+    edgeT = null; if (stack.length < 2 || !ev.touches || ev.touches.length !== 1) return;
+    var t = ev.touches[0], r = stage.getBoundingClientRect(); if (t.clientX - r.left > 16) return;
+    edgeT = { x: t.clientX, y: t.clientY, on: false };
+  }
+  function edgeMove(ev) {
+    if (!edgeT || !ev.touches || ev.touches.length !== 1) return;
+    var t = ev.touches[0], dx = t.clientX - edgeT.x, dy = t.clientY - edgeT.y;
+    if (!edgeT.on) { if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return; if (dx <= 0 || Math.abs(dy) > Math.abs(dx)) { edgeT = null; return; } edgeT.on = true; }
+    if (ev.cancelable) ev.preventDefault();
+  }
   // Follow the screens' own swipe-back (they move their [data-ch-root]) so the real previous screen moves along
   var mo = null, moRoot = null;
   function observeTop(e) {
@@ -725,7 +740,7 @@
         if (t.scrollTop && (cs.overflowY === 'hidden' || cs.overflowY === 'clip')) t.scrollTop = 0;
       }, true);
     })();
-    window.addEventListener('resize', orientSoon); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
