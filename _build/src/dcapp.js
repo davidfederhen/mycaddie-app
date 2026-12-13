@@ -589,10 +589,16 @@
     return (b ? b.nodeName.toLowerCase() + ' "' + lab + '"' : el.nodeName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '')) + (scr ? ' @' + scr.getAttribute('data-screen') : '');
   }
   function dbgPaint() {
-    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; ['dcrt', 'dcfx'].forEach(function (i) { var r0 = document.getElementById(i); if (r0) r0.remove(); }); } return; }
+    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; ['dcrt', 'dcfx', 'dcsi', 'dcca'].forEach(function (i) { var r0 = document.getElementById(i); if (r0) r0.remove(); }); } return; }
     if (!dbg) { dbg = document.createElement('div'); dbg.id = 'dcdbg'; document.body.appendChild(dbg); var rt = document.createElement('a'); rt.id = 'dcrt'; rt.href = 'rt.html'; rt.textContent = 'Rotation test'; document.body.appendChild(rt);
       var fx = document.createElement('button'); fx.id = 'dcfx'; fx.textContent = 'Fix on/off'; document.body.appendChild(fx);
-      fx.addEventListener('click', function () { try { localStorage.setItem('mycaddie.rotfix', rotFixOn() ? 'off' : 'on'); } catch (e) {} dbgPaint(); }); }
+      fx.addEventListener('click', function () { try { localStorage.setItem('mycaddie.rotfix', rotFixOn() ? 'off' : 'on'); } catch (e) {} dbgPaint(); }); 
+      // prototype entry points that no screen links to yet (David, 2026-12-13: Sign in / Create account to test Terms)
+      [['dcsi', 'Sign in', 'SignIn'], ['dcca', 'Create account', 'CreateAccount']].forEach(function (d, i) {
+        if (!window.DC_SCREENS[d[2]]) return;
+        var bt = document.createElement('button'); bt.id = d[0]; bt.className = 'dcgo'; bt.textContent = d[1]; bt.style.top = 'calc(45% + ' + (104 + i * 52) + 'px)'; document.body.appendChild(bt);
+        bt.addEventListener('click', function () { go(d[2]); });
+      }); }
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
     dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds].concat(btnProbe()).concat(dbgLog).join('\n');
   }
