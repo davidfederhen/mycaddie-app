@@ -396,6 +396,7 @@
   function edgeStart(ev) {
     edgeT = null; if (stack.length < 2 || !ev.touches || ev.touches.length !== 1) return;
     var t = ev.touches[0], r = stage.getBoundingClientRect(); if (t.clientX - r.left > 16) return;
+    if (ev.target && ev.target.closest && ev.target.closest('[aria-modal="true"]')) return;   // sheets and dialogs have no swipe back: let their own sideways strips scroll (Start a Round tee tiles)
     edgeT = { x: t.clientX, y: t.clientY, on: false };
   }
   function edgeMove(ev) {
