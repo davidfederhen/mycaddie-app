@@ -42,7 +42,7 @@ body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-ser
 .dc-layer:not(:first-child){box-shadow:-12px 0 32px rgba(20,24,21,0.22)}
 .dc-layer[data-kind=sheet]{box-shadow:none}
 /* course sheet pages: the screen they were opened from shows dimmed behind the sheet */
-.dc-layer[data-kind=sheet] [data-ch-root]{background:rgba(20,24,21,0.35)!important}
+.dc-layer[data-kind=sheet]:not([data-slider]) [data-ch-root]{background:rgba(20,24,21,0.35)!important}
 [data-proto-statusbar],[data-proto-picker]{display:none!important}
 /* lists stop at their ends instead of dragging the screen behind them (iOS keyboard open) */
 #stage *{overscroll-behavior:contain}

@@ -336,6 +336,7 @@
     var el = document.createElement('div');
     el.className = 'dc-layer'; el.setAttribute('data-screen', name);
     if (isSheet(name)) el.setAttribute('data-kind', 'sheet');
+    if (isSlider(name)) el.setAttribute('data-slider', '');   // sliders bring their own dim (the runtime dims the real screen below), so no sheet backdrop
     var dim = document.createElement('div'); dim.className = 'dc-dim'; el.appendChild(dim);
     var mount = document.createElement('div'); mount.className = 'dc-mount'; el.appendChild(mount);
     stage.appendChild(el);
