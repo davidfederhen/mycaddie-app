@@ -198,7 +198,7 @@
     var t = stack[stack.length - 1];
     return !!(t && LANDVIEW[t.name] && t.el.querySelector(LANDVIEW[t.name]));
   }
-  var LANDVIEW = { Main: '[role="dialog"][aria-modal="true"]' };
+  var LANDVIEW = { Main: '[role="dialog"][aria-modal="true"]', RoundRecord: '[data-landview]' };  // My Round's Full Scorecard: the one landscape exception (David, 2026-12-14)
   var orientMode = '';
   function orient() {
     var s = document.getElementById('stage'); if (!s) return;
