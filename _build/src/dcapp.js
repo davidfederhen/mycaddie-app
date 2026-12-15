@@ -617,7 +617,7 @@
         bt.addEventListener('click', function () { go(d[2]); });
       }); }
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -648,13 +648,37 @@
     if (logoTaps.length >= 5) { logoTaps = []; try { localStorage.setItem('mycaddie.debug', dbgOn() ? '0' : '1'); } catch (x) {} dbgLog = []; dbgPaint(); }
   }
 
+  // ---- Top inset guard (2026-12-15, David: logo and titles sometimes sat too close to the status bar, then snapped back).
+  // Two iOS home-screen quirks can cause it: env(safe-area-inset-top) reads too small for a while after launch, and the
+  // page stays panned up after the keyboard or a native picker closes. In portrait we keep the largest inset seen on this
+  // phone and pin the stage to it, and we pan the page back to 0 whenever no keyboard is up.
+  var insetProbe = null, insetNow = 0, insetBest = 0;
+  try { insetBest = +localStorage.getItem('mycaddie.insetTop') || 0; } catch (e) {}
+  function readInset() {
+    if (!insetProbe) { insetProbe = document.createElement('div'); insetProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none'; document.body.appendChild(insetProbe); }
+    return Math.round(insetProbe.getBoundingClientRect().height);
+  }
+  function topGuard() {
+    var s = document.getElementById('stage'); if (!s) return;
+    insetNow = readInset();
+    if (!sideways()) {
+      if (insetNow > insetBest && insetNow < 80) { insetBest = insetNow; try { localStorage.setItem('mycaddie.insetTop', String(insetBest)); } catch (e) {} }
+      s.style.top = insetBest > insetNow ? (insetBest - 50) + 'px' : '';
+    } else s.style.top = '';
+    var vv = window.visualViewport;
+    if (!kbOpen && ((vv && vv.offsetTop) || window.scrollY || document.documentElement.scrollTop || document.body.scrollTop)) {
+      window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0;
+    }
+  }
+  function topGuardSoon() { topGuard(); setTimeout(topGuard, 350); setTimeout(topGuard, 1000); }
+
   // ---- Keyboard (iOS): when the on-screen keyboard is up, end the stage at the keyboard's top edge (sheets sit on it),
   // keep the page from panning, and stop drags outside a scrollable list from moving the whole screen.
   var kbOpen = false, kbAxis = null, kbY = 0, kbX = 0;
   function kbUpdate() {
     var vv = window.visualViewport, s = document.getElementById('stage'); if (!vv || !s) return;
     var gap = window.innerHeight - vv.height, open = gap > 80 && !sideways();
-    if (open !== kbOpen) { kbOpen = open; s.classList.toggle('kb', open); }
+    if (open !== kbOpen) { kbOpen = open; s.classList.toggle('kb', open); if (!open) topGuardSoon(); }
     // Lift the screen only as far as the focused field needs to clear the keyboard (a search field at the top of a sheet
     // stays put, a note field at the bottom rises just above the keys); lists get the rest as bottom padding (--kb)
     var lift = 0, el = document.activeElement;
@@ -742,7 +766,7 @@
         if (t.scrollTop && (cs.overflowY === 'hidden' || cs.overflowY === 'clip')) t.scrollTop = 0;
       }, true);
     })();
-    window.addEventListener('resize', orientSoon); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
