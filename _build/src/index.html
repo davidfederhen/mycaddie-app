@@ -21,6 +21,9 @@
 <style>
 html,body{margin:0;height:100%;background:#E2E4E2;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-serif}
+/* App-wide (2026-12-15): a long-press on any link never opens iOS's link preview / Open-Copy-Share menu or drags it
+   (David found it on Club Info's course rows). The canvas sets this per row; this catches every link. */
+a{-webkit-touch-callout:none;-webkit-user-drag:none}
 /* The screens keep a 50px top band for the phone's status bar. The real status bar takes the safe area, so the stage
    starts 50px above it: on a notch / Dynamic Island phone the header lands right under the clock. */
 #stage{position:absolute;left:0;right:0;bottom:0;top:calc(env(safe-area-inset-top, 0px) - 50px);overflow:hidden;max-width:480px;margin:0 auto;background:#141815}
