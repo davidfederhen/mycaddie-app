@@ -19,7 +19,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-html,body{margin:0;height:100%;background:#E2E4E2;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#F5EFE6;overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-serif}
 /* App-wide (2026-12-15): a long-press on any link never opens iOS's link preview / Open-Copy-Share menu or drags it
    (David found it on Club Info's course rows). The canvas sets this per row; this catches every link. */
@@ -51,11 +51,11 @@ a{-webkit-touch-callout:none;-webkit-user-drag:none}
 #stage *{overscroll-behavior:contain}
 #stage.kb [data-search-list]{padding-bottom:calc(28px + var(--kb,0px))!important}
 #stage.land{top:0;max-width:none;border-radius:0}
-#turnup{display:none;position:fixed;inset:0;z-index:4000;background:#FFFFFF;color:#141815;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;font-family:Inter,system-ui,sans-serif}
+#turnup{display:none;position:fixed;inset:0;z-index:4000;background:#FFFFFF;color:#1C1714;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;font-family:Inter,system-ui,sans-serif}
 body.turnup #turnup{display:flex}
 body.turnup #stage{visibility:hidden}
 #turnup b{font-size:17px;font-weight:700}
-#turnup span{font-size:13px;color:#5B635D;max-width:320px;line-height:1.4}
+#turnup span{font-size:13px;color:#3A2E28;max-width:320px;line-height:1.4}
 /* Home's media strip: same proportions as the 390px canvas board on every phone width */
 [data-screen="Main"] .strip{zoom:var(--dcz,1)}
 .dc-error{position:absolute;z-index:2000;left:8px;right:8px;top:60px;padding:10px 12px;border-radius:10px;background:#B42318;color:#fff;font:12px/1.4 system-ui}
@@ -71,7 +71,7 @@ body.turnup #stage{visibility:hidden}
 <body>
 <div id="splash"><img src="icon-192.png" width="96" height="96" alt="Keddie" style="border-radius:22px"></div>
 <div id="stage"></div>
-<div id="turnup" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1F6F4A" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18.5h2"></path></svg><b>Turn your phone upright</b><span>Keddie is made for portrait. Photos, maps and scorecards in the full-screen viewer still turn sideways.</span></div>
+<div id="turnup" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1C1714" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18.5h2"></path></svg><b>Turn your phone upright</b><span>Keddie is made for portrait. Photos, maps and scorecards in the full-screen viewer still turn sideways.</span></div>
 <script src="react.min.js"></script>
 <script src="react-dom.min.js"></script>
 <script src="screens.js"></script>
