@@ -696,8 +696,11 @@
     // Only after the field has been focused for 600 ms: the iOS keypad shrinks visualViewport a moment after focus, and
     // assuming 45% before then (2026-12-16, build 06873dc91779) scrolled Handicap far above the short number pad.
     if (!typing) typingSince = 0; else if (!typingSince) typingSince = Date.now();
-    if (gap <= 80 && typing && Date.now() - typingSince >= 600) gap = Math.round(window.innerHeight * 0.45);
+    // Number pads are always Apple's own (third-party keyboards never replace them) and do report: wait longer before guessing.
+    var waitMs = typing && /^(decimal|numeric|tel)$/.test(ae.getAttribute('inputmode') || '') ? 1500 : 600;
+    if (gap <= 80 && typing && Date.now() - typingSince >= waitMs) gap = Math.round(window.innerHeight * 0.45);
     var open = gap > 80 && !sideways();
+    kbGap = gap;
     if (open !== kbOpen) { kbOpen = open; s.classList.toggle('kb', open); if (!open) topGuardSoon(); }
     // Lift the screen only as far as the focused field needs to clear the keyboard (a search field at the top of a sheet
     // stays put, a note field at the bottom rises just above the keys); lists get the rest as bottom padding (--kb)
@@ -727,13 +730,25 @@
         // Scroll the field up to just above the keys; if it now sits higher than that (the keyboard turned out shorter,
         // or iOS scrolled the list itself on focus), scroll back down, but never past where the user had it.
         if (kbScrollEl !== sc) { kbScrollEl = sc; kbScrolled = 0; }
-        if (over > 0) { var t0 = sc.scrollTop; sc.scrollTop += over; kbScrolled += sc.scrollTop - t0; }
-        else if (over < -8 && kbScrolled > 0) { var back = Math.min(-over, kbScrolled), t1 = sc.scrollTop; sc.scrollTop -= back; kbScrolled -= t1 - sc.scrollTop; }
+        // One smooth move once the keyboard has settled (2026-12-16, build 42b146503232: David found the Handicap scroll
+        // "rocky": every visualViewport step of the keyboard animation jumped the list a little, up and back).
+        clearTimeout(kbScrollT);
+        kbScrollT = setTimeout(function kbScrollNow() {
+          if (!kbOpen || document.activeElement !== el || kbScrollEl !== sc) return;
+          if (Date.now() < kbAnimTill) { kbScrollT = setTimeout(kbScrollNow, kbAnimTill - Date.now() + 20); return; }
+          var o = el.getBoundingClientRect().bottom + 24 - (window.innerHeight - kbGap), max = sc.scrollHeight - sc.clientHeight, t0 = sc.scrollTop, to = t0;
+          if (o > 0) to = Math.min(max, t0 + o);
+          else if (o < -8 && kbScrolled > 0) to = t0 - Math.min(-o, kbScrolled);
+          if (Math.abs(to - t0) < 2) return;
+          kbScrolled += to - t0;
+          kbAnimTill = Date.now() + 450;
+          if (sc.scrollTo) sc.scrollTo({ top: to, behavior: 'smooth' }); else sc.scrollTop = to;
+        }, 160);
       }
       dbgNote('kb gap=' + Math.round(gap) + ' over=' + Math.round(over || 0) + ' sc=' + (sc ? (sc.getAttribute('data-ch-scroll') || sc.nodeName) : '-'));
     }
   }
-  var kbPadEl = null, kbScrollEl = null, kbScrolled = 0, typingSince = 0;
+  var kbPadEl = null, kbScrollEl = null, kbScrolled = 0, typingSince = 0, kbScrollT = 0, kbGap = 0, kbAnimTill = 0;
   function kbPadOff(keep) {
     if (!keep) { kbScrollEl = null; kbScrolled = 0; }
     if (!kbPadEl || (keep && kbPadEl.contains(keep))) return;
@@ -815,7 +830,7 @@
         if (t.scrollTop && (cs.overflowY === 'hidden' || cs.overflowY === 'clip')) t.scrollTop = 0;
       }, true);
     })();
-    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); setTimeout(kbUpdate, 700); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); setTimeout(kbUpdate, 700); setTimeout(kbUpdate, 1600); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
