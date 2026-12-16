@@ -693,7 +693,10 @@
     // Third-party keyboards (David uses SwiftKey, 2026-12-16) may not shrink visualViewport: a focused text field on a touch
     // phone counts as "keyboard up" anyway, with an assumed keyboard of 45% of the screen.
     var typing = ae && s.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.nodeName) && !/^(checkbox|radio|file|range|button|submit)$/i.test(ae.type || '') && matchMedia('(pointer: coarse)').matches;
-    if (gap <= 80 && typing) gap = Math.round(window.innerHeight * 0.45);
+    // Only after the field has been focused for 600 ms: the iOS keypad shrinks visualViewport a moment after focus, and
+    // assuming 45% before then (2026-12-16, build 06873dc91779) scrolled Handicap far above the short number pad.
+    if (!typing) typingSince = 0; else if (!typingSince) typingSince = Date.now();
+    if (gap <= 80 && typing && Date.now() - typingSince >= 600) gap = Math.round(window.innerHeight * 0.45);
     var open = gap > 80 && !sideways();
     if (open !== kbOpen) { kbOpen = open; s.classList.toggle('kb', open); if (!open) topGuardSoon(); }
     // Lift the screen only as far as the focused field needs to clear the keyboard (a search field at the top of a sheet
@@ -716,13 +719,18 @@
       if (sc) {
         kbPadEl = sc; sc.classList.add('dc-kbpad'); sc.style.setProperty('--kbpad', sc.clientHeight + 'px');
         var over = el.getBoundingClientRect().bottom + 24 - (window.innerHeight - gap);
-        if (over > 0) sc.scrollTop += over;
+        // Scroll the field up to just above the keys; if it now sits higher than that (the keyboard turned out shorter,
+        // or iOS scrolled the list itself on focus), scroll back down, but never past where the user had it.
+        if (kbScrollEl !== sc) { kbScrollEl = sc; kbScrolled = 0; }
+        if (over > 0) { var t0 = sc.scrollTop; sc.scrollTop += over; kbScrolled += sc.scrollTop - t0; }
+        else if (over < -8 && kbScrolled > 0) { var back = Math.min(-over, kbScrolled), t1 = sc.scrollTop; sc.scrollTop -= back; kbScrolled -= t1 - sc.scrollTop; }
       }
       dbgNote('kb gap=' + Math.round(gap) + ' over=' + Math.round(over || 0) + ' sc=' + (sc ? (sc.getAttribute('data-ch-scroll') || sc.nodeName) : '-'));
     }
   }
-  var kbPadEl = null;
+  var kbPadEl = null, kbScrollEl = null, kbScrolled = 0, typingSince = 0;
   function kbPadOff(keep) {
+    if (!keep) { kbScrollEl = null; kbScrolled = 0; }
     if (!kbPadEl || (keep && kbPadEl.contains(keep))) return;
     kbPadEl.classList.remove('dc-kbpad'); kbPadEl.style.removeProperty('--kbpad'); kbPadEl = null;
   }
@@ -802,7 +810,7 @@
         if (t.scrollTop && (cs.overflowY === 'hidden' || cs.overflowY === 'clip')) t.scrollTop = 0;
       }, true);
     })();
-    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); setTimeout(kbUpdate, 700); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
@@ -825,7 +833,7 @@
 // Setup lives in localStorage 'keddie.scan' = { url, pass }, entered once via the diagnostics readout ("Scorecard setup").
 // Not set up = use() returns null, so the screens keep their simulated read with its "Sample scores used" note.
 (function () {
-  var KEY = 'keddie.scan', MAX_EDGE = 1800, TIMEOUT_MS = 120000, last = '';
+  var KEY = 'keddie.scan', MAX_EDGE = 2576, MAX_TOKENS = 4784, TIMEOUT_MS = 120000, last = '';
   function cfg() { try { var c = JSON.parse(localStorage.getItem(KEY) || 'null'); return c && c.url && c.pass ? c : null; } catch (e) { return null; } }
   function fail(code) { var e = new Error('scan: ' + code); e.code = code; return e; }
   // Shrink and re-encode as JPEG: keeps uploads small and turns iPhone HEIC photos into a type the API accepts.
@@ -833,10 +841,12 @@
     return new Promise(function (res, rej) {
       var url = URL.createObjectURL(file), img = new Image();
       img.onload = function () {
-        var s = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        // As large as Claude reads it (high-res tier: long edge <= 2576 px and ceil(w/28)*ceil(h/28) <= 4784 visual tokens), so small handwriting keeps its detail
+        var w0 = img.naturalWidth, h0 = img.naturalHeight, s = Math.min(1, MAX_EDGE / Math.max(w0, h0), Math.sqrt(MAX_TOKENS * 784 / (w0 * h0))), c = document.createElement('canvas');
+        while (s > 0.05 && Math.ceil(Math.round(w0 * s) / 28) * Math.ceil(Math.round(h0 * s) / 28) > MAX_TOKENS) s *= 0.99;
+        c.width = Math.round(w0 * s); c.height = Math.round(h0 * s);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-        var d = c.toDataURL('image/jpeg', 0.85); res({ media_type: 'image/jpeg', data: d.slice(d.indexOf(',') + 1) });
+        var d = c.toDataURL('image/jpeg', 0.9); res({ media_type: 'image/jpeg', data: d.slice(d.indexOf(',') + 1) });
       };
       img.onerror = function () { URL.revokeObjectURL(url); rej(fail('image_rejected')); };
       img.src = url;
