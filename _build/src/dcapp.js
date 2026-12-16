@@ -703,8 +703,13 @@
     // stays put, a note field at the bottom rises just above the keys); lists get the rest as bottom padding (--kb)
     var lift = 0, el = document.activeElement, field = open && el && s.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.nodeName);
     if (field && el.closest('[aria-modal="true"]')) {
-      var cur = parseFloat(s.style.bottom) || 0, bottom = el.getBoundingClientRect().bottom + cur;
-      lift = Math.max(0, Math.min(gap, bottom + 16 - (window.innerHeight - gap)));
+      var cur = parseFloat(s.style.bottom) || 0, bottom = el.getBoundingClientRect().bottom + cur, keysTop = window.innerHeight - gap;
+      lift = Math.max(0, Math.min(gap, bottom + 16 - keysTop));
+      // A short sheet sits on the keys whole (2026-12-16, build 115bc5431726: the Round Name sheet's field cleared the
+      // keys but its Type tiles stayed hidden, so the sheet looked swallowed). Only when its top still stays on screen;
+      // tall sheets keep the field-only lift above (a search field at the top of a sheet stays put).
+      var dlg = el.closest('[aria-modal="true"]'), r = dlg.getBoundingClientRect(), need = Math.min(gap, r.bottom + cur - keysTop);
+      if (need > lift && r.top + cur - need >= 60) lift = need;
     }
     s.style.bottom = lift ? Math.round(lift) + 'px' : '';
     s.style.setProperty('--kb', open ? Math.round(gap - lift) + 'px' : '0px');
