@@ -2,7 +2,7 @@
 //
 // The phone app POSTs { prompt, image: { media_type, data(base64) } } with header "X-Keddie-Key: <passphrase>".
 // The worker asks Claude to read the scorecard photo and returns the JSON object Claude produced:
-//   { course, date, holes: [{ hole, par, score, putts }], notes }
+//   { course, date, holes: [{ hole, par, score, putts }], notes, unsure: [hole numbers read with low confidence] }
 // Errors come back as { error: <code> } using the same codes the app's screens already understand
 // (not_granted, rate_limited, image_rejected, invalid_json, refused, ...).
 //
@@ -25,6 +25,9 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // the API's per-image limit
 const MAX_PROMPT_CHARS = 8000;
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
+// Added to every prompt, so the app's fix-and-confirm step knows which read scores to double-check.
+const UNSURE = '\n\nAlso fill "unsure": the hole numbers whose score you did read but are not fully sure about (smudged, overwritten, ambiguous digit, unclear which row). Holes you could not read at all stay null in "holes" and are not listed here. Use [] when everything is clear.';
+
 // The shape both app screens expect. Strict JSON output keeps the answer parseable.
 const nullable = (type) => ({ anyOf: [{ type }, { type: 'null' }] });
 const SCHEMA = {
@@ -41,9 +44,10 @@ const SCHEMA = {
         additionalProperties: false
       }
     },
-    notes: nullable('string')
+    notes: nullable('string'),
+    unsure: { type: 'array', items: { type: 'integer' } }
   },
-  required: ['course', 'date', 'holes', 'notes'],
+  required: ['course', 'date', 'holes', 'notes', 'unsure'],
   additionalProperties: false
 };
 
@@ -99,7 +103,7 @@ export default {
           role: 'user',
           content: [
             { type: 'image', source: { type: 'base64', media_type: img.media_type, data: img.data } },
-            { type: 'text', text: prompt }
+            { type: 'text', text: prompt + UNSURE }
           ]
         }]
       });
