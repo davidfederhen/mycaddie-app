@@ -825,7 +825,7 @@
 // Setup lives in localStorage 'keddie.scan' = { url, pass }, entered once via the diagnostics readout ("Scorecard setup").
 // Not set up = use() returns null, so the screens keep their simulated read with its "Sample scores used" note.
 (function () {
-  var KEY = 'keddie.scan', MAX_EDGE = 1800, TIMEOUT_MS = 120000, last = '';
+  var KEY = 'keddie.scan', MAX_EDGE = 2576, MAX_TOKENS = 4784, TIMEOUT_MS = 120000, last = '';
   function cfg() { try { var c = JSON.parse(localStorage.getItem(KEY) || 'null'); return c && c.url && c.pass ? c : null; } catch (e) { return null; } }
   function fail(code) { var e = new Error('scan: ' + code); e.code = code; return e; }
   // Shrink and re-encode as JPEG: keeps uploads small and turns iPhone HEIC photos into a type the API accepts.
@@ -833,10 +833,12 @@
     return new Promise(function (res, rej) {
       var url = URL.createObjectURL(file), img = new Image();
       img.onload = function () {
-        var s = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        // As large as Claude reads it (high-res tier: long edge <= 2576 px and ceil(w/28)*ceil(h/28) <= 4784 visual tokens), so small handwriting keeps its detail
+        var w0 = img.naturalWidth, h0 = img.naturalHeight, s = Math.min(1, MAX_EDGE / Math.max(w0, h0), Math.sqrt(MAX_TOKENS * 784 / (w0 * h0))), c = document.createElement('canvas');
+        while (s > 0.05 && Math.ceil(Math.round(w0 * s) / 28) * Math.ceil(Math.round(h0 * s) / 28) > MAX_TOKENS) s *= 0.99;
+        c.width = Math.round(w0 * s); c.height = Math.round(h0 * s);
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-        var d = c.toDataURL('image/jpeg', 0.85); res({ media_type: 'image/jpeg', data: d.slice(d.indexOf(',') + 1) });
+        var d = c.toDataURL('image/jpeg', 0.9); res({ media_type: 'image/jpeg', data: d.slice(d.indexOf(',') + 1) });
       };
       img.onerror = function () { URL.revokeObjectURL(url); rej(fail('image_rejected')); };
       img.src = url;

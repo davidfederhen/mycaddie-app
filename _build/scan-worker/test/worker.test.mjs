@@ -12,7 +12,7 @@ const srv = http.createServer((req, res) => {
 await new Promise((r) => srv.listen(0, r));
 const env = { ANTHROPIC_API_KEY: 'sk-test', APP_PASSPHRASE: 'pass word 1', ANTHROPIC_BASE_URL: 'http://127.0.0.1:' + srv.address().port };
 const O = 'https://davidfederhen.github.io';
-const card = { course: 'Golfclub Pankow', date: '2026-06-05', holes: Array.from({ length: 18 }, (_, i) => ({ hole: i + 1, par: 4, score: 5, putts: 2 })), notes: null, unsure: [7] };
+const card = { course: 'Golfclub Pankow', date: '2026-06-05', holes: Array.from({ length: 18 }, (_, i) => ({ hole: i + 1, par: 4, score: 5, putts: 2 })), notes: null, unsure: [7], pickups: [12] };
 const ok = (text, extra = {}) => [200, { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 3000, output_tokens: 2000 }, ...extra }];
 const post = (body, { origin = O, key = 'pass word 1' } = {}) => worker.fetch(new Request('https://w.example/', { method: 'POST', headers: { Origin: origin, 'X-Keddie-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), env);
 const good = { prompt: 'read it', image: { media_type: 'image/jpeg', data: 'AAAA' } };
@@ -20,8 +20,8 @@ let fails = 0;
 const check = async (name, resP, status, test) => { const r = await resP; const j = r.status === 204 ? null : await r.json(); const pass = r.status === status && (!test || test(j, r)); if (!pass) fails++; console.log((pass ? 'PASS ' : 'FAIL ') + name, pass ? '' : JSON.stringify({ status: r.status, j })); };
 
 next = ok(JSON.stringify(card));
-await check('reads a card', post(good), 200, (j, r) => j.holes.length === 18 && j.unsure[0] === 7 && j.course === 'Golfclub Pankow' && r.headers.get('access-control-allow-origin') === O);
-await check('sends model, fallbacks, schema, image first', Promise.resolve(new Response(JSON.stringify(seen.body))), 200, (b) => b.model === 'claude-opus-5-5' && b.fallbacks === 'default' && b.output_config.format.type === 'json_schema' && b.messages[0].content[0].type === 'image' && b.output_config.format.schema.required.includes('unsure') && b.messages[0].content[1].text.includes('"unsure"') && seen.headers['anthropic-beta'].includes('server-side-fallback-2026-07-01'));
+await check('reads a card', post(good), 200, (j, r) => j.holes.length === 18 && j.unsure[0] === 7 && j.pickups[0] === 12 && j.course === 'Golfclub Pankow' && r.headers.get('access-control-allow-origin') === O);
+await check('sends model, fallbacks, schema, image first', Promise.resolve(new Response(JSON.stringify(seen.body))), 200, (b) => b.model === 'claude-opus-5-5' && b.fallbacks === 'default' && b.output_config.format.type === 'json_schema' && b.messages[0].content[0].type === 'image' && b.output_config.format.schema.required.includes('unsure') && b.output_config.format.schema.required.includes('pickups') && b.messages[0].content[1].text.includes('"pickups"') && b.messages[0].content[1].text.includes('"unsure"') && seen.headers['anthropic-beta'].includes('server-side-fallback-2026-07-01'));
 await check('wrong passphrase', post(good, { key: 'nope' }), 401, (j) => j.error === 'not_granted');
 await check('no passphrase', post(good, { key: '' }), 401, (j) => j.error === 'not_granted');
 await check('other website', post(good, { origin: 'https://evil.example' }), 403, (j) => j.error === 'origin');

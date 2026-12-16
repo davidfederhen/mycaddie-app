@@ -2,7 +2,7 @@
 //
 // The phone app POSTs { prompt, image: { media_type, data(base64) } } with header "X-Keddie-Key: <passphrase>".
 // The worker asks Claude to read the scorecard photo and returns the JSON object Claude produced:
-//   { course, date, holes: [{ hole, par, score, putts }], notes, unsure: [hole numbers read with low confidence] }
+//   { course, date, holes: [{ hole, par, score, putts }], notes, unsure: [hole numbers read with low confidence], pickups: [hole numbers picked up] }
 // Errors come back as { error: <code> } using the same codes the app's screens already understand
 // (not_granted, rate_limited, image_rejected, invalid_json, refused, ...).
 //
@@ -25,8 +25,9 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // the API's per-image limit
 const MAX_PROMPT_CHARS = 8000;
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 
-// Added to every prompt, so the app's fix-and-confirm step knows which read scores to double-check.
-const UNSURE = '\n\nAlso fill "unsure": the hole numbers whose score you did read but are not fully sure about (smudged, overwritten, ambiguous digit, unclear which row). Holes you could not read at all stay null in "holes" and are not listed here. Use [] when everything is clear.';
+// Added to every prompt, so the app's fix-and-confirm step knows which read scores to double-check and which holes were picked up.
+const UNSURE = '\n\nAlso fill "unsure": the hole numbers whose score you did read but are not fully sure about (smudged, overwritten, ambiguous digit, unclear which row). Holes you could not read at all stay null in "holes" and are not listed here. Use [] when everything is clear.' +
+  '\n\nAlso fill "pickups": the hole numbers where the player picked up (did not hole out): the score box shows a dash, a stroke through it, an X or "P", or is empty while the rest of the row is filled in. Keep score null for those holes in "holes" and do not list them in "unsure", even if an adjusted score is written next to the mark. Use [] when there are none.';
 
 // The shape both app screens expect. Strict JSON output keeps the answer parseable.
 const nullable = (type) => ({ anyOf: [{ type }, { type: 'null' }] });
@@ -45,9 +46,10 @@ const SCHEMA = {
       }
     },
     notes: nullable('string'),
-    unsure: { type: 'array', items: { type: 'integer' } }
+    unsure: { type: 'array', items: { type: 'integer' } },
+    pickups: { type: 'array', items: { type: 'integer' } }
   },
-  required: ['course', 'date', 'holes', 'notes', 'unsure'],
+  required: ['course', 'date', 'holes', 'notes', 'unsure', 'pickups'],
   additionalProperties: false
 };
 
