@@ -1,0 +1,16 @@
+{
+  "name": "keddie-scan",
+  "private": true,
+  "description": "Keddie scorecard reader: holds the Anthropic API key so the phone app doesn't have to.",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "node test/worker.test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}
