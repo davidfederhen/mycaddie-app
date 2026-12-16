@@ -596,7 +596,7 @@
     setTimeout(function () { if (!blocked || !e.isTrusted) go(name); }, 0);   // link clicks made by screen code (back.click() after a swipe) always go
   }
   // ---- Diagnostics (tap the myCaddie logo on Home 5 times quickly to switch on/off): shows where taps land
-  var dbg = null, dbgLog = [], logoTaps = [];
+  var dbg = null, dbgLog = [], logoTaps = [], dbgTick = null, dbgCdb = '';
   function dbgOn() { try { return localStorage.getItem('mycaddie.debug') === '1'; } catch (e) { return false; } }
   function describe(el) {
     if (!el || !el.closest) return String(el && el.nodeName);
@@ -619,8 +619,16 @@
       // scorecard reading setup (scan server address + passphrase), see SCORECARD READING ADAPTER at the end of this file
       var sc = document.createElement('button'); sc.id = 'dcsc'; sc.className = 'dcgo'; sc.textContent = 'Scorecard setup'; sc.style.top = 'calc(45% + 208px)'; document.body.appendChild(sc);
       sc.addEventListener('click', function () { if (window.keddieScanSetup) window.keddieScanSetup(); dbgPaint(); }); }
+    // The entry buttons sit mid-screen; show them only on Home so they never cover fields on other screens (David, 2026-12-16)
+    if (!dbgTick) dbgTick = setInterval(function () { if (dbgOn()) dbgPaint(); else { clearInterval(dbgTick); dbgTick = null; } }, 600);
+    // Course data check for My Round pars (design 06 asked, 2026-12-16): can the phone load the course file, and is the open round linked?
+    if (!dbgCdb) { dbgCdb = 'cdb=…'; fetch('assets/e3bdf1509eebb69b9456ed30b526b755.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : Promise.reject('HTTP ' + r.status); })
+      .then(function (d) { var n = 0; (d.clubs || []).forEach(function (c) { n += (c.courses || []).length; }); dbgCdb = 'cdb=ok(' + n + ')'; }, function (e) { dbgCdb = 'cdb=fail(' + e + ')'; }); }
+    var rrCid = '-'; try { var dd = JSON.parse(localStorage.getItem('mycaddie.data') || '{}'), oid = localStorage.getItem('mycaddie.openRound'); (dd.rounds || []).forEach(function (r) { if (r.id === oid) rrCid = r.courseId || 'none'; }); } catch (e) {}
+    var onHome = !stack.length || stack[stack.length - 1].name === 'Main';
+    document.querySelectorAll('.dcgo').forEach(function (b) { b.style.display = onHome ? '' : 'none'; });
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '')].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -656,7 +664,7 @@
   // page stays panned up after the keyboard or a native picker closes. In portrait we keep the largest inset seen on this
   // phone and pin the stage to it, and we pan the page back to 0 whenever no keyboard is up.
   var insetProbe = null, insetNow = 0, insetBest = 0;
-  try { insetBest = +localStorage.getItem('mycaddie.insetTop') || 0; } catch (e) {}
+  try { localStorage.removeItem('mycaddie.insetTop'); } catch (e) {}
   function readInset() {
     if (!insetProbe) { insetProbe = document.createElement('div'); insetProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none'; document.body.appendChild(insetProbe); }
     return Math.round(insetProbe.getBoundingClientRect().height);
@@ -664,10 +672,11 @@
   function topGuard() {
     var s = document.getElementById('stage'); if (!s) return;
     insetNow = readInset();
-    if (!sideways()) {
-      if (insetNow > insetBest && insetNow < 80) { insetBest = insetNow; try { localStorage.setItem('mycaddie.insetTop', String(insetBest)); } catch (e) {} }
-      s.style.top = insetBest > insetNow ? (insetBest - 50) + 'px' : '';
-    } else s.style.top = '';
+    // 2026-12-16 (build c82a1726acdd): pinning to the largest inset ever seen put every header ~62pt too low. With
+    // status-bar-style "default" iOS starts the page BELOW the status bar and reports inset 0; a one-off 62 had been
+    // stored (readout inset=0/62). The real 2026-12-15 cause was the splash colour, so trust the live inset again.
+    if (insetNow > insetBest && insetNow < 80) insetBest = insetNow;
+    s.style.top = '';
     var vv = window.visualViewport;
     if (!kbOpen && ((vv && vv.offsetTop) || window.scrollY || document.documentElement.scrollTop || document.body.scrollTop)) {
       window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0;
@@ -680,7 +689,12 @@
   var kbOpen = false, kbAxis = null, kbY = 0, kbX = 0;
   function kbUpdate() {
     var vv = window.visualViewport, s = document.getElementById('stage'); if (!vv || !s) return;
-    var gap = window.innerHeight - vv.height, open = gap > 80 && !sideways();
+    var gap = window.innerHeight - vv.height, ae = document.activeElement;
+    // Third-party keyboards (David uses SwiftKey, 2026-12-16) may not shrink visualViewport: a focused text field on a touch
+    // phone counts as "keyboard up" anyway, with an assumed keyboard of 45% of the screen.
+    var typing = ae && s.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.nodeName) && !/^(checkbox|radio|file|range|button|submit)$/i.test(ae.type || '') && matchMedia('(pointer: coarse)').matches;
+    if (gap <= 80 && typing) gap = Math.round(window.innerHeight * 0.45);
+    var open = gap > 80 && !sideways();
     if (open !== kbOpen) { kbOpen = open; s.classList.toggle('kb', open); if (!open) topGuardSoon(); }
     // Lift the screen only as far as the focused field needs to clear the keyboard (a search field at the top of a sheet
     // stays put, a note field at the bottom rises just above the keys); lists get the rest as bottom padding (--kb)
