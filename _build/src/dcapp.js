@@ -606,7 +606,7 @@
     return (b ? b.nodeName.toLowerCase() + ' "' + lab + '"' : el.nodeName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '')) + (scr ? ' @' + scr.getAttribute('data-screen') : '');
   }
   function dbgPaint() {
-    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; ['dcrt', 'dcfx', 'dcsi', 'dcca'].forEach(function (i) { var r0 = document.getElementById(i); if (r0) r0.remove(); }); } return; }
+    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; ['dcrt', 'dcfx', 'dcsi', 'dcca', 'dcsc'].forEach(function (i) { var r0 = document.getElementById(i); if (r0) r0.remove(); }); } return; }
     if (!dbg) { dbg = document.createElement('div'); dbg.id = 'dcdbg'; document.body.appendChild(dbg); var rt = document.createElement('a'); rt.id = 'dcrt'; rt.href = 'rt.html'; rt.textContent = 'Rotation test'; document.body.appendChild(rt);
       var fx = document.createElement('button'); fx.id = 'dcfx'; fx.textContent = 'Fix on/off'; document.body.appendChild(fx);
       fx.addEventListener('click', function () { try { localStorage.setItem('mycaddie.rotfix', rotFixOn() ? 'off' : 'on'); } catch (e) {} dbgPaint(); }); 
@@ -615,9 +615,12 @@
         if (!window.DC_SCREENS[d[2]]) return;
         var bt = document.createElement('button'); bt.id = d[0]; bt.className = 'dcgo'; bt.textContent = d[1]; bt.style.top = 'calc(45% + ' + (104 + i * 52) + 'px)'; document.body.appendChild(bt);
         bt.addEventListener('click', function () { go(d[2]); });
-      }); }
+      });
+      // scorecard reading setup (scan server address + passphrase), see SCORECARD READING ADAPTER at the end of this file
+      var sc = document.createElement('button'); sc.id = 'dcsc'; sc.className = 'dcgo'; sc.textContent = 'Scorecard setup'; sc.style.top = 'calc(45% + 208px)'; document.body.appendChild(sc);
+      sc.addEventListener('click', function () { if (window.keddieScanSetup) window.keddieScanSetup(); dbgPaint(); }); }
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '')].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -779,4 +782,76 @@
     var sp = document.getElementById('splash'); if (sp) { sp.style.opacity = '0'; setTimeout(function () { sp.remove(); }, 300); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+// ==== SCORECARD READING ADAPTER (thread "Add real scorecard reading", 2026-12-16) =====================================
+// The canvas screens (Add a Past Round: readScan, My Round: readPhoto) ask window.claude.use('sample') for a reader with
+// limits() and json(prompt, { images: [file], signal }). The Design canvas provides that itself; the phone app doesn't,
+// so this block provides the same API and forwards the photo to the Keddie scan server (a Cloudflare Worker holding the
+// Anthropic API key; source in _build/scan-worker). ONE LOAD POINT: swapping the server only changes this block.
+// Setup lives in localStorage 'keddie.scan' = { url, pass }, entered once via the diagnostics readout ("Scorecard setup").
+// Not set up = use() returns null, so the screens keep their simulated read with its "Sample scores used" note.
+(function () {
+  var KEY = 'keddie.scan', MAX_EDGE = 1800, TIMEOUT_MS = 120000, last = '';
+  function cfg() { try { var c = JSON.parse(localStorage.getItem(KEY) || 'null'); return c && c.url && c.pass ? c : null; } catch (e) { return null; } }
+  function fail(code) { var e = new Error('scan: ' + code); e.code = code; return e; }
+  // Shrink and re-encode as JPEG: keeps uploads small and turns iPhone HEIC photos into a type the API accepts.
+  function toJpeg(file) {
+    return new Promise(function (res, rej) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        var d = c.toDataURL('image/jpeg', 0.85); res({ media_type: 'image/jpeg', data: d.slice(d.indexOf(',') + 1) });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(fail('image_rejected')); };
+      img.src = url;
+    });
+  }
+  var reader = {
+    limits: function () { return Promise.resolve(cfg() ? { images: true } : null); },
+    json: function (prompt, opts) {
+      var c = cfg(); opts = opts || {};
+      if (!c) return Promise.reject(fail('not_granted'));
+      var file = opts.images && opts.images[0];
+      if (!file) return Promise.reject(fail('image_rejected'));
+      var ctl = new AbortController(), timedOut = false, t = setTimeout(function () { timedOut = true; ctl.abort(); }, TIMEOUT_MS);
+      if (opts.signal) { if (opts.signal.aborted) ctl.abort(); else opts.signal.addEventListener('abort', function () { ctl.abort(); }); }
+      return toJpeg(file).then(function (image) {
+        return fetch(c.url, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', 'X-Keddie-Key': c.pass }, body: JSON.stringify({ prompt: String(prompt || ''), image: image }) });
+      }).then(function (r) {
+        return r.json().catch(function () { return { error: 'upstream' }; }).then(function (j) {
+          if (j && j.error) { last = j.error + ' (' + r.status + ')'; throw fail(j.error); }
+          if (!r.ok) { last = 'http ' + r.status; throw fail('upstream'); }
+          last = 'ok ' + new Date().toTimeString().slice(0, 5); return j;
+        });
+      }, function (e) {
+        if (e && e.code) throw e;
+        if (ctl.signal.aborted && !timedOut) throw fail('cancelled');
+        last = timedOut ? 'timeout' : 'offline'; throw fail(timedOut ? 'timeout' : 'offline');
+      }).finally(function () { clearTimeout(t); });
+    }
+  };
+  if (!(window.claude && window.claude.use)) {
+    window.claude = window.claude || {};
+    window.claude.use = function (name) { return Promise.resolve(name === 'sample' && cfg() ? reader : null); };
+  }
+  // Used by the diagnostics readout
+  window.keddieScanStatus = function () { var c = cfg(); return 'scan=' + (c ? c.url.replace(/^https?:\/\//, '').split('/')[0] : 'off') + (last ? ' last=' + last : ''); };
+  window.keddieScanSetup = function () {
+    var c = cfg() || {};
+    var url = window.prompt('Scorecard reading 1/2: paste the address of your scan server (https://…workers.dev). Leave empty to switch reading off.', c.url || '');
+    if (url === null) return;
+    url = url.trim();
+    if (!url) { try { localStorage.removeItem(KEY); } catch (e) {} window.alert('Scorecard reading is off. Scans will use sample scores.'); return; }
+    if (!/^https:\/\//.test(url)) { window.alert('The address must start with https://'); return; }
+    var pass = window.prompt('Scorecard reading 2/2: type the passphrase you saved in Cloudflare.', '');
+    if (pass === null || !pass.trim()) return;
+    try { localStorage.setItem(KEY, JSON.stringify({ url: url, pass: pass.trim() })); } catch (e) {}
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Keddie-Key': pass.trim() }, body: '{}' })
+      .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); })
+      .then(function (a) { window.alert(a[0] === 401 ? 'The server answered, but the passphrase is wrong. Tap Scorecard setup again.' : a[0] === 503 ? 'The server answered, but its API key or passphrase isn\'t saved in Cloudflare yet.' : a[0] === 403 ? 'The server answered, but it doesn\'t accept this app\'s address. Check ALLOWED_ORIGINS.' : 'Connected. Scan a scorecard to try it.'); })
+      .catch(function () { window.alert('Saved, but the server couldn\'t be reached. Check the address and your connection.'); });
+  };
 })();
