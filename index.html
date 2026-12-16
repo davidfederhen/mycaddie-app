@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Keddie">
 <meta name="robots" content="noindex">
-<meta name="mycaddie-build" content="2026-12-16 06:24 UTC / ccac5b41094b">
+<meta name="mycaddie-build" content="2026-12-16 10:41 UTC / e8bf05654fc2">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -50,6 +50,8 @@ a{-webkit-touch-callout:none;-webkit-user-drag:none}
 /* lists stop at their ends instead of dragging the screen behind them (iOS keyboard open) */
 #stage *{overscroll-behavior:contain}
 #stage.kb [data-search-list]{padding-bottom:calc(28px + var(--kb,0px))!important}
+.dc-kbpad::after{content:'';display:block;flex:none;height:var(--kbpad,0px)}
+#stage.kb [data-fold-dock],#stage.kb [data-fold]{visibility:hidden!important}
 #stage.land{top:0;max-width:none;border-radius:0}
 #turnup{display:none;position:fixed;inset:0;z-index:4000;background:#FFFFFF;color:#1C1714;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;font-family:Inter,system-ui,sans-serif}
 body.turnup #turnup{display:flex}

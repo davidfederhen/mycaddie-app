@@ -684,14 +684,33 @@
     if (open !== kbOpen) { kbOpen = open; s.classList.toggle('kb', open); if (!open) topGuardSoon(); }
     // Lift the screen only as far as the focused field needs to clear the keyboard (a search field at the top of a sheet
     // stays put, a note field at the bottom rises just above the keys); lists get the rest as bottom padding (--kb)
-    var lift = 0, el = document.activeElement;
-    if (open && el && s.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.nodeName)) {
+    var lift = 0, el = document.activeElement, field = open && el && s.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.nodeName);
+    if (field && el.closest('[aria-modal="true"]')) {
       var cur = parseFloat(s.style.bottom) || 0, bottom = el.getBoundingClientRect().bottom + cur;
       lift = Math.max(0, Math.min(gap, bottom + 16 - (window.innerHeight - gap)));
     }
     s.style.bottom = lift ? Math.round(lift) + 'px' : '';
     s.style.setProperty('--kb', open ? Math.round(gap - lift) + 'px' : '0px');
     if (open && (vv.offsetTop || window.scrollY)) window.scrollTo(0, 0);
+    // A field on the screen itself (not in a sheet), e.g. My Profile's Handicap (2026-12-16, build ccac5b41094b: it sat
+    // behind the keys): the stage is pinned at the top, so lifting its bottom never moved such a field. Instead give its
+    // scrolling list room at the end (.dc-kbpad, see index.html) and scroll the field to sit above the keys.
+    kbPadOff(field && !lift ? el : null);
+    if (field && !lift) {
+      var sc = null;
+      for (var n = el.parentElement; n && n !== s; n = n.parentElement) { var cs = getComputedStyle(n); if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') { sc = n; break; } }
+      if (sc) {
+        kbPadEl = sc; sc.classList.add('dc-kbpad'); sc.style.setProperty('--kbpad', sc.clientHeight + 'px');
+        var over = el.getBoundingClientRect().bottom + 24 - (window.innerHeight - gap);
+        if (over > 0) sc.scrollTop += over;
+      }
+      dbgNote('kb gap=' + Math.round(gap) + ' over=' + Math.round(over || 0) + ' sc=' + (sc ? (sc.getAttribute('data-ch-scroll') || sc.nodeName) : '-'));
+    }
+  }
+  var kbPadEl = null;
+  function kbPadOff(keep) {
+    if (!kbPadEl || (keep && kbPadEl.contains(keep))) return;
+    kbPadEl.classList.remove('dc-kbpad'); kbPadEl.style.removeProperty('--kbpad'); kbPadEl = null;
   }
   function scrollerFor(el, axis, delta) {
     for (; el && el !== document.body; el = el.parentElement) {
