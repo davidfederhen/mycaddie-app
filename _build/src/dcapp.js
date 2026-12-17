@@ -698,7 +698,10 @@
     if (!typing) typingSince = 0; else if (!typingSince) typingSince = Math.min(Date.now(), kbFocusAt || Date.now());
     // Number pads are always Apple's own (third-party keyboards never replace them) and do report: wait longer before guessing.
     var waitMs = typing && /^(decimal|numeric|tel)$/.test(ae.getAttribute('inputmode') || '') ? 1500 : 600;
-    if (gap <= 80 && typing && Date.now() - typingSince >= waitMs) gap = Math.round(window.innerHeight * 0.45);
+    if (gap > 80 && typing) { try { localStorage.setItem('mycaddie.kbh.' + kbKind(ae), String(Math.round(gap))); } catch (e) {} }
+    if (!typing) kbPreGap = 0;
+    if (gap <= 80 && typing && kbPreGap && Date.now() - kbFocusAt < 60000) gap = kbPreGap;     // keep the guess we pre-moved for (no second move)
+    else if (gap <= 80 && typing && Date.now() - typingSince >= waitMs) gap = Math.round(window.innerHeight * 0.45);
     var open = gap > 80 && !sideways();
     kbGap = gap;
     if (open !== kbOpen) { kbOpen = open; s.classList.toggle('kb', open); if (!open) topGuardSoon(); }
@@ -759,7 +762,7 @@
           if (Date.now() < kbAnimTill) { kbScrollT = setTimeout(kbScrollNow, kbAnimTill - Date.now() + 20); return; }
           var o = el.getBoundingClientRect().bottom + 24 - (window.innerHeight - kbGap), max = sc.scrollHeight - sc.clientHeight, t0 = sc.scrollTop, to = t0;
           if (o > 0) to = Math.min(max, t0 + o);
-          else if (o < -8 && kbScrolled > 0) to = t0 - Math.min(-o, kbScrolled);
+          else if (o < -80 && kbScrolled > 0) to = t0 - Math.min(-o - 16, kbScrolled);
           if (Math.abs(to - t0) < 2) return;
           kbScrolled += to - t0;
           kbAnimTill = Date.now() + 450;
@@ -774,6 +777,52 @@
   // keys and glided back; the Round Name sheet shot up, then dropped while the screen under it stayed panned). Now we
   // leave iOS alone until the keyboard has settled (150 ms without a visualViewport event, at least 600 ms after focus),
   // then hand the pan over in one frame and glide the last bit.
+  // 2026-12-17 round 3 (app thread 09, phone recordings on 0f84e1113bb4): iOS's own pan is the jump. It pans as soon as a
+  // field it focuses would end up behind the keyboard (Handicap shot up and stayed far above the keys; the Round Name sheet
+  // bounced 3 times). So on the tap itself, before iOS focuses anything, we move the field above where the keyboard will be
+  // (sheets: lift the stage; on-screen fields: scroll their list) and focus it ourselves. iOS then finds the field in view
+  // and doesn't pan; the keyboard slides in under it; kbUpdate glides the last few px once the real height is known.
+  // Keyboard height: the last one measured for that kind (text / number pad), saved in localStorage; else a guess.
+  var kbTapX = 0, kbTapY = 0, kbTapT = 0, kbPreUntil = 0, kbPreGap = 0;
+  function kbKind(el) { return /^(decimal|numeric|tel)$/.test(el.getAttribute('inputmode') || '') || el.type === 'number' ? 'num' : 'txt'; }
+  function kbGuess(el) {
+    var k = kbKind(el), v = 0; try { v = +localStorage.getItem('mycaddie.kbh.' + k) || 0; } catch (e) {}
+    if (v < 150 || v > window.innerHeight * 0.7) v = Math.round(window.innerHeight * (k === 'num' ? 0.38 : 0.44));
+    return v;
+  }
+  function kbTapStart(e) { var t = e.touches && e.touches[0]; if (!t) return; kbTapX = t.clientX; kbTapY = t.clientY; kbTapT = Date.now(); }
+  function kbPre(e) {
+    var t = e.changedTouches && e.changedTouches[0], s = document.getElementById('stage'); if (!t || !s || sideways()) return;
+    if (Math.abs(t.clientX - kbTapX) > 10 || Math.abs(t.clientY - kbTapY) > 10 || Date.now() - kbTapT > 700) return;
+    var el = e.target && e.target.closest ? e.target.closest('input, textarea') : null;
+    if (!el || !s.contains(el) || el === document.activeElement || el.disabled || el.readOnly) return;
+    if (/^(checkbox|radio|file|range|button|submit|color|date|time|hidden)$/i.test(el.type || '')) return;
+    if (!matchMedia('(pointer: coarse)').matches || localStorage.getItem('mycaddie.kbpre') === 'off') return;
+    var gap = kbGuess(el), keysTop = window.innerHeight - gap, r = el.getBoundingClientRect();
+    if (r.bottom + 16 <= keysTop) return;                                   // already clear of the keys: iOS won't pan
+    var shift = Math.round(r.bottom + 24 - keysTop), dlg = el.closest('[aria-modal="true"]'), moved = false;
+    if (dlg) {
+      var cur = stageLift(s), lift = cur + shift, d = dlg.getBoundingClientRect(), need = Math.min(gap, d.bottom + cur - keysTop);
+      if (need > lift && d.top - (need - cur) >= 60) lift = need;            // a short sheet sits on the keys whole (as kbUpdate)
+      lift = Math.min(gap, lift);
+      s.style.transition = 'none'; s.style.bottom = Math.round(lift) + 'px'; s.getBoundingClientRect(); moved = true;
+    } else {
+      for (var n = el.parentElement; n && n !== s; n = n.parentElement) {
+        var cs = getComputedStyle(n);
+        if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') {
+          kbPadOff(el); kbPadEl = n; n.classList.add('dc-kbpad'); n.style.setProperty('--kbpad', n.clientHeight + 'px');
+          var t0 = n.scrollTop; n.scrollTop = t0 + shift; kbScrollEl = n; kbScrolled = n.scrollTop - t0; moved = kbScrolled > 0; break;
+        }
+      }
+    }
+    if (!moved) return;
+    if (e.cancelable) e.preventDefault();                                   // no native focus (it would pan) and no ghost click
+    kbPreUntil = Date.now() + 1800; kbPreGap = gap; kbFocusAt = Date.now();
+    kbOpen = true; s.classList.add('kb');
+    try { el.focus({ preventScroll: true }); } catch (x) { el.focus(); }
+    try { if (el.setSelectionRange && /^(text|search|tel|url|email|password|)$/i.test(el.type || '')) { var L = (el.value || '').length; el.setSelectionRange(L, L); } } catch (x) {}
+    dbgNote('kb pre ' + kbKind(el) + ' gap=' + gap + ' shift=' + shift + (dlg ? ' sheet' : ' list'));
+  }
   function kbSoon() { kbLastEv = Date.now(); clearTimeout(kbT); kbT = setTimeout(kbTick, 160); }
   function kbTick() {
     var wait = Math.max(kbLastEv + 150, kbFocusAt + 600) - Date.now();
@@ -865,7 +914,7 @@
         if (t.scrollTop && (cs.overflowY === 'hidden' || cs.overflowY === 'clip')) t.scrollTop = 0;
       }, true);
     })();
-    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbSoon); visualViewport.addEventListener('scroll', kbSoon); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { kbFocusAt = Date.now(); kbSoon(); setTimeout(kbTick, 700); setTimeout(kbTick, 1600); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbSoon); visualViewport.addEventListener('scroll', kbSoon); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', kbTapStart, { capture: true, passive: true }); document.addEventListener('touchend', kbPre, { capture: true, passive: false }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { kbFocusAt = Date.now(); kbSoon(); setTimeout(kbTick, 700); setTimeout(kbTick, 1600); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
