@@ -38,7 +38,9 @@ body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-ser
 a{-webkit-touch-callout:none;-webkit-user-drag:none}
 /* The screens keep a 50px top band for the phone's status bar. The real status bar takes the safe area, so the stage
    starts 50px above it: on a notch / Dynamic Island phone the header lands right under the clock. */
-#stage{position:absolute;left:0;right:0;bottom:0;top:calc(env(safe-area-inset-top, 0px) - 50px);overflow:hidden;max-width:480px;margin:0 auto;background:#141815}
+#stage{position:absolute;left:0;right:0;bottom:0;top:calc(env(safe-area-inset-top, 0px) - 50px);overflow:hidden;max-width:480px;margin:0 auto;background:#FFFFFF}
+/* #stage was #141815: iOS 26 tints the status bar from the colour at the top of the page, so it turned near-black
+   (exactly #141815 in David's screenshots, 2026-12-17) and the white header looked "moved up". White = header colour. */
 .dc-layer{position:absolute;inset:0;background:transparent;overflow:hidden;contain:layout paint}
 .dc-layer[data-kind=sheet]{background:transparent}
 .dc-mount,.dc-host{position:absolute;inset:0}

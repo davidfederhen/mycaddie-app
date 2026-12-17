@@ -705,8 +705,29 @@
     // Lift the screen only as far as the focused field needs to clear the keyboard (a search field at the top of a sheet
     // stays put, a note field at the bottom rises just above the keys); lists get the rest as bottom padding (--kb)
     var lift = 0, el = document.activeElement, field = open && el && s.contains(el) && /^(INPUT|TEXTAREA|SELECT)$/.test(el.nodeName);
+    // iOS pans the whole page up while its keyboard slides in, and we used to snap the page back down and then move the
+    // sheet or list up again: the screen jumped around before settling (David, 2026-12-17, build 42926abaf466). Hand the
+    // pan over instead, in the same frame: the sheet (stage lift) or the field's list (scroll) takes the pan, the page goes
+    // back to 0, so the field stays where iOS put it; later corrections glide (stage bottom transition).
+    var pan = field ? Math.round(Math.max(vv.offsetTop || 0, window.scrollY || 0, document.documentElement.scrollTop || 0)) : 0;
+    s.style.transition = 'bottom 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)';
+    if (pan > 0) {
+      if (el.closest('[aria-modal="true"]')) { s.style.transition = 'none'; s.style.bottom = Math.round(stageLift(s) + pan) + 'px'; s.getBoundingClientRect(); s.style.transition = 'bottom 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)'; }
+      else {
+        for (var pn = el.parentElement; pn && pn !== s; pn = pn.parentElement) {
+          var pcs = getComputedStyle(pn);
+          if (pcs.overflowY === 'auto' || pcs.overflowY === 'scroll') {
+            kbPadOff(el); kbPadEl = pn; pn.classList.add('dc-kbpad'); pn.style.setProperty('--kbpad', pn.clientHeight + 'px');
+            if (kbScrollEl !== pn) { kbScrollEl = pn; kbScrolled = 0; }
+            var p0 = pn.scrollTop; pn.scrollTop += pan; kbScrolled += pn.scrollTop - p0; break;
+          }
+        }
+      }
+      window.scrollTo(0, 0); document.documentElement.scrollTop = 0; document.body.scrollTop = 0;
+      dbgNote('kb pan=' + pan);
+    }
     if (field && el.closest('[aria-modal="true"]')) {
-      var cur = parseFloat(s.style.bottom) || 0, bottom = el.getBoundingClientRect().bottom + cur, keysTop = window.innerHeight - gap;
+      var cur = stageLift(s), bottom = el.getBoundingClientRect().bottom + cur, keysTop = window.innerHeight - gap;
       lift = Math.max(0, Math.min(gap, bottom + 16 - keysTop));
       // A short sheet sits on the keys whole (2026-12-16, build 115bc5431726: the Round Name sheet's field cleared the
       // keys but its Type tiles stayed hidden, so the sheet looked swallowed). Only when its top still stays on screen;
@@ -748,6 +769,8 @@
       dbgNote('kb gap=' + Math.round(gap) + ' over=' + Math.round(over || 0) + ' sc=' + (sc ? (sc.getAttribute('data-ch-scroll') || sc.nodeName) : '-'));
     }
   }
+  // The stage's real lift right now (mid-transition too), not its target style value.
+  function stageLift(s) { return Math.max(0, Math.round(window.innerHeight - s.getBoundingClientRect().bottom)); }
   var kbPadEl = null, kbScrollEl = null, kbScrolled = 0, typingSince = 0, kbScrollT = 0, kbGap = 0, kbAnimTill = 0;
   function kbPadOff(keep) {
     if (!keep) { kbScrollEl = null; kbScrolled = 0; }
