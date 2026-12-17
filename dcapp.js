@@ -695,7 +695,7 @@
     var typing = ae && s.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.nodeName) && !/^(checkbox|radio|file|range|button|submit)$/i.test(ae.type || '') && matchMedia('(pointer: coarse)').matches;
     // Only after the field has been focused for 600 ms: the iOS keypad shrinks visualViewport a moment after focus, and
     // assuming 45% before then (2026-12-16, build 06873dc91779) scrolled Handicap far above the short number pad.
-    if (!typing) typingSince = 0; else if (!typingSince) typingSince = Date.now();
+    if (!typing) typingSince = 0; else if (!typingSince) typingSince = Math.min(Date.now(), kbFocusAt || Date.now());
     // Number pads are always Apple's own (third-party keyboards never replace them) and do report: wait longer before guessing.
     var waitMs = typing && /^(decimal|numeric|tel)$/.test(ae.getAttribute('inputmode') || '') ? 1500 : 600;
     if (gap <= 80 && typing && Date.now() - typingSince >= waitMs) gap = Math.round(window.innerHeight * 0.45);
@@ -719,7 +719,7 @@
           if (pcs.overflowY === 'auto' || pcs.overflowY === 'scroll') {
             kbPadOff(el); kbPadEl = pn; pn.classList.add('dc-kbpad'); pn.style.setProperty('--kbpad', pn.clientHeight + 'px');
             if (kbScrollEl !== pn) { kbScrollEl = pn; kbScrolled = 0; }
-            var p0 = pn.scrollTop; pn.scrollTop += pan; kbScrolled += pn.scrollTop - p0; break;
+            pn.scrollTop += pan; break; // iOS's own choice of height: not ours to undo later (kbScrolled stays)
           }
         }
       }
@@ -769,6 +769,18 @@
       dbgNote('kb gap=' + Math.round(gap) + ' over=' + Math.round(over || 0) + ' sc=' + (sc ? (sc.getAttribute('data-ch-scroll') || sc.nodeName) : '-'));
     }
   }
+  // 2026-12-17 (app thread 09, build ba978c0c48e9 recordings): handing iOS's pan over WHILE the keyboard slid in still
+  // jumped: iOS ignores scrollTo(0,0) during its keyboard animation, so the pan counted twice (Handicap shot up past the
+  // keys and glided back; the Round Name sheet shot up, then dropped while the screen under it stayed panned). Now we
+  // leave iOS alone until the keyboard has settled (150 ms without a visualViewport event, at least 600 ms after focus),
+  // then hand the pan over in one frame and glide the last bit.
+  function kbSoon() { kbLastEv = Date.now(); clearTimeout(kbT); kbT = setTimeout(kbTick, 160); }
+  function kbTick() {
+    var wait = Math.max(kbLastEv + 150, kbFocusAt + 600) - Date.now();
+    if (wait > 0) { clearTimeout(kbT); kbT = setTimeout(kbTick, wait + 10); return; }
+    kbUpdate();
+  }
+  var kbT = 0, kbLastEv = 0, kbFocusAt = 0;
   // The stage's real lift right now (mid-transition too), not its target style value.
   function stageLift(s) { return Math.max(0, Math.round(window.innerHeight - s.getBoundingClientRect().bottom)); }
   var kbPadEl = null, kbScrollEl = null, kbScrolled = 0, typingSince = 0, kbScrollT = 0, kbGap = 0, kbAnimTill = 0;
@@ -853,7 +865,7 @@
         if (t.scrollTop && (cs.overflowY === 'hidden' || cs.overflowY === 'clip')) t.scrollTop = 0;
       }, true);
     })();
-    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbUpdate); visualViewport.addEventListener('scroll', kbUpdate); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { setTimeout(kbUpdate, 50); setTimeout(kbUpdate, 400); setTimeout(kbUpdate, 700); setTimeout(kbUpdate, 1600); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbSoon); visualViewport.addEventListener('scroll', kbSoon); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { kbFocusAt = Date.now(); kbSoon(); setTimeout(kbTick, 700); setTimeout(kbTick, 1600); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
