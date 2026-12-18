@@ -1,0 +1,14 @@
+const { chromium } = require('playwright');
+(async()=>{const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'});const p=await b.newPage({viewport:{width:440,height:956},hasTouch:true,isMobile:true});
+await p.goto('http://localhost:8765/#Settings');await p.waitForTimeout(800);
+await p.locator('[data-screen=Settings]').getByText('Load sample rounds').first().click();await p.waitForTimeout(500);
+await p.evaluate(()=>{const d=JSON.parse(localStorage.getItem('mycaddie.data')||'{}');d.homeCourse='de-berlin-pankow-golf-resort/sepp-maier';localStorage.setItem('mycaddie.data',JSON.stringify(d));localStorage.setItem('mycaddie.protoAt','1');});
+await p.goto('http://localhost:8765/#Play');await p.reload();await p.waitForTimeout(1500);
+const sel=()=>p.evaluate(()=>[...document.querySelectorAll('[data-screen=Play] [aria-pressed]')].map(x=>x.textContent.trim()+':'+x.getAttribute('aria-pressed')).join(', '));
+console.log('start',await sel());
+console.log(await p.evaluate(()=>JSON.parse(localStorage.getItem('mycaddie.data')).rounds.filter(r=>/pankow/.test(r.courseId||'')).map(r=>r.date+' '+r.courseId).sort().slice(-4)));
+await p.locator('[data-screen=Play] button[aria-label^="Open Club Info"]').click();await p.waitForTimeout(1200);
+await p.locator('[data-screen=Course]').getByText('Sepp Maier').first().click();await p.waitForTimeout(1200);
+await p.goto('http://localhost:8765/#Play');await p.reload();await p.waitForTimeout(1500);
+console.log('after',await sel());
+await b.close();})();

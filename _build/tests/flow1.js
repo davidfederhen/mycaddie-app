@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+(async()=>{
+ const b=await chromium.launch({executablePath:'/usr/bin/google-chrome'});
+ const p=await b.newPage({viewport:{width:393,height:852},hasTouch:true,isMobile:true});
+ const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error'||m.type()==='warning')errs.push(m.text().slice(0,150))});
+ await p.goto('http://localhost:8765/#Play');await p.waitForTimeout(1500);
+ await p.click('[aria-label="Find a course"]');await p.waitForTimeout(700);
+ await p.locator('[data-screen=Course] input').first().fill('Pankow');await p.waitForTimeout(800);
+ await p.locator('[data-screen=Course] [data-search-list]').getByText('Berlin Pankow Golf Resort').first().click();await p.waitForTimeout(1200);
+ const st=()=>p.evaluate(()=>DCApp.stack().map(s=>s.name||s));
+ console.log('after club tap',await st(), (await p.locator('[data-screen=Course]').innerText().catch(()=>'')).slice(0,120).replace(/\n/g,' | '));
+ await p.screenshot({path:'/tmp/f20a.png'});
+ await p.locator('[data-screen=Course]').getByText('Sepp Maier').first().click();await p.waitForTimeout(1200);
+ console.log('after course tap',await st(), (await p.locator('[data-screen=Course]').innerText()).slice(0,120).replace(/\n/g,' | '));
+ await p.screenshot({path:'/tmp/f20b.png'});
+ await p.mouse.click(38,50);await p.waitForTimeout(1000);await p.screenshot({path:'/tmp/f20c.png'});
+ console.log('after back',await st(), (await p.locator('[data-screen=Course]').innerText().catch(()=>'')).slice(0,80).replace(/\n/g,' | '));
+ await p.mouse.click(38,50);await p.waitForTimeout(1000);await p.screenshot({path:'/tmp/f20d.png'});
+ console.log('after back2',await st()); await p.mouse.click(200,4); await p.waitForTimeout(1200); console.log('after dim tap',await st());
+ console.log(errs);await b.close();})();
