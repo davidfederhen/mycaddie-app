@@ -1,0 +1,12 @@
+{
+  "appId": "app.keddie",
+  "appName": "Keddie",
+  "webDir": "www",
+  "backgroundColor": "#FFFFFF",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "allowsLinkPreview": false,
+    "limitsNavigationsToAppBoundDomains": false
+  }
+}
