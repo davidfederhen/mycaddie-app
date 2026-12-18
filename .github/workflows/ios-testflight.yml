@@ -20,17 +20,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  testflight:
-    runs-on: macos-26
-    timeout-minutes: 45
-    env:
-      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+  # Runs on a cheap Linux runner so a missing setup never waits for a scarce macOS machine.
+  check-secrets:
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
     steps:
-      - name: Check Apple secrets
-        id: secrets
+      - id: check
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           if [ -z "$ASC_KEY_ID" ] || [ -z "$ASC_ISSUER_ID" ] || [ -z "$ASC_KEY_P8" ] || [ -z "$APPLE_TEAM_ID" ]; then
             echo "::warning::Apple secrets are not set yet (see native/README.md). Skipping the TestFlight build."
@@ -39,32 +40,38 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
+  testflight:
+    needs: check-secrets
+    if: needs.check-secrets.outputs.ready == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
       - uses: actions/checkout@v4
-        if: steps.secrets.outputs.ready == 'true'
 
       - uses: actions/setup-node@v4
-        if: steps.secrets.outputs.ready == 'true'
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: native/package-lock.json
 
       - name: Pick the newest Xcode
-        if: steps.secrets.outputs.ready == 'true'
         run: |
           XC=$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)
           sudo xcode-select -s "$XC"
           xcodebuild -version
 
       - name: Copy the web app into the shell
-        if: steps.secrets.outputs.ready == 'true'
         working-directory: native
         run: |
           npm ci
           npm run sync
 
       - name: Archive and upload to TestFlight
-        if: steps.secrets.outputs.ready == 'true'
         working-directory: native/ios/App
         run: |
           KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
