@@ -11,7 +11,7 @@
 // Settings (Cloudflare dashboard > the worker > Settings > Variables and Secrets):
 //   ANTHROPIC_API_KEY  secret  the API key (with a monthly spend limit set in the Claude Console)
 //   APP_PASSPHRASE     secret  the passphrase typed once into the phone app
-//   ALLOWED_ORIGINS    text    optional, comma-separated; default https://davidfederhen.github.io
+//   ALLOWED_ORIGINS    text    optional, comma-separated; default https://davidfederhen.github.io + capacitor://localhost
 //   MODEL              text    optional; default claude-opus-5-5
 //
 // DISPOSABLE ON PURPOSE: this is a stop-gap until the app's backend/platform is chosen (roadmap: Next).
@@ -19,7 +19,8 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 
-const DEFAULT_ORIGINS = 'https://davidfederhen.github.io';
+// capacitor://localhost = the native iPhone app (native/, TestFlight).
+const DEFAULT_ORIGINS = 'https://davidfederhen.github.io,capacitor://localhost';
 const DEFAULT_MODEL = 'claude-opus-5-5';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // the API's per-image limit
 const MAX_PROMPT_CHARS = 8000;

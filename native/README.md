@@ -1,0 +1,41 @@
+# Keddie iPhone shell (TestFlight)
+
+A thin native iPhone app (Capacitor 9) around the generated web app. It does **not** change the pipeline:
+canvas → `build.py` → repo root (GitHub Pages) stays the only source. On every build, `scripts/copy-web.mjs`
+copies the repo root's app files into `native/www`, and Capacitor packages them **inside** the app
+(offline, instant start). Bundle ID `app.keddie`, iPhone only, light mode only.
+
+## How a build reaches the phone
+1. A push to `main` that changes the app (`index.html`, `screens.js`, `dcapp.js`, `assets/`, `native/`), or a
+   manual run of **Actions › iOS TestFlight › Run workflow**.
+2. GitHub's macOS runner archives the app; Apple signs it in the cloud through the API key and it is uploaded.
+3. After Apple's processing (5–15 min) it appears in the TestFlight app on the phone.
+
+Without the four secrets below the workflow skips itself with a warning, so it is safe to merge early.
+
+## One-time setup (David)
+1. Apple Developer Program, individual ($99/yr).
+2. App Store Connect: accept the agreements.
+3. Identifiers: register App ID `app.keddie`.
+4. App Store Connect › Apps › New App (iOS, bundle ID `app.keddie`, a name that is unique on the store).
+5. Users and Access › Integrations › Team Keys: new key, **Admin** role (needed for cloud signing). Download the .p8.
+6. Repo › Settings › Secrets and variables › Actions: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (whole .p8 text),
+   `APPLE_TEAM_ID` (Membership page).
+7. TestFlight app on the iPhone; add yourself as an internal tester in App Store Connect › TestFlight.
+
+## Differences from the Home Screen app
+- Separate storage: rounds and the scorecard-reading setup (5-tap readout › Scorecard setup) must be entered again
+  or copied over via Settings.
+- The app's origin is `capacitor://localhost`; the scan server allows it by default (`_build/scan-worker`). If an
+  `ALLOWED_ORIGINS` variable is set in Cloudflare, add `capacitor://localhost` there too.
+- No service worker (only registered on https); files are local anyway.
+- Status bar: the web view runs full screen, so `env(safe-area-inset-top)` is the real inset (the Home Screen app
+  sees 0). `#stage` already uses it; check headers on the first build.
+
+## Local commands (any OS, Node 24+)
+- `npm ci && npm run sync`: refresh `www/` and the Xcode project.
+- `node scripts/make-icons.cjs ../_build/icon.svg`: re-render the 1024px icon and the white launch image.
+
+## Later (native plugins, each its own step)
+Geolocation (background GPS for distances), speech/microphone, push notifications, PhotoKit (camera-roll
+photos by date and place), then a native tab bar (Liquid Glass) and the Apple Watch.
