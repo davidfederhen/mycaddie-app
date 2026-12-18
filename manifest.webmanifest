@@ -1,6 +1,6 @@
 {
-  "name": "Keddie",
-  "short_name": "Keddie",
+  "name": "keddie",
+  "short_name": "keddie",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

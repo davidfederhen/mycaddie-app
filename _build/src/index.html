@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Keddie</title>
+<title>keddie</title>
 <meta name="claude:search" content="A phone web app prototype of a golf scoring and stats app. You browse a home feed of rounds, check progress and handicap, search German golf courses, and enter hole by hole scores. Green and white mobile interface with a floating tab bar, like a golf tracker app.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#FFFFFF">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- iPhone launch pictures: white + icon like #splash, made by launch.js (David, 2026-12-16) -->
+<!-- iPhone launch pictures: white + icon + "keddie" wordmark like #splash, made by launch.js (David, 2026-12-16; wordmark design 12, 2026-12-18) -->
 <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="launch-440x956-3x.png">
 <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="launch-420x912-3x.png">
 <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="launch-402x874-3x.png">
@@ -21,7 +21,7 @@
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="launch-414x896-3x.png">
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="launch-414x896-2x.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="launch-375x667-2x.png">
-<meta name="apple-mobile-web-app-title" content="Keddie">
+<meta name="apple-mobile-web-app-title" content="keddie">
 <meta name="robots" content="noindex">
 <meta name="mycaddie-build" content="__BUILT__ / __VERSION__">
 <link rel="manifest" href="manifest.webmanifest">
@@ -80,14 +80,14 @@ body.turnup #stage{visibility:hidden}
 .dcgo{position:fixed;right:8px;z-index:10000;background:#1F6F4A;color:#fff;padding:10px 14px;border:0;border-radius:12px;font:600 14px system-ui}
 #dcrt{position:fixed;right:8px;top:45%;z-index:10000;background:#B42318;color:#fff;padding:10px 14px;border-radius:12px;font:600 14px system-ui;text-decoration:none}
 #dcdbg{position:fixed;left:4px;right:4px;bottom:4px;z-index:9999;pointer-events:none;background:rgba(0,0,0,.78);color:#7CFC9A;font:10px/1.3 ui-monospace,Menlo,monospace;white-space:pre-wrap;padding:6px;border-radius:6px}
-#splash{position:fixed;inset:0;z-index:5000;background:#FFFFFF;display:flex;align-items:center;justify-content:center;transition:opacity .25s}
+#splash{position:fixed;inset:0;z-index:5000;background:#FFFFFF;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity .25s}
 @media (min-width:600px){body{background:#C9CFCA}#stage{top:16px;bottom:16px;border-radius:28px;max-width:430px;box-shadow:0 20px 60px rgba(0,0,0,.25)}}
 </style>
 </head>
 <body>
-<div id="splash"><img src="icon-192.png" width="96" height="96" alt="Keddie" style="border-radius:22px"></div>
+<div id="splash"><img src="icon-192.png" width="96" height="96" alt="" style="border-radius:22px"><img src="wordmark.png" height="40" alt="keddie"></div>
 <div id="stage"></div>
-<div id="turnup" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1C1714" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18.5h2"></path></svg><b>Turn your phone upright</b><span>Keddie is made for portrait. Photos, maps and scorecards in the full-screen viewer still turn sideways.</span></div>
+<div id="turnup" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1C1714" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18.5h2"></path></svg><b>Turn your phone upright</b><span>keddie is made for portrait. Photos, maps and scorecards in the full-screen viewer still turn sideways.</span></div>
 <script src="react.min.js"></script>
 <script src="react-dom.min.js"></script>
 <script src="screens.js"></script>
