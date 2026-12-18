@@ -11,7 +11,7 @@ on:
 
 jobs:
   compile:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +22,7 @@ jobs:
           cache-dependency-path: native/package-lock.json
       - name: Pick the newest Xcode
         run: |
-          XC=$(ls -d /Applications/Xcode_*.app | grep -v beta | sort -V | tail -1)
+          XC=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
           sudo xcode-select -s "$XC"
           xcodebuild -version
       - name: Copy the web app into the shell
