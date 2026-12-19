@@ -736,7 +736,12 @@
       // keys but its Type tiles stayed hidden, so the sheet looked swallowed). Only when its top still stays on screen;
       // tall sheets keep the field-only lift above (a search field at the top of a sheet stays put).
       var dlg = el.closest('[aria-modal="true"]'), r = dlg.getBoundingClientRect(), need = Math.min(gap, r.bottom + cur - keysTop);
-      if (need > lift && r.top + cur - need >= 60) lift = need;
+      // A sheet whose body scrolls inside it (Start a Round since W105, app thread 14, 2026-12-19, route 6o) does not move up
+      // when the stage is lifted: it gets SHORTER, so the field stayed behind the keys. Lift such a sheet whole onto the keys
+      // and scroll its body so the field sits above the keys and above the sheet's own footer (Tee off).
+      var isc = lift > 0 ? kbSheetScroller(el, dlg) : null;
+      if (isc) { lift = need; clearTimeout(kbSheetT); kbSheetT = setTimeout(function () { kbSheetReveal(el, isc); }, 260); }
+      else if (need > lift && r.top + cur - need >= 60) lift = need;
     }
     s.style.bottom = lift ? Math.round(lift) + 'px' : '';
     s.style.setProperty('--kb', open ? Math.round(gap - lift) + 'px' : '0px');
@@ -784,6 +789,22 @@
   // and doesn't pan; the keyboard slides in under it; kbUpdate glides the last few px once the real height is known.
   // Keyboard height: the last one measured for that kind (text / number pad), saved in localStorage; else a guess.
   var kbTapX = 0, kbTapY = 0, kbTapT = 0, kbPreUntil = 0, kbPreGap = 0;
+  // Sheets with a scrolling body (see kbUpdate): the scroller between the field and its sheet, and the scroll that shows the
+  // field above the keys and above whatever sits under the scroller (the sheet's footer).
+  var kbSheetT = 0;
+  function kbSheetScroller(el, dlg) {
+    for (var n = el.parentElement; n && n !== dlg.parentElement; n = n.parentElement) {
+      var cs = getComputedStyle(n); if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') return n;
+      if (n === dlg) break;
+    }
+    return null;
+  }
+  function kbSheetReveal(el, sc, keysTop) {
+    if (document.activeElement !== el) return;
+    if (keysTop == null) keysTop = window.innerHeight - kbGap;
+    var limit = Math.min(sc.getBoundingClientRect().bottom, keysTop) - 16, o = el.getBoundingClientRect().bottom - limit;
+    if (o > 0) { sc.scrollTop += Math.ceil(o); dbgNote('kb sheet scroll ' + Math.round(o)); }
+  }
   function kbKind(el) { return /^(decimal|numeric|tel)$/.test(el.getAttribute('inputmode') || '') || el.type === 'number' ? 'num' : 'txt'; }
   function kbGuess(el) {
     var k = kbKind(el), v = 0; try { v = +localStorage.getItem('mycaddie.kbh.' + k) || 0; } catch (e) {}
@@ -803,9 +824,12 @@
     var shift = Math.round(r.bottom + 24 - keysTop), dlg = el.closest('[aria-modal="true"]'), moved = false;
     if (dlg) {
       var cur = stageLift(s), lift = cur + shift, d = dlg.getBoundingClientRect(), need = Math.min(gap, d.bottom + cur - keysTop);
-      if (need > lift && d.top - (need - cur) >= 60) lift = need;            // a short sheet sits on the keys whole (as kbUpdate)
+      var isc = kbSheetScroller(el, dlg);                                    // sheet with its own scrolling body: it shrinks (as kbUpdate)
+      if (isc) lift = need;
+      else if (need > lift && d.top - (need - cur) >= 60) lift = need;       // a short sheet sits on the keys whole (as kbUpdate)
       lift = Math.min(gap, lift);
       s.style.transition = 'none'; s.style.bottom = Math.round(lift) + 'px'; s.getBoundingClientRect(); moved = true;
+      if (isc) kbSheetReveal(el, isc, keysTop);
     } else {
       for (var n = el.parentElement; n && n !== s; n = n.parentElement) {
         var cs = getComputedStyle(n);
