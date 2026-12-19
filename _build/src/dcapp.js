@@ -808,25 +808,29 @@
     var limit = Math.min(sc.getBoundingClientRect().bottom, keysTop) - 16, o = el.getBoundingClientRect().bottom - limit;
     if (o > 0) { sc.scrollTop += Math.ceil(o); dbgNote('kb sheet scroll ' + Math.round(o)); }
   }
-  // KEYBOARD ON BUTTONS THAT OPEN A FIELD (app thread 14, 2026-12-19, route 6s): iOS only shows the keyboard for a focus()
+  // KEYBOARD ON BUTTONS THAT OPEN A FIELD (app thread 14, 2026-12-19, route 6s/6v): iOS only shows the keyboard for a focus()
   // made inside the tap. Start a Round's "+" (Add a new name) shows its name field and focuses it 50 ms later, so the
-  // keyboard never came. On the tap we focus a hidden input at once (keyboard opens); the canvas's own focus() then moves
-  // into the real field and iOS keeps the keyboard up. Canvas buttons opt in with data-kb-open (or are listed here).
-  var KBOPEN = '[data-kb-open], [data-with-add], [aria-label="Add a new name"]', kbProxyEl = null, kbProxyT = 0;
-  function kbProxy(e) {
-    var t = e.changedTouches && e.changedTouches[0]; if (!t || sideways()) return;
-    if (Math.abs(t.clientX - kbTapX) > 10 || Math.abs(t.clientY - kbTapY) > 10 || Date.now() - kbTapT > 700) return;
-    var b = e.target && e.target.closest ? e.target.closest(KBOPEN) : null; if (!b || b.disabled) return;
-    if (!matchMedia('(pointer: coarse)').matches) return;
-    if (!kbProxyEl) {
-      kbProxyEl = document.createElement('input'); kbProxyEl.type = 'text'; kbProxyEl.tabIndex = -1;
-      kbProxyEl.setAttribute('aria-hidden', 'true'); kbProxyEl.setAttribute('autocomplete', 'off'); kbProxyEl.setAttribute('data-kb-proxy', '');
-      kbProxyEl.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;margin:0;pointer-events:none;';
-      document.body.appendChild(kbProxyEl);
-    }
-    try { kbProxyEl.focus({ preventScroll: true }); } catch (x) { kbProxyEl.focus(); }
-    dbgNote('kb proxy');
-    clearTimeout(kbProxyT); kbProxyT = setTimeout(function () { if (document.activeElement === kbProxyEl) kbProxyEl.blur(); }, 1500);
+  // keyboard never came. W117 focused a hidden proxy input on touchend: that failed on the phone (6v). Now (W122) a
+  // window click listener runs after the canvas's own onClick, when React has already drawn the field (discrete
+  // updates flush inside the click), and focuses the real field right there, inside the tap. Canvas buttons opt in with
+  // data-kb-open="<field selector>" (or are listed here).
+  var KBOPEN = '[data-kb-open], [data-with-add], [aria-label="Add a new name"]';
+  var KBFIELD = '[aria-label="Add a playing partner"], [data-with-field] input';
+  // The capture half notes the button's sheet/screen before React swaps the button out (it is detached by the bubble half).
+  var kbOpenRoot = null, kbOpenSel = '';
+  function kbOpenCap(e) {
+    kbOpenRoot = null; var b = e.target && e.target.closest ? e.target.closest(KBOPEN) : null; if (!b || b.disabled) return;
+    kbOpenSel = b.getAttribute('data-kb-open') || KBFIELD;
+    kbOpenRoot = b.closest('[aria-modal="true"]') || b.closest('[data-screen]') || document;
+  }
+  function kbOpenClick(e) {
+    var root = kbOpenRoot; kbOpenRoot = null; if (!root) return;
+    var f = root.querySelector(kbOpenSel);
+    if (!f || f === document.activeElement || f.disabled || !f.getClientRects().length) return;
+    var s = document.getElementById('stage');
+    if (s && !sideways() && matchMedia('(pointer: coarse)').matches && localStorage.getItem('mycaddie.kbpre') !== 'off' && kbPreFocus(f, null, s)) return;
+    try { f.focus({ preventScroll: true }); } catch (x) { f.focus(); }
+    dbgNote('kb open focus');
   }
   function kbKind(el) { return /^(decimal|numeric|tel)$/.test(el.getAttribute('inputmode') || '') || el.type === 'number' ? 'num' : 'txt'; }
   function kbGuess(el) {
@@ -842,8 +846,13 @@
     if (!el || !s.contains(el) || el === document.activeElement || el.disabled || el.readOnly) return;
     if (/^(checkbox|radio|file|range|button|submit|color|date|time|hidden)$/i.test(el.type || '')) return;
     if (!matchMedia('(pointer: coarse)').matches || localStorage.getItem('mycaddie.kbpre') === 'off') return;
+    kbPreFocus(el, e, s);
+  }
+  // Lift the sheet / scroll the list so the field sits above the predicted keyboard, then focus it ourselves (no iOS pan).
+  // Returns false when nothing had to move (the caller focuses normally). Used by kbPre (tap on a field) and kbOpenClick.
+  function kbPreFocus(el, e, s) {
     var gap = kbGuess(el), keysTop = window.innerHeight - gap, r = el.getBoundingClientRect();
-    if (r.bottom + 16 <= keysTop) return;                                   // already clear of the keys: iOS won't pan
+    if (r.bottom + 16 <= keysTop) return false;                                   // already clear of the keys: iOS won't pan
     var shift = Math.round(r.bottom + 24 - keysTop), dlg = el.closest('[aria-modal="true"]'), moved = false;
     if (dlg) {
       var cur = stageLift(s), lift = cur + shift, d = dlg.getBoundingClientRect(), need = Math.min(gap, d.bottom + cur - keysTop);
@@ -862,13 +871,14 @@
         }
       }
     }
-    if (!moved) return;
-    if (e.cancelable) e.preventDefault();                                   // no native focus (it would pan) and no ghost click
+    if (!moved) return false;
+    if (e && e.cancelable) e.preventDefault();                                   // no native focus (it would pan) and no ghost click
     kbPreUntil = Date.now() + 1800; kbPreGap = gap; kbFocusAt = Date.now();
     kbOpen = true; s.classList.add('kb');
     try { el.focus({ preventScroll: true }); } catch (x) { el.focus(); }
     try { if (el.setSelectionRange && /^(text|search|tel|url|email|password|)$/i.test(el.type || '')) { var L = (el.value || '').length; el.setSelectionRange(L, L); } } catch (x) {}
     dbgNote('kb pre ' + kbKind(el) + ' gap=' + gap + ' shift=' + shift + (dlg ? ' sheet' : ' list'));
+    return true;
   }
   function kbSoon() { kbLastEv = Date.now(); clearTimeout(kbT); kbT = setTimeout(kbTick, 160); }
   function kbTick() {
@@ -961,7 +971,7 @@
         if (t.scrollTop && (cs.overflowY === 'hidden' || cs.overflowY === 'clip')) t.scrollTop = 0;
       }, true);
     })();
-    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbSoon); visualViewport.addEventListener('scroll', kbSoon); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', kbTapStart, { capture: true, passive: true }); document.addEventListener('touchend', kbPre, { capture: true, passive: false }); document.addEventListener('touchend', kbProxy, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { kbFocusAt = Date.now(); kbSoon(); setTimeout(kbTick, 700); setTimeout(kbTick, 1600); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbSoon); visualViewport.addEventListener('scroll', kbSoon); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', kbTapStart, { capture: true, passive: true }); document.addEventListener('touchend', kbPre, { capture: true, passive: false }); window.addEventListener('click', kbOpenCap, true); window.addEventListener('click', kbOpenClick, false); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { kbFocusAt = Date.now(); kbSoon(); setTimeout(kbTick, 700); setTimeout(kbTick, 1600); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);
