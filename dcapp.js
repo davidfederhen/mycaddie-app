@@ -867,7 +867,7 @@
   function kbPreFocus(el, e, s) {
     var gap = kbGuess(el), keysTop = window.innerHeight - gap, r = el.getBoundingClientRect();
     if (r.bottom + 16 <= keysTop) return false;                                   // already clear of the keys: iOS won't pan
-    var shift = Math.round(r.bottom + 24 - keysTop), dlg = el.closest('[aria-modal="true"]'), moved = false;
+    var shift = Math.round(r.bottom + 24 - keysTop), dlg = el.closest('[aria-modal="true"]'), moved = false, revealSc = null;
     if (dlg) {
       var isc = kbSheetScroller(el, dlg);                                    // sheet with its own scrolling body: it shrinks (as kbUpdate)
       if (isc) { kbFootHide(isc, dlg); s.classList.add('kb'); }             // footer goes before we measure
@@ -876,7 +876,7 @@
       else if (need > lift && d.top - (need - cur) >= 60) lift = need;       // a short sheet sits on the keys whole (as kbUpdate)
       lift = Math.min(gap, lift);
       s.style.transition = 'none'; s.style.bottom = Math.round(lift) + 'px'; s.getBoundingClientRect(); moved = true;
-      if (isc) kbSheetReveal(el, isc, keysTop);
+      revealSc = isc;                                                         // scrolled after focus (reveal needs the field focused)
     } else {
       for (var n = el.parentElement; n && n !== s; n = n.parentElement) {
         var cs = getComputedStyle(n);
@@ -891,6 +891,8 @@
     kbPreUntil = Date.now() + 1800; kbPreGap = gap; kbFocusAt = Date.now();
     kbOpen = true; s.classList.add('kb');
     try { el.focus({ preventScroll: true }); } catch (x) { el.focus(); }
+    // Route 6x (David, 2026-12-19): the body scroll used to wait for kbUpdate, a second move after the lift. Do it now.
+    if (revealSc) kbSheetReveal(el, revealSc, keysTop);
     try { if (el.setSelectionRange && /^(text|search|tel|url|email|password|)$/i.test(el.type || '')) { var L = (el.value || '').length; el.setSelectionRange(L, L); } } catch (x) {}
     dbgNote('kb pre ' + kbKind(el) + ' gap=' + gap + ' shift=' + shift + (dlg ? ' sheet' : ' list'));
     return true;
