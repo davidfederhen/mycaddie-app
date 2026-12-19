@@ -740,10 +740,13 @@
       // when the stage is lifted: it gets SHORTER, so the field stayed behind the keys. Lift such a sheet whole onto the keys
       // and scroll its body so the field sits above the keys and above the sheet's own footer (Tee off).
       var isc = lift > 0 ? kbSheetScroller(el, dlg) : null;
-      if (isc) { lift = need; clearTimeout(kbSheetT); kbSheetT = setTimeout(function () { kbSheetReveal(el, isc); }, 260); }
+      if (isc) { lift = need; kbSheetNow = isc; }
       else if (need > lift && r.top + cur - need >= 60) lift = need;
     }
-    s.style.bottom = lift ? Math.round(lift) + 'px' : '';
+    // A sheet with a scrolling body moves in ONE step: no glide, and its body scrolls in the same frame (David, route 6s,
+    // 2026-12-19: the glide followed by a separate scroll looked like the sheet moving around before it settled).
+    if (kbSheetNow) { s.style.transition = 'none'; s.style.bottom = Math.round(lift) + 'px'; s.getBoundingClientRect(); kbSheetReveal(el, kbSheetNow, window.innerHeight - gap); kbSheetNow = null; s.style.transition = 'bottom 0.22s cubic-bezier(0.2, 0.8, 0.2, 1)'; }
+    else s.style.bottom = lift ? Math.round(lift) + 'px' : '';
     s.style.setProperty('--kb', open ? Math.round(gap - lift) + 'px' : '0px');
     if (open && (vv.offsetTop || window.scrollY)) window.scrollTo(0, 0);
     // A field on the screen itself (not in a sheet), e.g. My Profile's Handicap (2026-12-16, build ccac5b41094b: it sat
@@ -791,7 +794,7 @@
   var kbTapX = 0, kbTapY = 0, kbTapT = 0, kbPreUntil = 0, kbPreGap = 0;
   // Sheets with a scrolling body (see kbUpdate): the scroller between the field and its sheet, and the scroll that shows the
   // field above the keys and above whatever sits under the scroller (the sheet's footer).
-  var kbSheetT = 0;
+  var kbSheetNow = null;
   function kbSheetScroller(el, dlg) {
     for (var n = el.parentElement; n && n !== dlg.parentElement; n = n.parentElement) {
       var cs = getComputedStyle(n); if (cs.overflowY === 'auto' || cs.overflowY === 'scroll') return n;
@@ -804,6 +807,26 @@
     if (keysTop == null) keysTop = window.innerHeight - kbGap;
     var limit = Math.min(sc.getBoundingClientRect().bottom, keysTop) - 16, o = el.getBoundingClientRect().bottom - limit;
     if (o > 0) { sc.scrollTop += Math.ceil(o); dbgNote('kb sheet scroll ' + Math.round(o)); }
+  }
+  // KEYBOARD ON BUTTONS THAT OPEN A FIELD (app thread 14, 2026-12-19, route 6s): iOS only shows the keyboard for a focus()
+  // made inside the tap. Start a Round's "+" (Add a new name) shows its name field and focuses it 50 ms later, so the
+  // keyboard never came. On the tap we focus a hidden input at once (keyboard opens); the canvas's own focus() then moves
+  // into the real field and iOS keeps the keyboard up. Canvas buttons opt in with data-kb-open (or are listed here).
+  var KBOPEN = '[data-kb-open], [data-with-add], [aria-label="Add a new name"]', kbProxyEl = null, kbProxyT = 0;
+  function kbProxy(e) {
+    var t = e.changedTouches && e.changedTouches[0]; if (!t || sideways()) return;
+    if (Math.abs(t.clientX - kbTapX) > 10 || Math.abs(t.clientY - kbTapY) > 10 || Date.now() - kbTapT > 700) return;
+    var b = e.target && e.target.closest ? e.target.closest(KBOPEN) : null; if (!b || b.disabled) return;
+    if (!matchMedia('(pointer: coarse)').matches) return;
+    if (!kbProxyEl) {
+      kbProxyEl = document.createElement('input'); kbProxyEl.type = 'text'; kbProxyEl.tabIndex = -1;
+      kbProxyEl.setAttribute('aria-hidden', 'true'); kbProxyEl.setAttribute('autocomplete', 'off'); kbProxyEl.setAttribute('data-kb-proxy', '');
+      kbProxyEl.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;margin:0;pointer-events:none;';
+      document.body.appendChild(kbProxyEl);
+    }
+    try { kbProxyEl.focus({ preventScroll: true }); } catch (x) { kbProxyEl.focus(); }
+    dbgNote('kb proxy');
+    clearTimeout(kbProxyT); kbProxyT = setTimeout(function () { if (document.activeElement === kbProxyEl) kbProxyEl.blur(); }, 1500);
   }
   function kbKind(el) { return /^(decimal|numeric|tel)$/.test(el.getAttribute('inputmode') || '') || el.type === 'number' ? 'num' : 'txt'; }
   function kbGuess(el) {
@@ -938,7 +961,7 @@
         if (t.scrollTop && (cs.overflowY === 'hidden' || cs.overflowY === 'clip')) t.scrollTop = 0;
       }, true);
     })();
-    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbSoon); visualViewport.addEventListener('scroll', kbSoon); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', kbTapStart, { capture: true, passive: true }); document.addEventListener('touchend', kbPre, { capture: true, passive: false }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { kbFocusAt = Date.now(); kbSoon(); setTimeout(kbTick, 700); setTimeout(kbTick, 1600); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
+    window.addEventListener('resize', orientSoon); window.addEventListener('resize', topGuardSoon); window.addEventListener('pageshow', topGuardSoon); document.addEventListener('visibilitychange', function () { if (!document.hidden) topGuardSoon(); }); document.addEventListener('focusout', function () { setTimeout(topGuardSoon, 50); }, true); topGuardSoon(); setTimeout(topGuard, 2500); if (window.visualViewport) { visualViewport.addEventListener('resize', kbSoon); visualViewport.addEventListener('scroll', kbSoon); } document.addEventListener('touchstart', kbStart, { capture: true, passive: true }); document.addEventListener('touchstart', kbTapStart, { capture: true, passive: true }); document.addEventListener('touchend', kbPre, { capture: true, passive: false }); document.addEventListener('touchend', kbProxy, { capture: true, passive: true }); document.addEventListener('touchstart', edgeStart, { capture: true, passive: true }); document.addEventListener('touchmove', edgeMove, { capture: true, passive: false }); document.addEventListener('touchend', function () { edgeT = null; }, { capture: true, passive: true }); document.addEventListener('touchmove', kbMove, { capture: true, passive: false }); document.addEventListener('focusout', function () { setTimeout(kbUpdate, 50); }); document.addEventListener('focusin', function () { kbFocusAt = Date.now(); kbSoon(); setTimeout(kbTick, 700); setTimeout(kbTick, 1600); }); window.addEventListener('resize', settle); lastDims = innerWidth + 'x' + innerHeight; window.addEventListener('orientationchange', function () { setTimeout(orient, 50); setTimeout(orient, 400); });
     new MutationObserver(function () { if (sideways()) orientSoon(); }).observe(stage, { childList: true, subtree: true });
     window.addEventListener('click', onCapture, true);
     window.addEventListener('click', logoTap, true);

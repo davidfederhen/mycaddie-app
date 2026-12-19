@@ -36,6 +36,10 @@ body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-ser
 /* App-wide (2026-12-15): a long-press on any link never opens iOS's link preview / Open-Copy-Share menu or drags it
    (David found it on Club Info's course rows). The canvas sets this per row; this catches every link. */
 a{-webkit-touch-callout:none;-webkit-user-drag:none}
+/* App-wide (app thread 14, 2026-12-19): no text selection, loupe or Copy/Paste menu when a finger rests on the screen
+   (David hit it scrubbing the handicap chart). Only real text fields stay selectable. */
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,[contenteditable=""],[contenteditable=true]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 /* The screens keep a 50px top band for the phone's status bar. The real status bar takes the safe area, so the stage
    starts 50px above it: on a notch / Dynamic Island phone the header lands right under the clock. */
 #stage{position:absolute;left:0;right:0;bottom:0;top:calc(env(safe-area-inset-top, 0px) - 50px);overflow:hidden;max-width:480px;margin:0 auto;background:#FFFFFF}
