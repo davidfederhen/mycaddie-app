@@ -730,16 +730,18 @@
       dbgNote('kb pan=' + pan);
     }
     if (field && el.closest('[aria-modal="true"]')) {
+      var dlg = el.closest('[aria-modal="true"]'), isc0 = kbSheetScroller(el, dlg);
+      if (isc0 && !el.closest('[data-kb-foot]')) kbFootHide(isc0, dlg);       // before measuring: the sheet gets shorter
       var cur = stageLift(s), bottom = el.getBoundingClientRect().bottom + cur, keysTop = window.innerHeight - gap;
       lift = Math.max(0, Math.min(gap, bottom + 16 - keysTop));
       // A short sheet sits on the keys whole (2026-12-16, build 115bc5431726: the Round Name sheet's field cleared the
       // keys but its Type tiles stayed hidden, so the sheet looked swallowed). Only when its top still stays on screen;
       // tall sheets keep the field-only lift above (a search field at the top of a sheet stays put).
-      var dlg = el.closest('[aria-modal="true"]'), r = dlg.getBoundingClientRect(), need = Math.min(gap, r.bottom + cur - keysTop);
+      var r = dlg.getBoundingClientRect(), need = Math.min(gap, r.bottom + cur - keysTop);
       // A sheet whose body scrolls inside it (Start a Round since W105, app thread 14, 2026-12-19, route 6o) does not move up
       // when the stage is lifted: it gets SHORTER, so the field stayed behind the keys. Lift such a sheet whole onto the keys
       // and scroll its body so the field sits above the keys and above the sheet's own footer (Tee off).
-      var isc = lift > 0 ? kbSheetScroller(el, dlg) : null;
+      var isc = lift > 0 ? isc0 : null;
       if (isc) { lift = need; kbSheetNow = isc; }
       else if (need > lift && r.top + cur - need >= 60) lift = need;
     }
@@ -802,6 +804,18 @@
     }
     return null;
   }
+  // A sheet with a scrolling body keeps its footer (Start a Round's Tee off) above the keys when it is lifted, and the footer
+  // jumped around while the keyboard came up (David, route 6w, 2026-12-19). While the keyboard is up (#stage.kb) everything
+  // in the sheet laid out below that body is hidden (data-kb-foot, index.html), so only the field sits on the keys.
+  function kbFootHide(sc, dlg) {
+    var old = document.querySelectorAll('[data-kb-foot]'), i; for (i = 0; i < old.length; i++) old[i].removeAttribute('data-kb-foot');
+    var b = sc.getBoundingClientRect().bottom;
+    for (var n = sc; n && n !== dlg; n = n.parentElement) {
+      for (var x = n.nextElementSibling; x; x = x.nextElementSibling) {
+        var r = x.getBoundingClientRect(); if (r.height > 0 && r.top >= b - 2) x.setAttribute('data-kb-foot', '');
+      }
+    }
+  }
   function kbSheetReveal(el, sc, keysTop) {
     if (document.activeElement !== el) return;
     if (keysTop == null) keysTop = window.innerHeight - kbGap;
@@ -855,8 +869,9 @@
     if (r.bottom + 16 <= keysTop) return false;                                   // already clear of the keys: iOS won't pan
     var shift = Math.round(r.bottom + 24 - keysTop), dlg = el.closest('[aria-modal="true"]'), moved = false;
     if (dlg) {
-      var cur = stageLift(s), lift = cur + shift, d = dlg.getBoundingClientRect(), need = Math.min(gap, d.bottom + cur - keysTop);
       var isc = kbSheetScroller(el, dlg);                                    // sheet with its own scrolling body: it shrinks (as kbUpdate)
+      if (isc) { kbFootHide(isc, dlg); s.classList.add('kb'); }             // footer goes before we measure
+      var cur = stageLift(s), lift = cur + shift, d = dlg.getBoundingClientRect(), need = Math.min(gap, d.bottom + cur - keysTop);
       if (isc) lift = need;
       else if (need > lift && d.top - (need - cur) >= 60) lift = need;       // a short sheet sits on the keys whole (as kbUpdate)
       lift = Math.min(gap, lift);
