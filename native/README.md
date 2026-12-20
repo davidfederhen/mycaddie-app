@@ -32,6 +32,24 @@ Without the four secrets below the workflow skips itself with a warning, so it i
 - Status bar: the web view runs full screen, so `env(safe-area-inset-top)` is the real inset (the Home Screen app
   sees 0). `#stage` already uses it; check headers on the first build.
 
+## Keddie Live (dev variant, free Apple ID)
+A second copy of the same shell that loads the screens from the live GitHub Pages address
+(`https://davidfederhen.github.io/mycaddie-app/`) instead of packed files. Every web ship shows up on the phone the next
+time the app comes to the front (it checks `sw.js`, whose text changes with every build, and reloads if it changed),
+with the native keyboard, safe areas and plugins. Install it once from Xcode; reinstall only every 7 days or when
+`native/` itself changes.
+
+- Make it in a **separate clone** so the normal app's project is never touched:
+  `git clone https://github.com/davidfederhen/mycaddie-app.git ~/keddie-live && cd ~/keddie-live/native && npm ci && npm run live`
+- `npm run live` = normal sync, then sets `server.url` in the Xcode project's config copy, Bundle ID `app.keddie.live`
+  (override with `KEDDIE_LIVE_ID=...`) and Home Screen name "Keddie Live". These are local edits: never commit them,
+  and run `npm run live` (not `npm run sync`) in that clone.
+- Needs internet; offline it shows `live-offline.html` with a Try again button. Use the normal Keddie app on course.
+- Own storage again (separate from the Home Screen app and the normal Keddie app). Origin is
+  `https://davidfederhen.github.io`, which the scan server already allows.
+- The code for it is `KeddieBridgeViewController` in `ios/App/App/CapacitorView.swift`; the normal app (local files)
+  skips all of it.
+
 ## Local commands (any OS, Node 24+)
 - `npm ci && npm run sync`: refresh `www/` and the Xcode project.
 - `node scripts/make-icons.cjs ../_build/icon.svg`: re-render the 1024px icon and the white launch image.
