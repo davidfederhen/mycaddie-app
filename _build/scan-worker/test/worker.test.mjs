@@ -43,5 +43,17 @@ await check('out of credit', post(good), 402, (j) => j.error === 'spend_limit');
 next = [401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }];
 await check('bad API key', post(good), 502, (j) => j.error === 'key_problem');
 await check('not configured', worker.fetch(new Request('https://w.example/', { method: 'POST', headers: { Origin: O } }), {}), 503, (j) => j.error === 'not_configured');
+
+// GET /map: private hole-map data behind the passphrase
+const getMap = (e, { origin = O, key = 'pass word 1', path = '/map' } = {}) => worker.fetch(new Request('https://w.example' + path, { headers: { Origin: origin, 'X-Keddie-Key': key } }), e);
+const MAPV = JSON.stringify({ v: 'abc', blocks: { hole8: 'const X = 1;' } });
+const kvEnv = { ...env, MAPS: { get: async (k) => (k === 'map' ? MAPV : null) } };
+await check('map from KV', getMap(kvEnv), 200, (j, r) => j.v === 'abc' && j.blocks.hole8 && r.headers.get('access-control-allow-origin') === O);
+await check('map trailing slash', getMap(kvEnv, { path: '/map/' }), 200, (j) => j.v === 'abc');
+await check('map from MAP_JSON', getMap({ ...env, MAP_JSON: MAPV }), 200, (j) => j.v === 'abc');
+await check('map wrong passphrase', getMap(kvEnv, { key: 'nope' }), 401, (j) => j.error === 'not_granted');
+await check('map other website', getMap(kvEnv, { origin: 'https://evil.example' }), 403, (j) => j.error === 'origin');
+await check('map not uploaded', getMap(env), 404, (j) => j.error === 'no_map');
+await check('preflight allows GET', worker.fetch(new Request('https://w.example/map', { method: 'OPTIONS', headers: { Origin: O } }), env), 204, (j, r) => /GET/.test(r.headers.get('access-control-allow-methods')));
 srv.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

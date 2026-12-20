@@ -13,6 +13,7 @@
 //   APP_PASSPHRASE     secret  the passphrase typed once into the phone app
 //   ALLOWED_ORIGINS    text    optional, comma-separated; default https://davidfederhen.github.io + capacitor://localhost
 //   MODEL              text    optional; default claude-opus-5-5
+//   MAPS               KV namespace binding (key "map") with the private hole-map data for GET /map; or MAP_JSON (secret) instead
 //
 // DISPOSABLE ON PURPOSE: this is a stop-gap until the app's backend/platform is chosen (roadmap: Next).
 // The app talks to it through one adapter in dcapp.js, so replacing it means changing that adapter only.
@@ -56,7 +57,7 @@ const SCHEMA = {
 
 function cors(origin, env) {
   const allowed = (env.ALLOWED_ORIGINS || DEFAULT_ORIGINS).split(',').map((s) => s.trim()).filter(Boolean);
-  const h = { 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, X-Keddie-Key', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+  const h = { 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, X-Keddie-Key', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
   if (origin && allowed.includes(origin)) h['Access-Control-Allow-Origin'] = origin;
   return { ok: !!h['Access-Control-Allow-Origin'], headers: h };
 }
@@ -78,6 +79,16 @@ export default {
     const origin = request.headers.get('Origin') || '';
     const c = cors(origin, env);
     if (request.method === 'OPTIONS') return new Response(null, { status: c.ok ? 204 : 403, headers: c.headers });
+    // Private map data (2026-12-20): licensed hole-map blocks the public app build leaves out. Same passphrase and
+    // origin rules as scanning. Stored in Workers KV (binding MAPS, key "map"), or in the MAP_JSON secret if small.
+    if (request.method === 'GET' && new URL(request.url).pathname.replace(/\/+$/, '') === '/map') {
+      if (!c.ok) return reply(403, { error: 'origin' }, c.headers);
+      if (!env.APP_PASSPHRASE) return reply(503, { error: 'not_configured' }, c.headers);
+      if (!same(request.headers.get('X-Keddie-Key'), env.APP_PASSPHRASE)) return reply(401, { error: 'not_granted' }, c.headers);
+      const raw = (env.MAPS ? await env.MAPS.get('map') : null) || env.MAP_JSON || null;
+      if (!raw) return reply(404, { error: 'no_map' }, c.headers);
+      return new Response(raw, { status: 200, headers: { ...c.headers, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
     if (request.method === 'GET') return reply(200, { ok: true, service: 'keddie-scan', configured: !!(env.ANTHROPIC_API_KEY && env.APP_PASSPHRASE) }, c.headers);
     if (request.method !== 'POST') return reply(405, { error: 'method' }, c.headers);
     if (!c.ok) return reply(403, { error: 'origin' }, c.headers);

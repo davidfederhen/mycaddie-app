@@ -130,10 +130,49 @@ def main(src, assets, out):
         for part in ('template', 'js', 'css'):
             sc[part] = re.sub(r'/_blob/([0-9a-f]{16,})', lambda m: blobmap.get(m.group(1), m.group(0)), sc[part])
 
+    # PRIVATE MAP DATA (David, 2026-12-20: "Private link for map data"): licensed map data must never reach the public
+    # repo. The canvas marks it; the build cuts it out (after every other rule, so the cut text is final) into a private
+    # payload kept OUTSIDE out/, and leaves a token plus the canvas' fallback. dcapp.js puts the real text back from the
+    # scan server (GET /map) before compiling the screen.
+    private, fallbacks = {}, {}
+    for n, sc in screens.items():
+        for part, start, end, fb_re, token in (
+            ('template', r'<!--\s*PRIVATE-MAP:([\w-]+) START\s*-->', '<!-- PRIVATE-MAP:{} END -->',
+             r'\s*<!--\s*PRIVATE-MAP:{} FALLBACK\s*-->([\s\S]*?)<!--\s*/FALLBACK\s*-->', '<!--KPM:{}-->'),
+            ('js', r'//\s*PRIVATE-MAP:([\w-]+) START[^\n]*\n', '// PRIVATE-MAP:{} END',
+             r'\s*//\s*PRIVATE-MAP:{} FALLBACK[^\n]*\n([\s\S]*?)//\s*/FALLBACK[^\n]*', '/*KPM:{}*/')):
+            s = sc[part]
+            while True:
+                m = re.search(start, s)
+                if not m:
+                    break
+                name = m.group(1)
+                em = re.search(re.escape(end.format(name)).replace(r'\ ', r'\s*'), s[m.end():])
+                if not em:
+                    sys.exit('  ! PRIVATE-MAP:%s START without END in %s (%s)' % (name, n, part))
+                if name in private:
+                    sys.exit('  ! PRIVATE-MAP:%s used twice' % name)
+                private[name] = s[m.end():m.end() + em.start()]
+                rest = s[m.end() + em.end():]
+                fm = re.match(fb_re.format(re.escape(name)), rest)
+                fallbacks[name] = fm.group(1) if fm else ''
+                if fm:
+                    rest = rest[fm.end():]
+                s = s[:m.start()] + token.format(name) + rest
+            sc[part] = s
+        if re.search(r'PRIVATE-MAP', sc['template'] + sc['js']):
+            sys.exit('  ! stray PRIVATE-MAP marker left in ' + n)
+    priv_ver = hashlib.sha256(json.dumps(private, sort_keys=True).encode()).hexdigest()[:12] if private else ''
+    priv_path = os.path.join(os.path.dirname(os.path.abspath(out)), os.path.basename(os.path.abspath(out)) + '-private-map.json')
+    if private:
+        json.dump({'v': priv_ver, 'blocks': private}, open(priv_path, 'w', encoding='utf-8'), ensure_ascii=False)
+        print('  private map blocks %s -> %s (v %s; upload to the scan server, never to the repo)' % (', '.join(sorted(private)), priv_path, priv_ver))
+
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
     data = {n: {k: sc[k] for k in ('template', 'js', 'props', 'css', 'title')} for n, sc in screens.items()}
     cfg = {'tabs': [t for t in TABS if t in screens], 'sheets': [t for t in SHEETS if t in screens], 'sliders': [t for t in SLIDERS if t in screens], 'start': 'Main', 'built': stamp}
-    body = 'window.DC_APP=' + json.dumps(cfg) + ';\nwindow.DC_SCREENS=' + json.dumps(data, ensure_ascii=False) + ';\n'
+    body = ('window.DC_APP=' + json.dumps(cfg) + ';\nwindow.DC_SCREENS=' + json.dumps(data, ensure_ascii=False) + ';\n' +
+            'window.DC_PRIVATE=' + json.dumps({'v': priv_ver, 'fallbacks': fallbacks}, ensure_ascii=False) + ';\n')
     open(os.path.join(out, 'screens.js'), 'w', encoding='utf-8').write(body)
 
     # shell files
@@ -153,7 +192,41 @@ def main(src, assets, out):
         t = open(sw).read(); open(sw, 'w').write(t.replace('__VERSION__', ver))
     idx = os.path.join(out, 'index.html')
     t = open(idx).read(); open(idx, 'w').write(t.replace('__BUILT__', stamp).replace('__VERSION__', ver))
+    leak_check(private, out)
     print('built %d screens -> %s (version %s)' % (len(screens), out, ver))
+
+
+NUM = re.compile(r'-?\d+(?:\.\d+)?')
+
+
+def grams(text, n=4):
+    """Runs of n consecutive numbers that hold at least one decimal: coordinate lists and paths are distinctive."""
+    xs = NUM.findall(text)
+    return {','.join(xs[i:i + n]) for i in range(len(xs) - n + 1) if any('.' in x for x in xs[i:i + n])}
+
+
+def leak_check(private, out):
+    """Fail the build if private map data shows up in out/. It is remembered only as hashes of number runs
+    (private-canaries.txt, safe to publish), so a later canvas that loses its markers still fails."""
+    path = os.path.join(HERE, 'private-canaries.txt')
+    known = set(open(path).read().split()) if os.path.exists(path) else set()
+    known |= {hashlib.sha256(g.encode()).hexdigest()[:16] for b in private.values() for g in grams(b)}
+    if not known:
+        return
+    open(path, 'w').write('\n'.join(sorted(known)) + '\n')
+    hits = []
+    for root, _, files in os.walk(out):
+        for f in files:
+            if not f.endswith(('.js', '.html', '.json', '.css', '.webmanifest')):
+                continue
+            p = os.path.join(root, f)
+            for g in grams(open(p, encoding='utf-8', errors='ignore').read()):
+                if hashlib.sha256(g.encode()).hexdigest()[:16] in known:
+                    hits.append(os.path.relpath(p, out)); break
+    if hits:
+        open(os.path.join(out, 'screens.js'), 'w').write('/* build failed: private map data leak */\n')
+        sys.exit('  ! BUILD FAILED: private map data found in out/ ' + ', '.join(hits))
+    print('  leak check ok (%d private number runs known)' % len(known))
 
 
 if __name__ == '__main__':

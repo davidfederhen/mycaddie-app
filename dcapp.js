@@ -245,9 +245,20 @@
   function stageW() { var s = document.getElementById('stage'); return s ? Math.min(s.clientWidth, s.clientHeight) || 390 : 390; }
   function stageH() { var s = document.getElementById('stage'); return s ? Math.max(s.clientWidth, s.clientHeight) || 844 : 844; }
   var defs = {};
+  // PRIVATE MAP DATA (2026-12-20): build.py cut licensed map blocks out of the public build and left tokens
+  // (<!--KPM:name--> / /*KPM:name*/). Put back the real block from the payload the scan server sent (localStorage
+  // 'keddie.map', see the MAP LOADER at the end), else the canvas' fallback ("map not loaded" state).
+  function privFill(text) {
+    var P = window.DC_PRIVATE || {}, fb = P.fallbacks || {}, got = window.keddieMapBlocks ? window.keddieMapBlocks() : null;
+    return String(text).replace(/<!--KPM:([\w-]+)-->|\/\*KPM:([\w-]+)\*\//g, function (m, a, b) {
+      var k = a || b; return got && typeof got[k] === 'string' ? got[k] : (fb[k] || '');
+    });
+  }
+  window.__dcPrivReset = function () { Object.keys(defs).forEach(function (n) { var s = window.DC_SCREENS[n]; if (s && /KPM:/.test(s.template + s.js)) delete defs[n]; }); };
   function getDef(name) {
     if (defs[name]) return defs[name];
     var src = window.DC_SCREENS[name]; if (!src) throw new Error('Unknown screen ' + name);
+    if (/KPM:/.test(src.template + src.js)) src = { template: privFill(src.template), js: privFill(src.js), props: src.props, css: src.css, title: src.title };
     var g = scopedGlobals(name), Cls = null, err = null;
     try {
       Cls = new Function('DCLogic', 'StreamableLogic', 'React', 'window', 'document', 'self', 'globalThis', 'DCW', 'DCH', 'DCTURN',
@@ -628,7 +639,7 @@
     var onHome = !stack.length || stack[stack.length - 1].name === 'Main';
     document.querySelectorAll('.dcgo').forEach(function (b) { b.style.display = onHome ? '' : 'none'; });
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -1070,9 +1081,51 @@
     var pass = window.prompt('Scorecard reading 2/2: type the passphrase you saved in Cloudflare.', '');
     if (pass === null || !pass.trim()) return;
     try { localStorage.setItem(KEY, JSON.stringify({ url: url, pass: pass.trim() })); } catch (e) {}
+    if (window.keddieMapReload) setTimeout(window.keddieMapReload, 0); // same server serves the private map data
     fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Keddie-Key': pass.trim() }, body: '{}' })
       .then(function (r) { return r.json().then(function (j) { return [r.status, j]; }); })
       .then(function (a) { window.alert(a[0] === 401 ? 'The server answered, but the passphrase is wrong. Tap Scorecard setup again.' : a[0] === 503 ? 'The server answered, but its API key or passphrase isn\'t saved in Cloudflare yet.' : a[0] === 403 ? 'The server answered, but it doesn\'t accept this app\'s address. Check ALLOWED_ORIGINS.' : 'Connected. Scan a scorecard to try it.'); })
       .catch(function () { window.alert('Saved, but the server couldn\'t be reached. Check the address and your connection.'); });
   };
+})();
+
+// ==== MAP LOADER (2026-12-20, David: "Private link for map data") ================================================
+// Licensed hole-map data is not in the public app. It comes from the scan server (same address and passphrase as
+// scorecard reading, localStorage 'keddie.scan'): GET <server>/map -> { v, blocks: { name: text } }. About 1 MB for
+// 18 holes, so it's kept in Cache Storage ('keddie-map'), not localStorage (iOS gives localStorage ~5 MB in all and
+// rounds and photos live there). Used only when its v matches this build's DC_PRIVATE.v. Not set up or offline =
+// the screens show their fallback ("Map not loaded").
+(function () {
+  var CACHE = 'keddie-map', REQ = '/__keddie-map.json', state = 'off', mem = null;
+  try { localStorage.removeItem('keddie.map'); } catch (e) {}
+  function want() { return (window.DC_PRIVATE || {}).v || ''; }
+  window.keddieMapBlocks = function () { return mem && mem.v === want() ? mem.blocks : null; };
+  window.keddieMapStatus = function () { return 'map=' + (!want() ? 'none' : window.keddieMapBlocks() ? 'ok' : state); };
+  function use(m) { mem = m; state = 'ok'; if (window.__dcPrivReset) window.__dcPrivReset(); }
+  function fromCache() {
+    if (!window.caches) return Promise.resolve(null);
+    return caches.open(CACHE).then(function (c) { return c.match(REQ); }).then(function (r) { return r ? r.json() : null; }).catch(function () { return null; });
+  }
+  function fetchNew() {
+    var c; try { c = JSON.parse(localStorage.getItem('keddie.scan') || 'null'); } catch (e) { c = null; }
+    if (!c || !c.url || !c.pass) { state = 'no-server'; return; }
+    state = 'loading';
+    fetch(new URL('/map', c.url).href, { headers: { 'X-Keddie-Key': c.pass }, cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.text(); })
+      .then(function (t) {
+        var m = JSON.parse(t);
+        if (!m || !m.blocks) throw new Error('empty');
+        if (m.v !== want()) { state = 'stale(' + String(m.v).slice(0, 6) + ')'; return; }
+        use(m);
+        if (window.caches) caches.open(CACHE).then(function (k) { return k.put(REQ, new Response(t, { headers: { 'Content-Type': 'application/json' } })); }).catch(function () {});
+      })
+      .catch(function (e) { state = 'failed:' + (e && e.message || e); });
+  }
+  function load() {
+    if (!want() || window.keddieMapBlocks()) return;
+    fromCache().then(function (m) { if (m && m.blocks && m.v === want()) use(m); else fetchNew(); });
+  }
+  window.keddieMapReload = function () { mem = null; (window.caches ? caches.delete(CACHE) : Promise.resolve()).then(fetchNew, fetchNew); };
+  load();
+  window.addEventListener('online', load);
 })();

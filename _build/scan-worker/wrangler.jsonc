@@ -5,5 +5,8 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Private hole-map data for GET /map (key "map"). No id on purpose: Wrangler (4.45+) creates the namespace on the
+  // first deploy and keeps it linked. If an id is ever known, adding it here is fine too.
+  "kv_namespaces": [{ "binding": "MAPS" }]
 }
