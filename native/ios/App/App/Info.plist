@@ -22,6 +22,16 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Keddie uses the camera to photograph scorecards and moments from your round.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Keddie uses your location to find courses near you and show distances on the course.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Keddie listens when you tell your caddie your score or shots.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Keddie turns what you say into scores and shot notes.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Keddie saves round photos to your library when you ask it to.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
