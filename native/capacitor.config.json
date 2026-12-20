@@ -8,5 +8,10 @@
     "scrollEnabled": false,
     "allowsLinkPreview": false,
     "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "Keyboard": {
+      "resize": "none"
+    }
   }
 }
