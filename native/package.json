@@ -4,7 +4,8 @@
   "description": "Native iPhone shell (Capacitor) around the generated Keddie web app. See README.md.",
   "scripts": {
     "web": "node scripts/copy-web.mjs",
-    "sync": "node scripts/copy-web.mjs && cap sync ios"
+    "sync": "node scripts/copy-web.mjs && cap sync ios",
+    "live": "node scripts/live.mjs"
   },
   "engines": {
     "node": ">=24"
