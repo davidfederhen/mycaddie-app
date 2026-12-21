@@ -328,6 +328,7 @@
   var SHEETS = CFG.sheets || [];
   // SLIDERS: full-screen boards that slide themselves in/out (their [data-sheet] moves); routed like sheets, but the real screen underneath shifts and dims like a push (Course, 2026-12-13)
   var SLIDERS = CFG.sliders || [];
+  var OVER = CFG.over || [];   // full screens that push OVER a slider (Course Info) instead of replacing it: Start a Round (design 22, 2026-12-21), so back returns to Course Info
   var stage, stack = [], busy = false;
   var DUR = 300, EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';                 // push (HEADER RULE, David 2026-12-13)
   var BDUR = 280, BEASE = 'cubic-bezier(0.25, 0.8, 0.35, 1)';             // back / release
@@ -570,9 +571,9 @@
     var top = stack[stack.length - 1];
     if (top && top.name === name) { refresh(top); return; }
     var at = -1; for (var i = stack.length - 2; i >= 0; i--) if (stack[i].name === name) { at = i; break; }
-    if (isSheet(name) || (top && isSheet(top.name) && at < 0)) {
+    if (isSheet(name) || (top && isSheet(top.name) && at < 0 && !(isSlider(top.name) && OVER.indexOf(name) >= 0))) {
       // pages of the course sheet switch in place (the sheet animates its own pages)
-      if (at >= 0) { popTo(at, true); return; }
+      if (at >= 0) { popTo(at, isSheet(top.name)); return; }   // back from a full screen over a slider (Start a Round over Course Info) slides like any back
       if (top && isSheet(top.name)) { var t = stack.pop(); push(name, true); dropEntry(t); layout(); return; }
       push(name, !(isSlider(name) && top && !isSheet(top.name))); return;   // a slider opened from a real screen animates (HEADER RULE)
     }

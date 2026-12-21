@@ -19,6 +19,7 @@ SKIP = {'Workbench'}                      # design sandbox, not part of the app
 TABS = ['Main', 'Stats', 'Play', 'Caddie', 'Profile']
 SHEETS = ['Club', 'Course']               # pages of Play's course sheet (switch in place, Play shows behind); missing boards are skipped (Club merged into Course, 2026-12-12)
 SLIDERS = ['Course']                      # full-screen boards that slide themselves in (2026-12-13): the real screen underneath shifts/dims; their dark root background becomes transparent
+OVER = ['StartRound']                     # full screens that push over a slider instead of replacing it (design 22, 2026-12-21)
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -170,7 +171,7 @@ def main(src, assets, out):
 
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
     data = {n: {k: sc[k] for k in ('template', 'js', 'props', 'css', 'title')} for n, sc in screens.items()}
-    cfg = {'tabs': [t for t in TABS if t in screens], 'sheets': [t for t in SHEETS if t in screens], 'sliders': [t for t in SLIDERS if t in screens], 'start': 'Main', 'built': stamp}
+    cfg = {'tabs': [t for t in TABS if t in screens], 'sheets': [t for t in SHEETS if t in screens], 'sliders': [t for t in SLIDERS if t in screens], 'over': [t for t in OVER if t in screens], 'start': 'Main', 'built': stamp}
     body = ('window.DC_APP=' + json.dumps(cfg) + ';\nwindow.DC_SCREENS=' + json.dumps(data, ensure_ascii=False) + ';\n' +
             'window.DC_PRIVATE=' + json.dumps({'v': priv_ver, 'fallbacks': fallbacks}, ensure_ascii=False) + ';\n')
     open(os.path.join(out, 'screens.js'), 'w', encoding='utf-8').write(body)
