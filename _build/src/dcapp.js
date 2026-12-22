@@ -640,7 +640,7 @@
     var onHome = !stack.length || stack[stack.length - 1].name === 'Main';
     document.querySelectorAll('.dcgo').forEach(function (b) { b.style.display = onHome ? '' : 'none'; });
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -1038,8 +1038,12 @@
 // While round mode (RoundHole) is open, the screen stays on for some minutes after the last touch; after that the phone locks as usual.
 // Settings > Keep screen on (David, 2026-12-22): mycaddie.data settings.awakeMin = minutes, 0 = off, -1 = the whole round, missing = 3.
 // The system drops the lock whenever the app goes to the background; coming back counts as a touch.
+// iOS grants the FIRST request only right after a tap (WebKit "transient activation"); after one grant later requests pass without a tap.
+// So the first tap anywhere in the app asks once and lets go again. Before that, round mode asked seconds after the Tee off tap and was
+// refused, and the phone locked after 30 s (David's test, 9e). Diagnostics readout: wake=<now> ok=<granted> no=<refused, last reason> lost=<seconds held when the system took it>.
 (function () {
-  var DEFAULT_MIN = 3, last = Date.now(), lock = null, asking = false;
+  var DEFAULT_MIN = 3, last = Date.now(), lock = null, asking = false, primed = false, since = 0, okN = 0, noN = 0, why = '', lost = '';
+  window.keddieWakeStatus = function () { return 'wake=' + (!navigator.wakeLock ? 'unsupported' : lock ? 'on' : 'off') + ' ok=' + okN + ' no=' + noN + (why ? '(' + why + ')' : '') + (lost ? ' lost=' + lost : ''); };
   if (!navigator.wakeLock) return;
   function awakeMs() {
     var m; try { m = (JSON.parse(localStorage.getItem('mycaddie.data') || '{}').settings || {}).awakeMin; } catch (e) {}
@@ -1052,18 +1056,21 @@
   }
   function check() {
     if (!wanted()) { if (lock) { var l = lock; lock = null; l.release().catch(function () {}); } return; }
-    if (lock || asking) return;
+    if (!lock) ask();
+  }
+  function ask() {
+    if (asking) return;
     asking = true;
     navigator.wakeLock.request('screen').then(function (l) {
-      asking = false; lock = l;
-      l.addEventListener('release', function () { if (lock === l) lock = null; });
-      check();   // round mode may have been closed while we were asking
-    }, function () { asking = false; });   // refused (e.g. low battery): the next check tries again
+      asking = false; lock = l; primed = true; okN++; since = Date.now();
+      l.addEventListener('release', function () { if (lock === l) { lock = null; if (!document.hidden) lost = Math.round((Date.now() - since) / 1000) + 's'; } });
+      check();   // not in round mode (first tap in the app, or closed while we were asking): lets go again
+    }, function (e) { asking = false; noN++; why = (e && e.name) || 'error'; });   // refused (no tap yet, low battery): the next check or tap tries again
   }
-  function touched() { last = Date.now(); check(); }
+  function touched() { last = Date.now(); if (!primed && !document.hidden) ask(); check(); }
   ['touchend', 'click'].forEach(function (t) { window.addEventListener(t, touched, { capture: true, passive: true }); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) check(); else touched(); });
-  setInterval(check, 5000);
+  setInterval(check, 1000);
 })();
 
 // ==== SCORECARD READING ADAPTER (thread "Add real scorecard reading", 2026-12-16) =====================================
