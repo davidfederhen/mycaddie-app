@@ -93,7 +93,7 @@ def main(src, assets, out):
 
     # Course's search page header has no data-ch-header (the canvas keys collapse logic on that); mark it for the runtime's HEADER RULE
     if 'Course' in screens:
-        t, c = re.subn(r'(<div data-search-layer=""[^>]*>\s*<div )(style="flex-shrink: 0; position: relative; z-index: 4; height: 98px;)', r'\1data-app-head="" \2', screens['Course']['template'], count=1)
+        t, c = re.subn(r'(<div data-search-layer=""[^>]*>\s*(?:<!--(?:(?!-->)[\s\S])*-->\s*)*<div )(style="flex-shrink: 0; position: relative; z-index: \d+; height: (?:98px;|calc\(98px))', r'\1data-app-head="" \2', screens['Course']['template'], count=1)
         if not c: print('  ! Course search header not found')
         screens['Course']['template'] = t
 
@@ -190,7 +190,9 @@ def main(src, assets, out):
     ver = h.hexdigest()[:12]
     sw = os.path.join(out, 'sw.js')
     if os.path.exists(sw):
-        t = open(sw).read(); open(sw, 'w').write(t.replace('__VERSION__', ver))
+        t = open(sw).read()
+        pics = sorted(v for v in blobmap.values() if v.endswith(('.webp', '.png', '.jpg', '.svg')))   # small canvas pictures must be there offline too
+        open(sw, 'w').write(t.replace("concat(__IMAGES__)", 'concat(' + json.dumps(pics) + ')').replace('__VERSION__', ver))
     idx = os.path.join(out, 'index.html')
     t = open(idx).read(); open(idx, 'w').write(t.replace('__BUILT__', stamp).replace('__VERSION__', ver))
     leak_check(private, out)
