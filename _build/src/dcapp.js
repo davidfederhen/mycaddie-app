@@ -1035,14 +1035,20 @@
 })();
 
 // ==== SCREEN ON IN ROUND MODE (app thread 18, 2026-12-22) ============================================================
-// While round mode (RoundHole) is open, the screen stays on for AWAKE_MS after the last touch; after that the phone locks as usual.
+// While round mode (RoundHole) is open, the screen stays on for some minutes after the last touch; after that the phone locks as usual.
+// Settings > Keep screen on (David, 2026-12-22): mycaddie.data settings.awakeMin = minutes, 0 = off, -1 = the whole round, missing = 3.
 // The system drops the lock whenever the app goes to the background; coming back counts as a touch.
 (function () {
-  var AWAKE_MS = 180000, last = Date.now(), lock = null, asking = false;
+  var DEFAULT_MIN = 3, last = Date.now(), lock = null, asking = false;
   if (!navigator.wakeLock) return;
+  function awakeMs() {
+    var m; try { m = (JSON.parse(localStorage.getItem('mycaddie.data') || '{}').settings || {}).awakeMin; } catch (e) {}
+    if (typeof m !== 'number' || !isFinite(m)) m = DEFAULT_MIN;
+    return m < 0 ? Infinity : m * 60000;
+  }
   function wanted() {
     var app = window.DCApp;
-    return !document.hidden && Date.now() - last < AWAKE_MS && !!app && app.stack().indexOf('RoundHole') >= 0;
+    return !document.hidden && !!app && app.stack().indexOf('RoundHole') >= 0 && Date.now() - last < awakeMs();
   }
   function check() {
     if (!wanted()) { if (lock) { var l = lock; lock = null; l.release().catch(function () {}); } return; }
