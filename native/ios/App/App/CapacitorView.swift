@@ -20,6 +20,11 @@ class KeddieBridgeViewController: CAPBridgeViewController {
     private var liveBase: URL?
     private var buildStamp: String?
 
+    /// Keddie's own small plugins (the ones that are not npm packages) are added here, in both variants.
+    override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(KeddieDatePickerPlugin())
+    }
+
     override func viewDidLoad() {
         guard let base = bridge?.config.serverURL, base.scheme == "https" else {
             super.viewDidLoad()

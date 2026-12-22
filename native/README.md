@@ -54,6 +54,11 @@ with the native keyboard, safe areas and plugins. Install it once from Xcode; re
 - `npm ci && npm run sync`: refresh `www/` and the Xcode project.
 - `node scripts/make-icons.cjs ../_build/icon.svg`: re-render the 1024px icon and the white launch image.
 
+## Keddie's own plugins
+Swift files next to `CapacitorView.swift`, added in `KeddieBridgeViewController.capacitorDidLoad()`.
+- `KeddieDatePicker.swift`: Apple's date wheel in a sheet. `Capacitor.Plugins.KeddieDatePicker.pick({ value, min, max, title })`
+  with `YYYY-MM-DD` dates answers `{ value }` or `{ cancelled: true }`. Screens check that the plugin exists and fall back.
+
 ## Later (native plugins, each its own step)
 Geolocation (background GPS for distances), speech/microphone, push notifications, PhotoKit (camera-roll
 photos by date and place), then a native tab bar (Liquid Glass) and the Apple Watch.
