@@ -1037,18 +1037,20 @@
 // ==== SCREEN ON IN ROUND MODE (app thread 18, 2026-12-22) ============================================================
 // While round mode (RoundHole) is open, the screen stays on for some minutes after the last touch; after that the phone locks as usual.
 // Settings > Keep screen on (David, 2026-12-22): mycaddie.data settings.awakeMin = minutes, 0 = off, -1 = the whole round, missing = 3.
+// When we let go, the phone's own Auto-Lock time starts from zero (David measured 1:30 at "1 minute", 2026-12-23). A web page can't read that
+// time, so we let go 30 s early: 30 s is the shortest iOS choice, so with that setting the total is what was picked, with a longer one it is longer.
 // The system drops the lock whenever the app goes to the background; coming back counts as a touch.
 // iOS grants the FIRST request only right after a tap (WebKit "transient activation"); after one grant later requests pass without a tap.
 // So the first tap anywhere in the app asks once and lets go again. Before that, round mode asked seconds after the Tee off tap and was
 // refused, and the phone locked after 30 s (David's test, 9e). Diagnostics readout: wake=<now> ok=<granted> no=<refused, last reason> lost=<seconds held when the system took it>.
 (function () {
-  var DEFAULT_MIN = 3, last = Date.now(), lock = null, asking = false, primed = false, since = 0, okN = 0, noN = 0, why = '', lost = '';
+  var DEFAULT_MIN = 3, AUTOLOCK_MS = 30000, last = Date.now(), lock = null, asking = false, primed = false, since = 0, okN = 0, noN = 0, why = '', lost = '';
   window.keddieWakeStatus = function () { return 'wake=' + (!navigator.wakeLock ? 'unsupported' : lock ? 'on' : 'off') + ' ok=' + okN + ' no=' + noN + (why ? '(' + why + ')' : '') + (lost ? ' lost=' + lost : ''); };
   if (!navigator.wakeLock) return;
   function awakeMs() {
     var m; try { m = (JSON.parse(localStorage.getItem('mycaddie.data') || '{}').settings || {}).awakeMin; } catch (e) {}
     if (typeof m !== 'number' || !isFinite(m)) m = DEFAULT_MIN;
-    return m < 0 ? Infinity : m * 60000;
+    return m < 0 ? Infinity : Math.max(0, m * 60000 - AUTOLOCK_MS);
   }
   function wanted() {
     var app = window.DCApp;
