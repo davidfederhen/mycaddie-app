@@ -634,8 +634,8 @@
     // The entry buttons sit mid-screen; show them only on Home so they never cover fields on other screens (David, 2026-12-16)
     if (!dbgTick) dbgTick = setInterval(function () { if (dbgOn()) dbgPaint(); else { clearInterval(dbgTick); dbgTick = null; } }, 600);
     // Course data check for My Round pars (design 06 asked, 2026-12-16): can the phone load the course file, and is the open round linked?
-    if (!dbgCdb) { dbgCdb = 'cdb=…'; fetch('assets/e3bdf1509eebb69b9456ed30b526b755.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : Promise.reject('HTTP ' + r.status); })
-      .then(function (d) { var n = 0; (d.clubs || []).forEach(function (c) { n += (c.courses || []).length; }); dbgCdb = 'cdb=ok(' + n + ')'; }, function (e) { dbgCdb = 'cdb=fail(' + e + ')'; }); }
+    if (!dbgCdb) { dbgCdb = 'cdb=…'; fetch('assets/1f15378e92dd828fc52dbf759686f56d.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : Promise.reject('HTTP ' + r.status); })
+      .then(function (d) { var n = 0; (d.clubs || []).forEach(function (c) { n += (c.courses || []).length; }); dbgCdb = 'cdb=ok(' + n + ')'; if (window.caches) caches.open('keddie-data').then(function (c) { return c.keys(); }).then(function (k) { dbgCdb += ' offline=' + k.length; }, function () {}); }, function (e) { dbgCdb = 'cdb=fail(' + e + ')'; }); }
     var rrCid = '-'; try { var dd = JSON.parse(localStorage.getItem('mycaddie.data') || '{}'), oid = localStorage.getItem('mycaddie.openRound'); (dd.rounds || []).forEach(function (r) { if (r.id === oid) rrCid = r.courseId || 'none'; }); } catch (e) {}
     var onHome = !stack.length || stack[stack.length - 1].name === 'Main';
     document.querySelectorAll('.dcgo').forEach(function (b) { b.style.display = onHome ? '' : 'none'; });
@@ -1032,6 +1032,32 @@
     var sp = document.getElementById('splash'); if (sp) { sp.style.opacity = '0'; setTimeout(function () { sp.remove(); }, 300); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+// ==== SCREEN ON IN ROUND MODE (app thread 18, 2026-12-22) ============================================================
+// While round mode (RoundHole) is open, the screen stays on for AWAKE_MS after the last touch; after that the phone locks as usual.
+// The system drops the lock whenever the app goes to the background; coming back counts as a touch.
+(function () {
+  var AWAKE_MS = 180000, last = Date.now(), lock = null, asking = false;
+  if (!navigator.wakeLock) return;
+  function wanted() {
+    var app = window.DCApp;
+    return !document.hidden && Date.now() - last < AWAKE_MS && !!app && app.stack().indexOf('RoundHole') >= 0;
+  }
+  function check() {
+    if (!wanted()) { if (lock) { var l = lock; lock = null; l.release().catch(function () {}); } return; }
+    if (lock || asking) return;
+    asking = true;
+    navigator.wakeLock.request('screen').then(function (l) {
+      asking = false; lock = l;
+      l.addEventListener('release', function () { if (lock === l) lock = null; });
+      check();   // round mode may have been closed while we were asking
+    }, function () { asking = false; });   // refused (e.g. low battery): the next check tries again
+  }
+  function touched() { last = Date.now(); check(); }
+  ['touchend', 'click'].forEach(function (t) { window.addEventListener(t, touched, { capture: true, passive: true }); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) check(); else touched(); });
+  setInterval(check, 5000);
 })();
 
 // ==== SCORECARD READING ADAPTER (thread "Add real scorecard reading", 2026-12-16) =====================================

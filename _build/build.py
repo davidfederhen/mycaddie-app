@@ -192,6 +192,11 @@ def main(src, assets, out):
     if os.path.exists(sw):
         t = open(sw).read()
         pics = sorted(v for v in blobmap.values() if v.endswith(('.webp', '.png', '.jpg', '.svg')))   # small canvas pictures must be there offline too
+        # data files a round needs without signal: everything except the Home map packs (clubmaps, 11 MB, Home has a fallback)
+        adir = os.path.join(out, 'assets')
+        data_files = sorted('assets/' + f for f in os.listdir(adir) if f.endswith('.json') and '"mycaddie.clubmaps/' not in open(os.path.join(adir, f), encoding='utf-8').read(80))
+        print('  stored on the phone at install:', ', '.join(data_files))
+        t = t.replace('__DATA__', json.dumps(data_files))
         open(sw, 'w').write(t.replace("concat(__IMAGES__)", 'concat(' + json.dumps(pics) + ')').replace('__VERSION__', ver))
     idx = os.path.join(out, 'index.html')
     t = open(idx).read(); open(idx, 'w').write(t.replace('__BUILT__', stamp).replace('__VERSION__', ver))
@@ -223,9 +228,13 @@ def leak_check(private, out):
             if not f.endswith(('.js', '.html', '.json', '.css', '.webmanifest')):
                 continue
             p = os.path.join(root, f)
-            for g in grams(open(p, encoding='utf-8', errors='ignore').read()):
-                if hashlib.sha256(g.encode()).hexdigest()[:16] in known:
-                    hits.append(os.path.relpath(p, out)); break
+            text = open(p, encoding='utf-8', errors='ignore').read()
+            n = sum(1 for g in grams(text) if hashlib.sha256(g.encode()).hexdigest()[:16] in known)
+            # OpenStreetMap hole maps (gen_osm.py) are drawn by the same renderer as the private ones, so a few runs of line widths and colour digits
+            # match by chance (13 to 15 of 56,000+ per file, 2026-12-22). One leaked hole would match in the hundreds. Every other file: no match at all
+            osm = text.startswith('{"schema":"mycaddie.holemaps/1"') and '"ODbL 1.0"' in text[:400]
+            if n > (30 if osm else 0):
+                hits.append(os.path.relpath(p, out))
     if hits:
         open(os.path.join(out, 'screens.js'), 'w').write('/* build failed: private map data leak */\n')
         sys.exit('  ! BUILD FAILED: private map data found in out/ ' + ', '.join(hits))

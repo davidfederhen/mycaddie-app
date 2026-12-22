@@ -5,19 +5,33 @@
 // use a saved copy if there is one, otherwise we keep waiting for the network.
 const CACHE = 'mycaddie-__VERSION__';
 const CORE = ['./', 'index.html', 'react.min.js', 'react-dom.min.js', 'screens.js', 'dcapp.js', 'manifest.webmanifest', 'icon-192.png', 'wordmark.png', 'apple-touch-icon.png'].concat(__IMAGES__); // __IMAGES__ = canvas pictures (club logos), filled in by build.py
+// DATA = course list, places and hole maps (filled in by build.py): needed on the course without signal, also right after an update.
+// They live in their own cache that survives new builds. A changed file always gets a new name, so a saved copy is never out of date.
+const DATA = __DATA__, DATA_CACHE = 'keddie-data';
+const saveData = () => caches.open(DATA_CACHE).then((c) => Promise.all(DATA.map((u) => c.match(u).then((hit) => hit || fetch(u, { cache: 'reload' }).then((r) => {
+  if (!r.ok) throw new Error(u + ' ' + r.status); return c.put(u, r);
+})))));
+const DATA_URLS = DATA.map((u) => new URL(u, self.registration.scope).href);
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => fetch(u, { cache: 'reload' }).then((r) => {
     if (!r.ok) throw new Error(u + ' ' + r.status); return c.put(u, r);
-  })))).then(() => self.skipWaiting()));
+  })))).then(saveData).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== 'keddie-map').map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== 'keddie-map' && k !== DATA_CACHE).map((k) => caches.delete(k))))
+    .then(() => caches.open(DATA_CACHE)).then((c) => c.keys().then((rs) => Promise.all(rs.filter((r) => DATA_URLS.indexOf(r.url) < 0).map((r) => c.delete(r))))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
   const same = url.origin === location.origin, font = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
   if (!same && !font) return;
+  if (same && DATA_URLS.indexOf(url.origin + url.pathname) >= 0) {   // saved copy first, the network only if it is missing
+    e.respondWith(caches.open(DATA_CACHE).then((c) => c.match(url.origin + url.pathname).then((hit) => hit || fetch(req.url).then((r) => {
+      if (r.ok) c.put(url.origin + url.pathname, r.clone()).catch(() => {}); return r;
+    }))));
+    return;
+  }
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const saved = async () => (await caches.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await caches.match('index.html') : null);
