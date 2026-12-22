@@ -3,7 +3,7 @@
 // Safety: a new version only takes over once ALL its core files are saved; if that fails (slow or half-finished
 // deploy), the old version stays in charge with its files. A slow network never gives a blank screen: after 4 s we
 // use a saved copy if there is one, otherwise we keep waiting for the network.
-const CACHE = 'mycaddie-f40f773fbbc3';
+const CACHE = 'mycaddie-1294aa74d704';
 const CORE = ['./', 'index.html', 'react.min.js', 'react-dom.min.js', 'screens.js', 'dcapp.js', 'manifest.webmanifest', 'icon-192.png', 'wordmark.png', 'apple-touch-icon.png'].concat(["assets/f7f69497ea13ceb1bba57c3db57650f0.webp"]); // __IMAGES__ = canvas pictures (club logos), filled in by build.py
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(CORE.map((u) => fetch(u, { cache: 'reload' }).then((r) => {

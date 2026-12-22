@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- iPhone launch pictures: white + icon + "keddie" wordmark like #splash, made by launch.js (David, 2026-12-16; wordmark design 12, 2026-12-18) -->
+<!-- iPhone launch pictures: pink + white logo + "keddie" wordmark like #splash, made by launch.js (David, 2026-12-22, W248) -->
 <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="launch-440x956-3x.png">
 <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="launch-420x912-3x.png">
 <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="launch-402x874-3x.png">
@@ -23,7 +23,7 @@
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="launch-375x667-2x.png">
 <meta name="apple-mobile-web-app-title" content="keddie">
 <meta name="robots" content="noindex">
-<meta name="mycaddie-build" content="2026-12-22 09:40 UTC / f40f773fbbc3">
+<meta name="mycaddie-build" content="2026-12-22 11:24 UTC / 1294aa74d704">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -85,12 +85,17 @@ body.turnup #stage{visibility:hidden}
 .dcgo{position:fixed;right:8px;z-index:10000;background:#1F6F4A;color:#fff;padding:10px 14px;border:0;border-radius:12px;font:600 14px system-ui}
 #dcrt{position:fixed;right:8px;top:45%;z-index:10000;background:#B42318;color:#fff;padding:10px 14px;border-radius:12px;font:600 14px system-ui;text-decoration:none}
 #dcdbg{position:fixed;left:4px;right:4px;bottom:4px;z-index:9999;pointer-events:none;background:rgba(0,0,0,.78);color:#7CFC9A;font:10px/1.3 ui-monospace,Menlo,monospace;white-space:pre-wrap;padding:6px;border-radius:6px}
+/* Splash (David, 2026-12-22, W248): pink with the white logo, same as the launch pictures (launch.js). iOS 26 tints the web app's status bar from
+   whatever sits at the top edge at launch and can keep that colour, so #splash itself is white and the pink starts 16px down when the page begins
+   below the status bar (inset 0, web app); in the native app (inset > 0) the pink fills the whole screen. Never let pink touch the top edge at inset 0. */
 #splash{position:fixed;inset:0;z-index:5000;background:#FFFFFF;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity .25s}
+#splash::before{content:"";position:absolute;left:0;right:0;bottom:0;top:max(0px, calc(16px - env(safe-area-inset-top, 0px)));background:#F0457A}
+#splash>*{position:relative}
 @media (min-width:600px){body{background:#C9CFCA}#stage{top:16px;bottom:16px;border-radius:28px;max-width:430px;box-shadow:0 20px 60px rgba(0,0,0,.25)}}
 </style>
 </head>
 <body>
-<div id="splash"><img src="icon-192.png" width="96" height="96" alt="" style="border-radius:22px"><img src="wordmark.png" height="40" alt="keddie"></div>
+<div id="splash"><svg width="104" height="104" viewBox="0 0 120 120" fill="#FFFFFF" aria-hidden="true"><path d="M30 4H43L96 25L43 46V86Q43 88 41 88H30Q28 88 28 86V6Q28 4 30 4Z"/><path d="M47 46L62 46L92 92L76 92Z"/><rect x="18" y="102" width="84" height="7" rx="3.5"/></svg><img src="wordmark.png" height="40" alt="keddie"></div>
 <div id="stage"></div>
 <div id="turnup" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1C1714" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18.5h2"></path></svg><b>Turn your phone upright</b><span>keddie is made for portrait. Photos, maps and scorecards in the full-screen viewer still turn sideways.</span></div>
 <script src="react.min.js"></script>

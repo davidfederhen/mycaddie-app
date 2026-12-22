@@ -101,9 +101,6 @@ def main(src, assets, out):
     for n, sc in screens.items():
         j = sc['js']
         j = j.replace("'translateX(390px) rotate(90deg)'", "DCTURN()")
-        # Saved data without a profile or bags (first thing done after a reset = pinning a course) crashed You: fill the gaps on load
-        j = j.replace("if (raw) { try { return JSON.parse(raw); } catch (e) {} }",
-                      "if (raw) { try { const d = JSON.parse(raw), f = this.freshStore(); if (d && typeof d === 'object') { const s = { ...f, ...d, profile: { ...f.profile, ...(d.profile || {}) } }; if (!Array.isArray(s.bags)) s.bags = []; return s; } } catch (e) {} }")
         j = j.replace("'390px'", "(DCW() + 'px')").replace("'844px'", "(DCH() + 'px')")
         j = j.replace('844 : 390', 'DCH() : DCW()').replace('390 / 318', 'DCW() / 318')
         # sheet/page widths hardcoded to the 390 board (course sheet, Add round): use the phone's width, else pages stop short on wider phones

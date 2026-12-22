@@ -2,7 +2,7 @@
   "appId": "app.keddie",
   "appName": "Keddie",
   "webDir": "www",
-  "backgroundColor": "#FFFFFF",
+  "backgroundColor": "#F0457A",
   "ios": {
     "contentInset": "never",
     "scrollEnabled": false,
