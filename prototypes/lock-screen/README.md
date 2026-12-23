@@ -10,7 +10,8 @@ until the phone is unlocked. Developers report both outcomes. The app notes for 
 ## Install from a Mac (Xcode, iOS 17 or newer)
 1. `git clone -b claude/project-thread-7qsfiq https://github.com/davidfederhen/mycaddie-app.git ~/keddie-locktest`
 2. `open ~/keddie-locktest/prototypes/lock-screen/LockTest.xcodeproj`
-3. Click the blue LockTest project, then Signing & Capabilities. Pick your team for **both** targets, LockTest and LockTestCard.
+3. Click the blue LockTest project, then Signing & Capabilities. Pick your paid
+   developer team (not "Personal Team", which allows only three apps on a phone) for **both** targets, LockTest and LockTestCard.
 4. Choose the iPhone at the top and press Run. Wait for "Running LockTest on …".
 
 ## Test
