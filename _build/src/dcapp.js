@@ -1085,6 +1085,29 @@
   setInterval(check, 1000);
 })();
 
+// ==== STATUS BAR ABOVE A DARK HEADER (W300, app thread 19, 2026-12-23) ==============================================
+// Round mode can have a dark header (Settings: "Round mode: dark header"); it says so with data-hole-header="dark".
+// While that header is on top, the page behind the screen takes its colour, and everything is put back afterwards.
+//   Web app: iOS 26 tints the status bar from the colour at the top of the page (see #stage in index.html). Whether the clock turns
+//   white is up to iOS; a web page can't set it.
+//   Native apps: Capacitor's built-in SystemBars plugin switches the clock and battery to white ("DARK" = for dark backgrounds).
+// With a light header nothing here changes anything.
+(function () {
+  var C = window.Capacitor, bars = C && C.isPluginAvailable && C.isPluginAvailable('SystemBars') && C.Plugins && C.Plugins.SystemBars, now = '';
+  function wanted() {
+    var app = window.DCApp, el = app && app.activeName() === 'RoundHole' && app.layerOf('RoundHole'), h = el && el.querySelector('header[data-hole-header="dark"]');
+    return h ? getComputedStyle(h).backgroundColor : '';
+  }
+  function check() {
+    var c = wanted(); if (c === now) return;
+    var was = now, s = document.getElementById('stage'), m = document.querySelector('meta[name="theme-color"]'); now = c;
+    document.body.style.backgroundColor = c; if (s) s.style.backgroundColor = c; if (m) m.setAttribute('content', c || '#FFFFFF');
+    if (bars && !was !== !c) bars.setStyle({ style: c ? 'DARK' : 'DEFAULT' }).catch(function () {});
+  }
+  ['touchend', 'click'].forEach(function (t) { window.addEventListener(t, function () { setTimeout(check, 60); }, { capture: true, passive: true }); });
+  setInterval(check, 250);
+})();
+
 // ==== SCORECARD READING ADAPTER (thread "Add real scorecard reading", 2026-12-16) =====================================
 // The canvas screens (Add a Past Round: readScan, My Round: readPhoto) ask window.claude.use('sample') for a reader with
 // limits() and json(prompt, { images: [file], signal }). The Design canvas provides that itself; the phone app doesn't,
