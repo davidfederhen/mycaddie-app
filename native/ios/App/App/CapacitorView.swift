@@ -23,6 +23,7 @@ class KeddieBridgeViewController: CAPBridgeViewController {
     /// Keddie's own small plugins (the ones that are not npm packages) are added here, in both variants.
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(KeddieDatePickerPlugin())
+        bridge?.registerPluginInstance(KeddieAwakePlugin())
     }
 
     override func viewDidLoad() {

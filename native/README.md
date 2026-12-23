@@ -58,6 +58,8 @@ with the native keyboard, safe areas and plugins. Install it once from Xcode; re
 Swift files next to `CapacitorView.swift`, added in `KeddieBridgeViewController.capacitorDidLoad()`.
 - `KeddieDatePicker.swift`: Apple's date wheel in a sheet. `Capacitor.Plugins.KeddieDatePicker.pick({ value, min, max, title })`
   with `YYYY-MM-DD` dates answers `{ value }` or `{ cancelled: true }`. Screens check that the plugin exists and fall back.
+- `KeddieAwake.swift`: keeps the screen on in round mode. `Capacitor.Plugins.KeddieAwake.set({ on })` answers `{ on }`. iOS refuses
+  `navigator.wakeLock` inside native apps, so `dcapp.js` uses this plugin when it exists and decides when (Settings › Keep screen on).
 
 ## Later (native plugins, each its own step)
 Geolocation (background GPS for distances), speech/microphone, push notifications, PhotoKit (camera-roll

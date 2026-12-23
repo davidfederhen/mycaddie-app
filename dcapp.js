@@ -1045,8 +1045,18 @@
 // refused, and the phone locked after 30 s (David's test, 9e). Diagnostics readout: wake=<now> ok=<granted> no=<refused, last reason> lost=<seconds held when the system took it>.
 (function () {
   var DEFAULT_MIN = 3, AUTOLOCK_MS = 30000, last = Date.now(), lock = null, asking = false, primed = false, since = 0, okN = 0, noN = 0, why = '', lost = '';
-  window.keddieWakeStatus = function () { return 'wake=' + (!navigator.wakeLock ? 'unsupported' : lock ? 'on' : 'off') + ' ok=' + okN + ' no=' + noN + (why ? '(' + why + ')' : '') + (lost ? ' lost=' + lost : ''); };
-  if (!navigator.wakeLock) return;
+  // The native apps ask the phone directly (plugin KeddieAwake in native/): iOS refuses navigator.wakeLock there (David's phone, 2026-12-23).
+  var C = window.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieAwake') && C.Plugins && C.Plugins.KeddieAwake;
+  if (own) own.set({ on: false }).catch(function () {});   // screens reloaded while it was on: start from "may lock"
+  function request() {
+    if (!own) return navigator.wakeLock.request('screen');
+    return own.set({ on: true }).then(function (r) {
+      if (!r || !r.on) throw new Error('refused');
+      return { addEventListener: function () {}, release: function () { return own.set({ on: false }); } };
+    });
+  }
+  window.keddieWakeStatus = function () { return 'wake=' + (!own && !navigator.wakeLock ? 'unsupported' : lock ? 'on' : 'off') + (own ? '(native)' : '') + ' ok=' + okN + ' no=' + noN + (why ? '(' + why + ')' : '') + (lost ? ' lost=' + lost : ''); };
+  if (!own && !navigator.wakeLock) return;
   function awakeMs() {
     var m; try { m = (JSON.parse(localStorage.getItem('mycaddie.data') || '{}').settings || {}).awakeMin; } catch (e) {}
     if (typeof m !== 'number' || !isFinite(m)) m = DEFAULT_MIN;
@@ -1063,7 +1073,7 @@
   function ask() {
     if (asking) return;
     asking = true;
-    navigator.wakeLock.request('screen').then(function (l) {
+    request().then(function (l) {
       asking = false; lock = l; primed = true; okN++; since = Date.now();
       l.addEventListener('release', function () { if (lock === l) { lock = null; if (!document.hidden) lost = Math.round((Date.now() - since) / 1000) + 's'; } });
       check();   // not in round mode (first tap in the app, or closed while we were asking): lets go again
