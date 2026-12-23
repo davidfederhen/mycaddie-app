@@ -4,6 +4,12 @@ name: iOS compile check
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Mac to build on (try another one if GitHub assigns none within 15 minutes)
+        type: choice
+        default: macos-15-intel
+        options: [macos-15-intel, macos-15, macos-26]
   pull_request:
     paths:
       - native/**
@@ -11,7 +17,7 @@ on:
 
 jobs:
   compile:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -30,8 +36,11 @@ jobs:
         run: |
           npm ci
           npm run sync
-      - name: Build (no signing)
+      - name: Archive (no signing, the same step the TestFlight workflow runs)
         working-directory: native/ios/App
         run: |
-          xcodebuild build -project App.xcodeproj -scheme App -configuration Release \
-            -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO
+          xcodebuild archive -project App.xcodeproj -scheme App -configuration Release \
+            -destination generic/platform=iOS -archivePath "$RUNNER_TEMP/Keddie.xcarchive" CODE_SIGNING_ALLOWED=NO
+          APP="$RUNNER_TEMP/Keddie.xcarchive/Products/Applications/App.app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          test -s "$APP/public/index.html" && ls "$APP/public/assets" | wc -l
