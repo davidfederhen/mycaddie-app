@@ -1,0 +1,498 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 46;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0B38A2012EC515BA734D0022 /* LockRound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B838038785E5B02EE638B41 /* LockRound.swift */; };
+		104C817740084161C132F159 /* LockCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB7261400650A34512157CF2 /* LockCard.swift */; };
+		262454FD0DB39C14287B87A0 /* LockTestCard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EA8BEA007BE8E134529CC9AF /* LockTestCard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		3F7E7FBC5DF6E89AD94CD851 /* LockRound.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B838038785E5B02EE638B41 /* LockRound.swift */; };
+		5A1FFE4F3F372523E93EDD3A /* LockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2610DC21BAAEF01225D2A3E4 /* LockStore.swift */; };
+		9C4C34DF3832ECC134FD8A13 /* LockCardWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B95C3AD8D1BCBC1DD058EEE /* LockCardWidget.swift */; };
+		C46A475EB903C80C59AEAACF /* LockIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A079371660365E2718E179DF /* LockIntents.swift */; };
+		D49710E6693A4BAE1AFA67EB /* LockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2610DC21BAAEF01225D2A3E4 /* LockStore.swift */; };
+		D57B2E2458FE67D97AD3FE78 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0A90F1B5DFCD8232EFD5FD48 /* Assets.xcassets */; };
+		D8E81B4AF7E9CCFA2481E57E /* LockIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A079371660365E2718E179DF /* LockIntents.swift */; };
+		EC9BA03B5AEC738DD2E32E67 /* LockCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB7261400650A34512157CF2 /* LockCard.swift */; };
+		ED0605D9BCAE6BB4C6DF16A0 /* LockTestApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF64491D4A0A50703B2F3273 /* LockTestApp.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C5DBC282C1B7663BFE28CD98 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9C2F53A2160BAF5A9E5E3B65 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 912F3930D8AA9EC140380CC0;
+			remoteInfo = LockTestCard;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		38800525A36E06AFF7927D59 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				262454FD0DB39C14287B87A0 /* LockTestCard.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		0A90F1B5DFCD8232EFD5FD48 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		0B838038785E5B02EE638B41 /* LockRound.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockRound.swift; sourceTree = "<group>"; };
+		1B95C3AD8D1BCBC1DD058EEE /* LockCardWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockCardWidget.swift; sourceTree = "<group>"; };
+		2610DC21BAAEF01225D2A3E4 /* LockStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockStore.swift; sourceTree = "<group>"; };
+		64F7FCCD43B2C27C0953EDF7 /* LockTest.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LockTest.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		98815AEB762B81BDCF6DA6E3 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A079371660365E2718E179DF /* LockIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockIntents.swift; sourceTree = "<group>"; };
+		BF64491D4A0A50703B2F3273 /* LockTestApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockTestApp.swift; sourceTree = "<group>"; };
+		EA8BEA007BE8E134529CC9AF /* LockTestCard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LockTestCard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		EB7261400650A34512157CF2 /* LockCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockCard.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		655875F6B7D22514E41FA953 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8B74FBA5A2E06C1E3C89CD76 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2D2E257A829BBD9F3E77687A = {
+			isa = PBXGroup;
+			children = (
+				2EE336D3113C319E97BE9255 /* Products */,
+				E1010E18748DD5095C93443B /* Shared */,
+				E4B395E31A1A9038C20D5AEC /* App */,
+				9E36CFD3A5DE5C90EC21EB0D /* Card */,
+			);
+			sourceTree = "<group>";
+		};
+		2EE336D3113C319E97BE9255 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				64F7FCCD43B2C27C0953EDF7 /* LockTest.app */,
+				EA8BEA007BE8E134529CC9AF /* LockTestCard.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		9E36CFD3A5DE5C90EC21EB0D /* Card */ = {
+			isa = PBXGroup;
+			children = (
+				1B95C3AD8D1BCBC1DD058EEE /* LockCardWidget.swift */,
+				98815AEB762B81BDCF6DA6E3 /* Info.plist */,
+			);
+			name = Card;
+			path = Card;
+			sourceTree = "<group>";
+		};
+		E1010E18748DD5095C93443B /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				EB7261400650A34512157CF2 /* LockCard.swift */,
+				A079371660365E2718E179DF /* LockIntents.swift */,
+				0B838038785E5B02EE638B41 /* LockRound.swift */,
+				2610DC21BAAEF01225D2A3E4 /* LockStore.swift */,
+			);
+			name = Shared;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		E4B395E31A1A9038C20D5AEC /* App */ = {
+			isa = PBXGroup;
+			children = (
+				BF64491D4A0A50703B2F3273 /* LockTestApp.swift */,
+				0A90F1B5DFCD8232EFD5FD48 /* Assets.xcassets */,
+			);
+			name = App;
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		60AEA9B61C323C4C1B47C8EF /* LockTest */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C37569798C706E86EEF75234 /* Build configuration list for PBXNativeTarget "LockTest" */;
+			buildPhases = (
+				D9D45A52B5CFEC3BC4DFA89F /* Sources */,
+				655875F6B7D22514E41FA953 /* Frameworks */,
+				9F46D5F9725609ED669D93D9 /* Resources */,
+				38800525A36E06AFF7927D59 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3A2CAEB2A104E159ABFDEE7C /* PBXTargetDependency */,
+			);
+			name = LockTest;
+			productName = LockTest;
+			productReference = 64F7FCCD43B2C27C0953EDF7 /* LockTest.app */;
+			productType = "com.apple.product-type.application";
+		};
+		912F3930D8AA9EC140380CC0 /* LockTestCard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4ED00A703922D88EA88D76D1 /* Build configuration list for PBXNativeTarget "LockTestCard" */;
+			buildPhases = (
+				13BC753C897C33A888ACAF82 /* Sources */,
+				8B74FBA5A2E06C1E3C89CD76 /* Frameworks */,
+				D27C19D2EBDDAB8DB3D2BA43 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LockTestCard;
+			productName = LockTestCard;
+			productReference = EA8BEA007BE8E134529CC9AF /* LockTestCard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		9C2F53A2160BAF5A9E5E3B65 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 9E1874186EFF888D555AF418 /* Build configuration list for PBXProject "LockTest" */;
+			compatibilityVersion = "Xcode 3.2";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 2D2E257A829BBD9F3E77687A;
+			minimizedProjectReferenceProxies = 0;
+			preferredProjectObjectVersion = 100;
+			productRefGroup = 2EE336D3113C319E97BE9255 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				60AEA9B61C323C4C1B47C8EF /* LockTest */,
+				912F3930D8AA9EC140380CC0 /* LockTestCard */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9F46D5F9725609ED669D93D9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D57B2E2458FE67D97AD3FE78 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D27C19D2EBDDAB8DB3D2BA43 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		13BC753C897C33A888ACAF82 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EC9BA03B5AEC738DD2E32E67 /* LockCard.swift in Sources */,
+				D8E81B4AF7E9CCFA2481E57E /* LockIntents.swift in Sources */,
+				0B38A2012EC515BA734D0022 /* LockRound.swift in Sources */,
+				D49710E6693A4BAE1AFA67EB /* LockStore.swift in Sources */,
+				9C4C34DF3832ECC134FD8A13 /* LockCardWidget.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D9D45A52B5CFEC3BC4DFA89F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				104C817740084161C132F159 /* LockCard.swift in Sources */,
+				C46A475EB903C80C59AEAACF /* LockIntents.swift in Sources */,
+				3F7E7FBC5DF6E89AD94CD851 /* LockRound.swift in Sources */,
+				5A1FFE4F3F372523E93EDD3A /* LockStore.swift in Sources */,
+				ED0605D9BCAE6BB4C6DF16A0 /* LockTestApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3A2CAEB2A104E159ABFDEE7C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = LockTestCard;
+			target = 912F3930D8AA9EC140380CC0 /* LockTestCard */;
+			targetProxy = C5DBC282C1B7663BFE28CD98 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		13284E7C36426E8F05689047 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		2D679D8209D3CACE759D6CD9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AB7560F6269322B49CFCEA1C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Lock Test";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.keddie.locktest;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		CA04C73AD852CFA481EEBD1C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Card/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Lock Test";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.keddie.locktest.card;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CARD_EXTENSION";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		CC4B72FD6BFF75574751CB41 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Card/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Lock Test";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.keddie.locktest.card;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CARD_EXTENSION";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		EFC44FE79A48EE2D412E612E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Lock Test";
+				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.keddie.locktest;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4ED00A703922D88EA88D76D1 /* Build configuration list for PBXNativeTarget "LockTestCard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CC4B72FD6BFF75574751CB41 /* Release */,
+				CA04C73AD852CFA481EEBD1C /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9E1874186EFF888D555AF418 /* Build configuration list for PBXProject "LockTest" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2D679D8209D3CACE759D6CD9 /* Debug */,
+				13284E7C36426E8F05689047 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C37569798C706E86EEF75234 /* Build configuration list for PBXNativeTarget "LockTest" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EFC44FE79A48EE2D412E612E /* Release */,
+				AB7560F6269322B49CFCEA1C /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 9C2F53A2160BAF5A9E5E3B65 /* Project object */;
+}
