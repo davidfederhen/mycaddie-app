@@ -9,8 +9,8 @@ struct LockAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var hole: Int
         var par: Int
-        var score: Int
-        var putts: Int
+        var score: Int?
+        var putts: Int?
         var toPar: String
         var holesSaved: Int
         var finished: Bool
@@ -39,8 +39,8 @@ actor LockStore {
     static let shared = LockStore()
 
     private let defaults = UserDefaults.standard
-    private let roundKey = "locktest.round"
-    private let tapsKey = "locktest.taps"
+    private let roundKey = "locktest.round2"
+    private let tapsKey = "locktest.taps2"
 
     var round: LockRound? { read(LockRound.self, roundKey) }
     var taps: [LockTap] { read([LockTap].self, tapsKey) ?? [] }
@@ -74,22 +74,27 @@ actor LockStore {
         changed()
     }
 
-    func step(_ field: LockRound.Field, by amount: Int, shownHole: Int) async {
-        let locked = await phoneIsLocked()
+    /// Clears a card left over from an earlier install.
+    func removeOldCards() async {
+        if round == nil { await endCards() }
+    }
+
+    // The card is redrawn first and the tap is noted afterwards, so the player waits as little as possible.
+
+    func pick(_ field: LockRound.Field, _ value: Int, shownHole: Int) async {
         guard var round else { return }
-        round.step(field, by: amount, shownHole: shownHole)
+        let taken = round.pick(field, value, shownHole: shownHole)
         write(round, roundKey)
-        note("\(field.rawValue) \(amount > 0 ? "+" : "\u{2212}")", locked)
         await refreshCard(round)
+        await note("\(field.rawValue.capitalized) \(value)\(taken ? "" : " (ignored)")")
     }
 
     func save(shownHole: Int) async {
-        let locked = await phoneIsLocked()
         guard var round else { return }
-        let stored = round.save(shownHole: shownHole, at: .now)
+        let stored = round.save(shownHole: shownHole)
         write(round, roundKey)
-        note(stored ? "Save hole \(shownHole)" : "Save ignored (double tap)", locked)
         await refreshCard(round)
+        await note(stored ? "Save hole \(shownHole)" : "Save (ignored)")
     }
 
     private func refreshCard(_ round: LockRound) async {
@@ -119,7 +124,8 @@ actor LockStore {
         #endif
     }
 
-    private func note(_ what: String, _ locked: Bool) {
+    private func note(_ what: String) async {
+        let locked = await phoneIsLocked()
         write(Array((taps + [LockTap(time: .now, what: what, locked: locked)]).suffix(200)), tapsKey)
         changed()
     }

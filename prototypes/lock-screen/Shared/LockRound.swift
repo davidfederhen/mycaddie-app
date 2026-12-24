@@ -1,7 +1,8 @@
 import Foundation
 
 /// The scoring rules of the lock screen card. No Apple UI in here, so `tests/check.sh` can run them on any computer.
-/// Rule (David's round mode): a suggested score never counts by itself. Only Save stores a hole.
+/// The card offers birdie to double bogey and 1 to 3 putts (David, 2026-12-24). Anything else is entered in the app.
+/// Nothing is picked for the player, and only Save stores a hole.
 struct LockRound: Codable, Hashable, Sendable {
     struct SavedHole: Codable, Hashable, Sendable {
         var hole: Int
@@ -12,22 +13,20 @@ struct LockRound: Codable, Hashable, Sendable {
 
     enum Field: String, Sendable { case score, putts }
 
-    static let maxScore = 20
-    /// A second tap on Save this soon after the first is a double tap, not the next hole.
-    static let doubleTapGap: TimeInterval = 1
+    static let puttChoices = [1, 2, 3]
+    static func scoreChoices(par: Int) -> [Int] { Array((par - 1)...(par + 2)) }
+    /// A putt never happens without a stroke before it, so putts are at most score minus 1.
+    static func possible(putts: Int, score: Int?) -> Bool { score.map { putts < $0 } ?? true }
 
     var pars: [Int]
     /// The hole being played, from 1. One more than the number of holes once the round is finished.
     private(set) var hole = 1
-    private(set) var score: Int
-    private(set) var putts: Int
+    private(set) var score: Int?
+    private(set) var putts: Int?
     private(set) var saved: [SavedHole] = []
-    private(set) var lastSave: Date?
 
     init(pars: [Int]) {
         self.pars = pars
-        score = pars.first ?? 4
-        putts = min(2, score - 1)
     }
 
     var finished: Bool { hole > pars.count }
@@ -35,37 +34,36 @@ struct LockRound: Codable, Hashable, Sendable {
     var toPar: Int { saved.reduce(0) { $0 + $1.score - $1.par } }
     var toParText: String { toPar == 0 ? "E" : toPar > 0 ? "+\(toPar)" : "\u{2212}\(-toPar)" }
 
+    /// A tap on a tile. Tapping the picked tile again clears it, which is also what iOS shows at once for a toggle.
     /// `shownHole` is the hole the card showed when it was tapped. A tap on an outdated card changes nothing.
     @discardableResult
-    mutating func step(_ field: Field, by amount: Int, shownHole: Int) -> Bool {
+    mutating func pick(_ field: Field, _ value: Int, shownHole: Int) -> Bool {
         guard !finished, shownHole == hole else { return false }
-        let before = (score, putts)
         switch field {
         case .score:
-            score = min(max(score + amount, 1), Self.maxScore)
-            putts = min(putts, score - 1)
+            guard Self.scoreChoices(par: par).contains(value) else { return false }
+            score = score == value ? nil : value
+            if let putts, !Self.possible(putts: putts, score: score) { self.putts = nil }
         case .putts:
-            putts = min(max(putts + amount, 0), score - 1)
+            guard Self.puttChoices.contains(value), Self.possible(putts: value, score: score) else { return false }
+            putts = putts == value ? nil : value
         }
-        return before != (score, putts)
+        return true
     }
 
+    /// Needs both numbers. After a save nothing is picked, so a double tap on Save can't store the next hole.
     @discardableResult
-    mutating func save(shownHole: Int, at now: Date) -> Bool {
-        guard !finished, shownHole == hole else { return false }
-        if let last = lastSave, now.timeIntervalSince(last) >= 0, now.timeIntervalSince(last) < Self.doubleTapGap { return false }
+    mutating func save(shownHole: Int) -> Bool {
+        guard !finished, shownHole == hole, let score, let putts else { return false }
         saved.append(SavedHole(hole: hole, par: par, score: score, putts: putts))
-        lastSave = now
         hole += 1
-        if !finished {
-            score = par
-            putts = min(2, score - 1)
-        }
+        self.score = nil
+        self.putts = nil
         return true
     }
 }
 
-/// One tap on the card, kept so the test app can show whether taps arrive while the phone is locked.
+/// One tap on the card, kept so the test app can show which taps arrived.
 struct LockTap: Codable, Hashable, Sendable {
     var time: Date
     var what: String

@@ -28,7 +28,7 @@ struct LockCardWidget: Widget {
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     if !context.state.finished {
-                        LockControls(state: context.state, tile: .white.opacity(0.18))
+                        LockControls(state: context.state, colors: .onBlack)
                     }
                 }
             } compactLeading: {

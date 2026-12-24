@@ -58,4 +58,5 @@ embed.add_file_reference(card.product_reference).settings = { 'ATTRIBUTES' => ['
 project.save
 scheme = Xcodeproj::XCScheme.new
 scheme.configure_with_targets(app, nil, launch_target: true) # without launch_target, Run only builds
+scheme.launch_action.build_configuration = 'Release' # the speed of the buttons is part of the test
 scheme.save_as(project.path, 'LockTest', true)

@@ -8,7 +8,18 @@ extension Color {
     static let kPink = Color(red: 240 / 255, green: 69 / 255, blue: 122 / 255)
 }
 
-/// The lock screen card. iOS cuts off anything above 160 points: 14 + 20 + 10 + 48 + 10 + 44 + 14 = 160.
+struct CardColors {
+    var tile: Color
+    var text: Color
+    var pickedTile: Color
+    var pickedText: Color
+
+    static let onWhite = CardColors(tile: .kSand, text: .kText, pickedTile: .kText, pickedText: .white)
+    /// For the opened Dynamic Island, which is always black.
+    static let onBlack = CardColors(tile: .white.opacity(0.18), text: .white, pickedTile: .white, pickedText: .kText)
+}
+
+/// The lock screen card. iOS cuts off anything above 160 points: 14 + 20 + 10 + 46 + 10 + 46 + 14 = 160.
 struct LockCard: View {
     let state: LockAttributes.ContentState
 
@@ -32,54 +43,85 @@ struct LockCard: View {
     }
 }
 
-/// Score, putts and Save, shared by the lock screen card and the opened Dynamic Island.
+/// Two rows on one grid: four scores, then three putts and Save. Shared by the card and the opened Dynamic Island.
 struct LockControls: View {
     let state: LockAttributes.ContentState
-    var tile = Color.kSand
+    var colors = CardColors.onWhite
+
+    private var ready: Bool { state.score != nil && state.putts != nil }
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 16) {
-                stepper("Score", .score, state.score)
-                stepper("Putts", .putts, state.putts)
+            HStack(spacing: 6) {
+                rowLabel("Score")
+                ForEach(LockRound.scoreChoices(par: state.par), id: \.self) { score in
+                    tile("Score \(score)", .score, score, picked: state.score == score)
+                }
             }
-            .frame(height: 48)
-            Button(intent: SaveHoleIntent(hole: state.hole)) {
-                Text("Save hole \(state.hole)")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 44)
-                    .background(Color.kPink, in: Capsule())
+            HStack(spacing: 6) {
+                rowLabel("Putts")
+                ForEach(LockRound.puttChoices, id: \.self) { putts in
+                    if LockRound.possible(putts: putts, score: state.score) {
+                        tile("\(putts) putts", .putts, putts, picked: state.putts == putts)
+                    } else {
+                        // A button that does nothing, because a tap on a plain spot would open the app.
+                        Button(intent: PickIntent(.putts, putts, hole: state.hole)) {
+                            TileFace(value: putts, picked: false, colors: colors).opacity(0.3)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                // Also takes taps while it is grey: a quick player can tap Save before the card has been redrawn.
+                Button(intent: SaveHoleIntent(hole: state.hole)) {
+                    Text("Save")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(ready ? Color.white : colors.text.opacity(0.4))
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .background(ready ? Color.kPink : colors.tile, in: RoundedRectangle(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
     }
 
-    private func stepper(_ label: String, _ field: LockRound.Field, _ value: Int) -> some View {
-        HStack(spacing: 0) {
-            stepButton("minus", "\(label) down", StepIntent(field, by: -1, hole: state.hole))
-            VStack(spacing: 0) {
-                Text("\(value)")
-                    .font(.system(size: 26, weight: .bold))
-                    .monospacedDigit()
-                Text(label)
-                    .font(.system(size: 12))
-            }
-            .frame(maxWidth: .infinity)
-            .accessibilityElement(children: .combine)
-            stepButton("plus", "\(label) up", StepIntent(field, by: 1, hole: state.hole))
-        }
+    private func rowLabel(_ label: String) -> some View {
+        Text(label)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(colors.text)
+            .frame(width: 42, height: 46)
     }
 
-    private func stepButton(_ symbol: String, _ spoken: String, _ intent: StepIntent) -> some View {
-        Button(intent: intent) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .frame(width: 48, height: 48)
-                .background(tile, in: RoundedRectangle(cornerRadius: 14))
+    /// A toggle rather than a button, because iOS shows a toggle's new state at once, before the app has answered.
+    private func tile(_ spoken: String, _ field: LockRound.Field, _ value: Int, picked: Bool) -> some View {
+        Toggle(isOn: picked, intent: PickIntent(field, value, hole: state.hole)) {
+            Text(spoken)
         }
-        .buttonStyle(.plain)
+        .toggleStyle(TileStyle(value: value, colors: colors))
         .accessibilityLabel(spoken)
+    }
+}
+
+struct TileStyle: ToggleStyle {
+    let value: Int
+    let colors: CardColors
+
+    func makeBody(configuration: Configuration) -> some View {
+        TileFace(value: value, picked: configuration.isOn, colors: colors)
+    }
+}
+
+struct TileFace: View {
+    let value: Int
+    let picked: Bool
+    let colors: CardColors
+
+    var body: some View {
+        Text("\(value)")
+            .font(.system(size: 20, weight: .bold))
+            .foregroundStyle(picked ? colors.pickedText : colors.text)
+            .frame(maxWidth: .infinity)
+            .frame(height: 46)
+            .background(picked ? colors.pickedTile : colors.tile, in: RoundedRectangle(cornerRadius: 14))
     }
 }

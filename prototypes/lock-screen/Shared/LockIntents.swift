@@ -1,28 +1,28 @@
 import AppIntents
 
 // The card's buttons. LiveActivityIntent = iOS runs them in the app's process without opening the app.
-// `.alwaysAllowed` asks iOS to run them on a locked phone too. Whether it does is what this test app is for.
+// iOS only runs them once Face ID has recognised the player, whatever the policy says (tested on David's iPhone, 2026-12-24).
 
-struct StepIntent: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Change score or putts"
+struct PickIntent: LiveActivityIntent {
+    static let title: LocalizedStringResource = "Pick score or putts"
     static let isDiscoverable = false
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
     @Parameter(title: "Field") var field: String
-    @Parameter(title: "Amount") var amount: Int
+    @Parameter(title: "Value") var value: Int
     @Parameter(title: "Hole") var hole: Int
 
     init() {}
 
-    init(_ field: LockRound.Field, by amount: Int, hole: Int) {
+    init(_ field: LockRound.Field, _ value: Int, hole: Int) {
         self.field = field.rawValue
-        self.amount = amount
+        self.value = value
         self.hole = hole
     }
 
     func perform() async throws -> some IntentResult {
         if let field = LockRound.Field(rawValue: field) {
-            await LockStore.shared.step(field, by: amount, shownHole: hole)
+            await LockStore.shared.pick(field, value, shownHole: hole)
         }
         return .result()
     }

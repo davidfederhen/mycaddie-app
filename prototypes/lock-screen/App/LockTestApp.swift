@@ -26,12 +26,12 @@ struct TestScreen: View {
             List {
                 Section {
                     LockCard(state: LockAttributes.ContentState(round ?? LockRound(pars: pars)))
-                        .disabled(round == nil)
+                        .allowsHitTesting(false)
                         .listRowInsets(EdgeInsets())
                 } header: {
                     Text("The card")
                 } footer: {
-                    Text(round == nil ? "Start a test round, then lock the phone." : "The same card is on your lock screen now.")
+                    Text(round == nil ? "This is only a picture of it. Start a test round, then lock the phone." : "This is only a picture of it. The real card is on your lock screen now.")
                 }
 
                 Section {
@@ -78,7 +78,10 @@ struct TestScreen: View {
             .navigationTitle("Lock Test")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .task { await load() }
+        .task {
+            await LockStore.shared.removeOldCards()
+            await load()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .lockStoreChanged)) { _ in Task { await load() } }
         .onChange(of: scenePhase) { Task { await load() } }
     }
