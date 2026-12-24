@@ -57,5 +57,5 @@ embed.add_file_reference(card.product_reference).settings = { 'ATTRIBUTES' => ['
 
 project.save
 scheme = Xcodeproj::XCScheme.new
-scheme.configure_with_targets(app, nil)
+scheme.configure_with_targets(app, nil, launch_target: true) # without launch_target, Run only builds
 scheme.save_as(project.path, 'LockTest', true)
