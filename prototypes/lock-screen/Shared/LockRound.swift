@@ -34,7 +34,7 @@ struct LockRound: Codable, Hashable, Sendable {
     var toPar: Int { saved.reduce(0) { $0 + $1.score - $1.par } }
     var toParText: String { toPar == 0 ? "E" : toPar > 0 ? "+\(toPar)" : "\u{2212}\(-toPar)" }
 
-    /// A tap on a tile. Tapping the picked tile again clears it, which is also what iOS shows at once for a toggle.
+    /// A tap on a tile. Tapping the picked tile again clears it.
     /// `shownHole` is the hole the card showed when it was tapped. A tap on an outdated card changes nothing.
     @discardableResult
     mutating func pick(_ field: Field, _ value: Int, shownHole: Int) -> Bool {
@@ -68,4 +68,19 @@ struct LockTap: Codable, Hashable, Sendable {
     var time: Date
     var what: String
     var locked: Bool
+}
+
+/// The three Kau Sai Chau courses with their real pars (data/app/courses-hk.app-v1.json), for David's round on 2026-12-26.
+enum TestCourse: String, CaseIterable, Sendable {
+    case north = "North"
+    case south = "South"
+    case east = "East"
+
+    var pars: [Int] {
+        switch self {
+        case .north: [5, 4, 3, 4, 4, 4, 3, 5, 4, 4, 3, 5, 4, 3, 4, 4, 5, 4]
+        case .south: [4, 3, 4, 4, 3, 4, 4, 4, 4, 4, 3, 4, 4, 4, 5, 3, 4, 4]
+        case .east: [5, 4, 3, 4, 3, 5, 4, 3, 4, 5, 4, 4, 3, 4, 3, 5, 4, 5]
+        }
+    }
 }

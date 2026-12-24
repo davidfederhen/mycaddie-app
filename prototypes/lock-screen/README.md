@@ -5,7 +5,8 @@ Save. It is a prototype on its own branch. It does not contain Keddie, shares no
 (`app.keddie.locktest`), so installing or deleting it never touches the Keddie apps or their rounds.
 
 **Answered (David's iPhone, 2026-12-24):** the buttons do nothing on a locked phone. They work on the lock screen as soon as
-Face ID has recognised the player. **Open:** does Face ID work well enough on the course (sunglasses, cap, sun)?
+Face ID has recognised the player. Taps before that are lost, so the tiles are plain buttons that turn dark only once
+the tap has counted (toggles turn dark at once, also when the tap is lost). **Open:** does Face ID work well enough on the course (sunglasses, cap, sun)?
 
 ## Install from a Mac (Xcode, iOS 17 or newer)
 1. `git clone -b claude/project-thread-7qsfiq https://github.com/davidfederhen/mycaddie-app.git ~/keddie-locktest`
@@ -16,7 +17,7 @@ Face ID has recognised the player. **Open:** does Face ID work well enough on th
 
 ## Test
 1. Press the stop button in Xcode and open Lock Test from the Home Screen, so Xcode doesn't slow it down.
-2. Tap Start test round, lock the phone, wake it by looking at it and stay on the lock screen.
+2. Pick the Kau Sai Chau course, tap Start test round, lock the phone, wake it by looking at it and stay on the lock screen.
 3. Tap a score, putts and Save. The card moves on to the next hole. "Every tap" in the app lists what arrived.
 
 ## How it works

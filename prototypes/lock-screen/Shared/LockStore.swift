@@ -46,14 +46,14 @@ actor LockStore {
     var taps: [LockTap] { read([LockTap].self, tapsKey) ?? [] }
 
     /// Needs the app in the foreground: iOS only lets a visible app start a Live Activity.
-    func start(pars: [Int]) async throws {
+    func start(course: TestCourse) async throws {
         await endCards()
-        let fresh = LockRound(pars: pars)
+        let fresh = LockRound(pars: course.pars)
         write(fresh, roundKey)
         write([LockTap](), tapsKey)
         changed()
         _ = try Activity.request(
-            attributes: LockAttributes(name: "Test round"),
+            attributes: LockAttributes(name: course.rawValue),
             content: ActivityContent(state: LockAttributes.ContentState(fresh), staleDate: nil)
         )
     }

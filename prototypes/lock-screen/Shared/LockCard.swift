@@ -61,15 +61,9 @@ struct LockControls: View {
             HStack(spacing: 6) {
                 rowLabel("Putts")
                 ForEach(LockRound.puttChoices, id: \.self) { putts in
-                    if LockRound.possible(putts: putts, score: state.score) {
-                        tile("\(putts) putts", .putts, putts, picked: state.putts == putts)
-                    } else {
-                        // A button that does nothing, because a tap on a plain spot would open the app.
-                        Button(intent: PickIntent(.putts, putts, hole: state.hole)) {
-                            TileFace(value: putts, picked: false, colors: colors).opacity(0.3)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    // An impossible number stays a button, because a tap on a plain spot would open the app.
+                    tile("\(putts) putts", .putts, putts, picked: state.putts == putts)
+                        .opacity(LockRound.possible(putts: putts, score: state.score) ? 1 : 0.3)
                 }
                 // Also takes taps while it is grey: a quick player can tap Save before the card has been redrawn.
                 Button(intent: SaveHoleIntent(hole: state.hole)) {
@@ -92,22 +86,14 @@ struct LockControls: View {
             .frame(width: 42, height: 46)
     }
 
-    /// A toggle rather than a button, because iOS shows a toggle's new state at once, before the app has answered.
+    /// A plain button on purpose (David, 2026-12-24): it turns dark only once the app has counted the tap. A toggle turns dark
+    /// at once, but also on a locked phone, where the tap is lost.
     private func tile(_ spoken: String, _ field: LockRound.Field, _ value: Int, picked: Bool) -> some View {
-        Toggle(isOn: picked, intent: PickIntent(field, value, hole: state.hole)) {
-            Text(spoken)
+        Button(intent: PickIntent(field, value, hole: state.hole)) {
+            TileFace(value: value, picked: picked, colors: colors)
         }
-        .toggleStyle(TileStyle(value: value, colors: colors))
-        .accessibilityLabel(spoken)
-    }
-}
-
-struct TileStyle: ToggleStyle {
-    let value: Int
-    let colors: CardColors
-
-    func makeBody(configuration: Configuration) -> some View {
-        TileFace(value: value, picked: configuration.isOn, colors: colors)
+        .buttonStyle(.plain)
+        .accessibilityLabel(picked ? "\(spoken), picked" : spoken)
     }
 }
 

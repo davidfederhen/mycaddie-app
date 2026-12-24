@@ -12,11 +12,10 @@ struct LockTestApp: App {
 }
 
 struct TestScreen: View {
-    private let pars = [4, 3, 5, 4, 4, 4, 3, 5, 4, 4, 5, 3, 4, 4, 4, 5, 3, 4]
-
     @Environment(\.scenePhase) private var scenePhase
     @State private var round: LockRound?
     @State private var taps: [LockTap] = []
+    @State private var course = TestCourse.north
     @State private var problem: String?
 
     private var lockedTaps: Int { taps.filter(\.locked).count }
@@ -25,7 +24,7 @@ struct TestScreen: View {
         NavigationStack {
             List {
                 Section {
-                    LockCard(state: LockAttributes.ContentState(round ?? LockRound(pars: pars)))
+                    LockCard(state: LockAttributes.ContentState(round ?? LockRound(pars: course.pars)))
                         .allowsHitTesting(false)
                         .listRowInsets(EdgeInsets())
                 } header: {
@@ -41,7 +40,10 @@ struct TestScreen: View {
                         }
                         Button("End test round", role: .destructive) { run { await LockStore.shared.stop() } }
                     } else {
-                        Button("Start test round") { run { try await LockStore.shared.start(pars: pars) } }
+                        Picker("Kau Sai Chau", selection: $course) {
+                            ForEach(TestCourse.allCases, id: \.self) { Text($0.rawValue) }
+                        }
+                        Button("Start test round") { run { try await LockStore.shared.start(course: course) } }
                     }
                     if let problem {
                         Text(problem).foregroundStyle(.red)
