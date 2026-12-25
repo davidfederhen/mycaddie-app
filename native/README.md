@@ -5,29 +5,12 @@ canvas → `build.py` → repo root (GitHub Pages) stays the only source. On eve
 copies the repo root's app files into `native/www`, and Capacitor packages them **inside** the app
 (offline, instant start). Bundle ID `app.keddie`, iPhone only, light mode only.
 
-## How a build reaches the phone
-1. A push to `main` that changes the app (`index.html`, `screens.js`, `dcapp.js`, `assets/`, `native/`), or a
-   manual run of **Actions › iOS TestFlight › Run workflow**.
-2. GitHub's macOS runner archives the app; Apple signs it in the cloud through the API key and it is uploaded.
-3. After Apple's processing (5–15 min) it appears in the TestFlight app on the phone.
-
-Without the four secrets below the workflow skips itself with a warning, so it is safe to merge early.
-
-## One-time setup (David)
-1. Apple Developer Program, individual ($99/yr).
-2. App Store Connect: accept the agreements.
-3. Identifiers: register App ID `app.keddie`.
-4. App Store Connect › Apps › New App (iOS, bundle ID `app.keddie`, a name that is unique on the store).
-5. Users and Access › Integrations › Team Keys: new key, **Admin** role (needed for cloud signing). Download the .p8.
-6. Repo › Settings › Secrets and variables › Actions: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (whole .p8 text),
-   `APPLE_TEAM_ID` (Membership page).
-7. TestFlight app on the iPhone; add yourself as an internal tester in App Store Connect › TestFlight.
-
 ## Xcode Cloud (automatic TestFlight builds)
-Apple's own build service, set up from Xcode (Report navigator › Cloud) because GitHub often had no free Mac. On a push to
-`main` it clones the repo, runs `ios/App/ci_scripts/ci_post_clone.sh` (Node, `npm ci`, `npm run sync`), archives the shared
-scheme `App` and sends the build to TestFlight. No keys or secrets. It counts its own builds from 1, so the version went from
-1.0 (uploaded by hand) to 1.1. 25 build hours a month are included in the developer membership.
+Apple's own build service, set up from Xcode (Report navigator › Cloud). A GitHub workflow did this before, but GitHub often had
+no free Mac. On a push to `main` it clones the repo, runs `ios/App/ci_scripts/ci_post_clone.sh` (Node, `npm ci`,
+`npm run sync`), archives the shared scheme `App` and sends the build to TestFlight. No keys or secrets. It counts its own
+builds from 1, so the version went from 1.0 (uploaded by hand) to 1.1. 25 build hours a month are included in the developer
+membership. Results also show up as check runs on the commit.
 
 ## Differences from the Home Screen app
 - Separate storage: rounds and the scorecard-reading setup (5-tap readout › Scorecard setup) must be entered again
