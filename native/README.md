@@ -6,22 +6,15 @@ copies the repo root's app files into `native/www`, and Capacitor packages them 
 (offline, instant start). Bundle ID `app.keddie`, iPhone only, light mode only.
 
 ## How a build reaches the phone
-1. A push to `main` that changes the app (`index.html`, `screens.js`, `dcapp.js`, `assets/`, `native/`), or a
-   manual run of **Actions › iOS TestFlight › Run workflow**.
-2. GitHub's macOS runner archives the app; Apple signs it in the cloud through the API key and it is uploaded.
-3. After Apple's processing (5–15 min) it appears in the TestFlight app on the phone.
-
-Without the four secrets below the workflow skips itself with a warning, so it is safe to merge early.
+Every push to `main` starts Xcode Cloud (below). About 10-15 minutes later the build is in the TestFlight app. Results also show
+up as check runs on the commit.
 
 ## One-time setup (David)
 1. Apple Developer Program, individual ($99/yr).
 2. App Store Connect: accept the agreements.
 3. Identifiers: register the App IDs `app.keddie` and `app.keddie.card` (lock screen card).
 4. App Store Connect › Apps › New App (iOS, bundle ID `app.keddie`, a name that is unique on the store).
-5. Users and Access › Integrations › Team Keys: new key, **Admin** role (needed for cloud signing). Download the .p8.
-6. Repo › Settings › Secrets and variables › Actions: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (whole .p8 text),
-   `APPLE_TEAM_ID` (Membership page).
-7. TestFlight app on the iPhone; add yourself as an internal tester in App Store Connect › TestFlight.
+5. TestFlight app on the iPhone; add yourself as an internal tester in App Store Connect › TestFlight.
 
 ## Xcode Cloud (automatic TestFlight builds)
 Apple's own build service, set up from Xcode (Report navigator › Cloud) because GitHub often had no free Mac. On a push to
