@@ -5,6 +5,12 @@ name: iOS TestFlight
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Mac to build on (try another one if GitHub assigns none within 15 minutes)
+        type: choice
+        default: macos-15-intel
+        options: [macos-15-intel, macos-15, macos-26]
   push:
     branches: [main]
     paths:
@@ -43,7 +49,7 @@ jobs:
   testflight:
     needs: check-secrets
     if: needs.check-secrets.outputs.ready == 'true'
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 45
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -79,12 +85,13 @@ jobs:
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           # Build number must rise with every upload; the web build id is in the app's diagnostics (tap the Home logo 5x).
           BUILD=$(( 100 + ${{ github.run_number }} ))
+          # Archived unsigned on purpose: a signed archive needs a development profile, which Apple refuses to make
+          # while the account has no registered device. The export step below signs for TestFlight.
           xcodebuild archive \
             -project App.xcodeproj -scheme App -configuration Release \
             -destination generic/platform=iOS \
             -archivePath "$RUNNER_TEMP/Keddie.xcarchive" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$BUILD" \
-            "${AUTH[@]}"
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$BUILD"
           cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
