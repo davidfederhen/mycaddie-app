@@ -336,7 +336,10 @@
   var App = window.DCApp = {
     activeName: function () { var t = stack[stack.length - 1]; return t && !t.leaving ? t.name : null; },
     layerOf: function (name) { for (var i = stack.length - 1; i >= 0; i--) if (stack[i].name === name) return stack[i].el; return null; },
-    stack: function () { return stack.map(function (e) { return e.name; }); }
+    stack: function () { return stack.map(function (e) { return e.name; }); },
+    // For the lock screen card: a screen's logic without showing it, and the open screen rebuilt from saved data
+    logic: function (name) { var d = getDef(name); return new d.Cls(Object.assign({}, d.props)); },
+    refresh: function () { var t = stack[stack.length - 1]; if (busy) { setTimeout(App.refresh, 80); return; } if (t && !t.leaving) refresh(t); }
   };
   function isTab(n) { return TABS.indexOf(n) >= 0; }
   function isSheet(n) { return SHEETS.indexOf(n) >= 0; }
@@ -640,7 +643,7 @@
     var onHome = !stack.length || stack[stack.length - 1].name === 'Main';
     document.querySelectorAll('.dcgo').forEach(function (b) { b.style.display = onHome ? '' : 'none'; });
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -1109,6 +1112,94 @@
   }
   ['touchend', 'click'].forEach(function (t) { window.addEventListener(t, function () { setTimeout(check, 60); }, { capture: true, passive: true }); });
   setInterval(check, 250);
+})();
+
+// ==== LOCK SCREEN SCORING (David, 2026-12-26, W319) ==================================================================
+// iPhone app only (plugin KeddieLock in native/, iOS 17 or newer): while a round is open, a card on the lock screen takes score and putts.
+// Switch: Settings > Features > "Lock screen scoring" (settings.features.lockCard, missing = on).
+// This block carries the round both ways and always in this order: fetch what was saved on the card, put it into the round, send the round back.
+//   - A hole that already has a score in the app is never changed from the card, and each save is taken from the card once, known by its time
+//     (localStorage 'keddie.lockDone', stored right beside the rounds), so a score removed in the app stays removed. The card keeps its own copy until the round is over, so a crash loses nothing.
+//   - Holes are written by round mode's own persist(), so there is one place that knows how a round is stored.
+//   - The card never asks for the tee shot, so it stays empty (David, 2026-12-26); a par 3 gets its Green from the numbers as usual.
+// The card goes away when the round is saved, signed or discarded, 16 hours after the start, or with the switch off. Pausing keeps it.
+(function () {
+  var C = window.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieLock') && C.Plugins && C.Plugins.KeddieLock;
+  if (!own) return;
+  var DONE = 'keddie.lockDone', KEYS = ['mycaddie.data', 'mycaddie.nextRound', 'mycaddie.liveHole'], running = false, again = false, timer = 0, state = 'off', err = '';
+  window.keddieLockStatus = function () { return 'lock=' + state + (err ? '(' + err + ')' : ''); };
+  function get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function scored(h) { return h && h.score != null; }
+  // The hole after the last one with a score; at the end the ones that were skipped. null = every hole has a score
+  function nextHole(holes, first) {
+    var open = holes.filter(function (h) { return h.score == null; }), last = 0;
+    holes.forEach(function (h) { if (h.score != null) last = h.n; });
+    if (!open.length) return null;
+    if (!last) return open.some(function (h) { return h.n === first; }) ? first : open[0].n;
+    return (open.filter(function (h) { return h.n > last; })[0] || open[0]).n;
+  }
+  // The open round, by the same rules as "Continue" on Play (liveRound), or null when there should be no card
+  function openRound() {
+    var data = get('mycaddie.data') || {}, f = (data.settings || {}).features || {}, nr = get('mycaddie.nextRound'), c = nr && nr.course, t = c ? Date.parse(nr.at || '') : NaN;
+    if (f.lockCard === false || f.roundMode === false || isNaN(t) || Date.now() - t > 16 * 36e5) return null;
+    var id = 'l' + t, lh = get('mycaddie.liveHole') || {}, rec = (data.rounds || []).find(function (r) { return r && r.id === id; });
+    if (lh.id !== id || (rec && rec.complete) || (!rec && (lh.had || Date.now() - t > 2 * 36e5))) return null;
+    if (rec && rec.pars && window.DCApp && window.DCApp.activeName() !== 'RoundHole') return null;   // "Save round" was tapped (it writes pars); only signing is left
+    var F = (Number(nr.start) || 0) + 1, L = Math.min(18, F - 1 + (Number(nr.holes) || 18)), pars = Array.isArray(c.pars) && c.pars.length ? c.pars : [4], holes = [];
+    for (var n = F; n <= L; n++) { var h = rec && rec.holes && rec.holes[n - F]; holes.push({ n: n, par: pars[(n - 1) % pars.length] || 4, score: scored(h) ? h.score : null }); }
+    var done = get(DONE);
+    return { id: id, first: lh.hole || F, holes: holes, taken: done && done.id === id ? done.taken : [] };
+  }
+  // Puts the card's holes into the round. Returns false only if they could not be stored, so the card keeps them
+  function merge(saves) {
+    var nr = get('mycaddie.nextRound'), id = nr && nr.course ? 'l' + Date.parse(nr.at || '') : '', mine = saves.filter(function (s) { return s && s.round === id; });
+    if (!mine.length) return true;
+    var data = get('mycaddie.data') || {}, rec = (data.rounds || []).find(function (r) { return r && r.id === id; }), done = get(DONE), at = 0, put = [];
+    if (rec && rec.complete) return true;
+    if (!done || done.id !== id) done = { id: id, taken: [] };
+    mine = mine.filter(function (s) { return done.taken.indexOf(s.at) < 0; }).reverse();   // newest first, in case a hole was saved twice
+    if (!mine.length) return true;
+    var round = window.DCApp.logic('RoundHole');
+    if (round.roundId() !== id) return true;
+    var scores = Object.assign({}, round.state.scores), det = Object.assign({}, round.state.det);
+    mine.forEach(function (s) {
+      if (s.hole < round.F || s.hole > round.L || scores[s.hole] != null) return;
+      var p3 = round.PARS[s.hole - 1] === 3, g = round.greenFill({ hole: s.hole, pick: s.score, putts: s.putts, pu: false, tee: null, gOff: false });
+      scores[s.hole] = s.score; at = Math.max(at, s.at || 0); put.push(s.hole);
+      det[s.hole] = { putts: s.putts, tee: null, teeGreen: p3 ? g.tee || null : null, gAuto: p3 && !!g.gAuto, gOff: false, cnt: {}, pu: false };
+    });
+    if (put.length) {
+      var was = rec && rec.lastAt || 0, holes = [];
+      for (var n = round.F; n <= round.L; n++) holes.push({ n: n, score: scores[n] == null ? null : scores[n] });
+      round.state.hole = nextHole(holes, round.F) || round.state.hole;
+      round.persist(scores, det);
+      if (round._full) { err = 'storage full'; return false; }
+      if (at) round.upRec(function (r) { r.lastAt = Math.max(was, at); });   // when it was scored, not when keddie was opened (time played)
+    }
+    done.taken = done.taken.concat(mine.map(function (s) { return s.at; }));
+    try { localStorage.setItem(DONE, JSON.stringify(done)); } catch (e) {}
+    if (put.length) window.DCApp.refresh();
+    return true;
+  }
+  function sync() {
+    if (running) { again = true; return; }
+    running = true; again = false; clearTimeout(timer);
+    own.saves().then(function (r) {
+      var kept = merge((r && r.saves) || []), round = openRound();
+      if (!round && !kept) return null;
+      return own.set({ round: round }).then(function (a) { state = (a && a.card) || (round ? 'on' : 'off'); if (kept) err = ''; });
+    }).catch(function (e) { err = String((e && e.message) || e).slice(0, 60); }).then(function () { running = false; if (again) soon(0); });
+  }
+  function soon(ms) { clearTimeout(timer); timer = setTimeout(sync, ms); }
+  // Every change of the round ends in one of these keys. Taps cover moving between screens (Save round leads to My Round)
+  ['setItem', 'removeItem'].forEach(function (m) {
+    var real = Storage.prototype[m];
+    Storage.prototype[m] = function (k) { var out = real.apply(this, arguments); if (this === window.localStorage && KEYS.indexOf(String(k)) >= 0) soon(120); return out; };
+  });
+  window.addEventListener('click', function () { if (!running) soon(600); }, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', sync);
+  if (own.addListener) own.addListener('saved', sync);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { soon(0); }); else soon(0);
 })();
 
 // ==== SCORECARD READING ADAPTER (thread "Add real scorecard reading", 2026-12-16) =====================================

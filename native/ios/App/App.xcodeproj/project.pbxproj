@@ -7,22 +7,60 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		04ECCF377DDA048BD4BEDFAC /* LockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E845C365777B1433978A4239 /* LockStore.swift */; };
+		0F90F9BB0CB9C0BFD4E5830C /* LockCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 064AF1530A54D4DD9D9C1283 /* LockCard.swift */; };
+		27A43CD5BC634EBB9F15FB23 /* LockCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 064AF1530A54D4DD9D9C1283 /* LockCard.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		405E89E72B2736EC695F8708 /* LockRound.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB90710E7C736F04C50CBD33 /* LockRound.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		5C9BA4B8F90F1D0F9AE0ED38 /* LockStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E845C365777B1433978A4239 /* LockStore.swift */; };
+		7AAA043896666CEF3958149A /* LockIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 383A5DFC9653CC59FBD39DDE /* LockIntents.swift */; };
 		9575E845302683A8004C1ED7 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E844302683A6004C1ED7 /* App.swift */; };
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		9575E84B302683E1004C1ED7 /* KeddieDatePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84A302683E1004C1ED7 /* KeddieDatePicker.swift */; };
 		9575E84D302683E2004C1ED7 /* KeddieAwake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84C302683E2004C1ED7 /* KeddieAwake.swift */; };
+		BC061CC435DFDA251C60FFC5 /* KeddieCard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BD15C8039312A9EFF251680D /* KeddieCard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C6DBB598AD12DE5D15B2FC92 /* LockRound.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB90710E7C736F04C50CBD33 /* LockRound.swift */; };
+		ED1C243E068DF0AE66280852 /* KeddieCardBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 935CDD82C10806A086E3700A /* KeddieCardBundle.swift */; };
+		EF108D7B0060400C9467A452 /* LockIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 383A5DFC9653CC59FBD39DDE /* LockIntents.swift */; };
+		F0E05505F95357DCF5A12446 /* KeddieLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01A1F143C334AD7C2330BB03 /* KeddieLock.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		70F8805D0DDF5A3A1CD8C84B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2D25EB789D3AA5A228E9259B;
+			remoteInfo = KeddieCard;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		727CEF288B18B06E798EF3FE /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				BC061CC435DFDA251C60FFC5 /* KeddieCard.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
+		01A1F143C334AD7C2330BB03 /* KeddieLock.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeddieLock.swift; sourceTree = "<group>"; };
+		064AF1530A54D4DD9D9C1283 /* LockCard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockCard.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
+		383A5DFC9653CC59FBD39DDE /* LockIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockIntents.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -30,11 +68,16 @@
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		935CDD82C10806A086E3700A /* KeddieCardBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KeddieCardBundle.swift; sourceTree = "<group>"; };
 		9575E844302683A6004C1ED7 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		9575E84A302683E1004C1ED7 /* KeddieDatePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieDatePicker.swift; sourceTree = "<group>"; };
 		9575E84C302683E2004C1ED7 /* KeddieAwake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieAwake.swift; sourceTree = "<group>"; };
+		AB90710E7C736F04C50CBD33 /* LockRound.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockRound.swift; sourceTree = "<group>"; };
+		BD15C8039312A9EFF251680D /* KeddieCard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KeddieCard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		E845C365777B1433978A4239 /* LockStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockStore.swift; sourceTree = "<group>"; };
+		EC26EDB96BA0F2F24DCF8013 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -46,14 +89,33 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9853062262BFF197A0D85480 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		41CC5920FB0602EB1F1EEF06 /* KeddieCard */ = {
+			isa = PBXGroup;
+			children = (
+				935CDD82C10806A086E3700A /* KeddieCardBundle.swift */,
+				EC26EDB96BA0F2F24DCF8013 /* Info.plist */,
+			);
+			name = KeddieCard;
+			path = KeddieCard;
+			sourceTree = "<group>";
+		};
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
+				CC59A07FB846C8DBBFE3342A /* LockCard */,
+				41CC5920FB0602EB1F1EEF06 /* KeddieCard */,
 			);
 			sourceTree = "<group>";
 		};
@@ -61,6 +123,7 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				BD15C8039312A9EFF251680D /* KeddieCard.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -80,13 +143,43 @@
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				01A1F143C334AD7C2330BB03 /* KeddieLock.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		CC59A07FB846C8DBBFE3342A /* LockCard */ = {
+			isa = PBXGroup;
+			children = (
+				AB90710E7C736F04C50CBD33 /* LockRound.swift */,
+				E845C365777B1433978A4239 /* LockStore.swift */,
+				383A5DFC9653CC59FBD39DDE /* LockIntents.swift */,
+				064AF1530A54D4DD9D9C1283 /* LockCard.swift */,
+			);
+			name = LockCard;
+			path = LockCard;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		2D25EB789D3AA5A228E9259B /* KeddieCard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 46009EDF043A5841CF33B74F /* Build configuration list for PBXNativeTarget "KeddieCard" */;
+			buildPhases = (
+				1F9CF01730CCA2E897C7E852 /* Sources */,
+				9853062262BFF197A0D85480 /* Frameworks */,
+				B8499E294D4E24A760B2BC53 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KeddieCard;
+			productName = KeddieCard;
+			productReference = BD15C8039312A9EFF251680D /* KeddieCard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		504EC3031FED79650016851F /* App */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */;
@@ -94,10 +187,12 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				727CEF288B18B06E798EF3FE /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				6A6F0370ADADC85C883B079D /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -140,6 +235,7 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				2D25EB789D3AA5A228E9259B /* KeddieCard */,
 			);
 		};
 /* End PBXProject section */
@@ -157,9 +253,28 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B8499E294D4E24A760B2BC53 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		1F9CF01730CCA2E897C7E852 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				405E89E72B2736EC695F8708 /* LockRound.swift in Sources */,
+				5C9BA4B8F90F1D0F9AE0ED38 /* LockStore.swift in Sources */,
+				7AAA043896666CEF3958149A /* LockIntents.swift in Sources */,
+				0F90F9BB0CB9C0BFD4E5830C /* LockCard.swift in Sources */,
+				ED1C243E068DF0AE66280852 /* KeddieCardBundle.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3001FED79650016851F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -170,10 +285,24 @@
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				9575E84B302683E1004C1ED7 /* KeddieDatePicker.swift in Sources */,
 				9575E84D302683E2004C1ED7 /* KeddieAwake.swift in Sources */,
+				F0E05505F95357DCF5A12446 /* KeddieLock.swift in Sources */,
+				C6DBB598AD12DE5D15B2FC92 /* LockRound.swift in Sources */,
+				04ECCF377DDA048BD4BEDFAC /* LockStore.swift in Sources */,
+				EF108D7B0060400C9467A452 /* LockIntents.swift in Sources */,
+				27A43CD5BC634EBB9F15FB23 /* LockCard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		6A6F0370ADADC85C883B079D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = KeddieCard;
+			target = 2D25EB789D3AA5A228E9259B /* KeddieCard */;
+			targetProxy = 70F8805D0DDF5A3A1CD8C84B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC3101FED79650016851F /* LaunchScreen.storyboard */ = {
@@ -340,9 +469,66 @@
 			};
 			name = Release;
 		};
+		BF5B0BD8BBF8B83DCDDCC34E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LB6XG8GGY3;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KeddieCard/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.keddie.card;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		E4E2E69DFC54F16FCB4F40F0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = LB6XG8GGY3;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KeddieCard/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = app.keddie.card;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		46009EDF043A5841CF33B74F /* Build configuration list for PBXNativeTarget "KeddieCard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E4E2E69DFC54F16FCB4F40F0 /* Release */,
+				BF5B0BD8BBF8B83DCDDCC34E /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
