@@ -462,7 +462,7 @@
     var uh = headOf(underE), th = headOf(topE);
     var f = { top: topE, uh: uh, th: th, wrap: null };
     // the bar stays solid while it is held (iOS: one shared bar); transparent bars get the white the screens use at rest
-    if (th) { f.thBg = th.style.background; var bg = getComputedStyle(th).backgroundColor; if (!bg || bg === 'transparent' || /rgba\(.*,\s*0\)$/.test(bg)) th.style.background = '#FFFFFF'; }
+    if (th) { f.thBg = th.style.background; var bg = getComputedStyle(th).backgroundColor; if (!bg || bg === 'transparent' || /rgba\(.*,\s*0\)$/.test(bg)) th.style.background = 'var(--k-card, #FFFFFF)'; }
     if (uh) {
       var w = document.createElement('div'); w.className = 'dc-headfx'; w.setAttribute('data-screen', underE.name); w.setAttribute('aria-hidden', 'true');
       var c = uh.cloneNode(true);
@@ -1099,9 +1099,12 @@
     return h ? getComputedStyle(h).backgroundColor : '';
   }
   function check() {
-    var c = wanted(); if (c === now) return;
-    var was = now, s = document.getElementById('stage'), m = document.querySelector('meta[name="theme-color"]'); now = c;
-    document.body.style.backgroundColor = c; if (s) s.style.backgroundColor = c; if (m) m.setAttribute('content', c || '#FFFFFF');
+    // Background trial (Settings, prototype area; KEDDIE BACKGROUND v1 in every board): #stage follows --k-app-bg by itself, the theme colour is set here
+    var c = wanted(), m = document.querySelector('meta[name="theme-color"]'), base = getComputedStyle(document.documentElement).getPropertyValue('--k-app-bg').trim() || '#FFFFFF';
+    if (m && m.getAttribute('content') !== (c || base)) m.setAttribute('content', c || base);
+    if (c === now) return;
+    var was = now, s = document.getElementById('stage'); now = c;
+    document.body.style.backgroundColor = c; if (s) s.style.backgroundColor = c;
     if (bars && !was !== !c) bars.setStyle({ style: c ? 'DARK' : 'DEFAULT' }).catch(function () {});
   }
   ['touchend', 'click'].forEach(function (t) { window.addEventListener(t, function () { setTimeout(check, 60); }, { capture: true, passive: true }); });
