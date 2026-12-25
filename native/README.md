@@ -23,6 +23,12 @@ Without the four secrets below the workflow skips itself with a warning, so it i
    `APPLE_TEAM_ID` (Membership page).
 7. TestFlight app on the iPhone; add yourself as an internal tester in App Store Connect › TestFlight.
 
+## Xcode Cloud (automatic TestFlight builds)
+Apple's own build service, set up from Xcode (Report navigator › Cloud) because GitHub often had no free Mac. On a push to
+`main` it clones the repo, runs `ios/App/ci_scripts/ci_post_clone.sh` (Node, `npm ci`, `npm run sync`), archives the shared
+scheme `App` and sends the build to TestFlight. No keys or secrets. It counts its own builds from 1, so the version went from
+1.0 (uploaded by hand) to 1.1. 25 build hours a month are included in the developer membership.
+
 ## Differences from the Home Screen app
 - Separate storage: rounds and the scorecard-reading setup (5-tap readout › Scorecard setup) must be entered again
   or copied over via Settings.
