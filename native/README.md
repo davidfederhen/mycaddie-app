@@ -5,12 +5,22 @@ canvas → `build.py` → repo root (GitHub Pages) stays the only source. On eve
 copies the repo root's app files into `native/www`, and Capacitor packages them **inside** the app
 (offline, instant start). Bundle ID `app.keddie`, iPhone only, light mode only.
 
+## How a build reaches the phone
+Every push to `main` starts Xcode Cloud (below). About 10-15 minutes later the build is in the TestFlight app. Results also show
+up as check runs on the commit.
+
+## One-time setup (David)
+1. Apple Developer Program, individual ($99/yr).
+2. App Store Connect: accept the agreements.
+3. Identifiers: register App ID `app.keddie`.
+4. App Store Connect › Apps › New App (iOS, bundle ID `app.keddie`, a name that is unique on the store).
+5. TestFlight app on the iPhone; add yourself as an internal tester in App Store Connect › TestFlight.
+
 ## Xcode Cloud (automatic TestFlight builds)
-Apple's own build service, set up from Xcode (Report navigator › Cloud). A GitHub workflow did this before, but GitHub often had
-no free Mac. On a push to `main` it clones the repo, runs `ios/App/ci_scripts/ci_post_clone.sh` (Node, `npm ci`,
-`npm run sync`), archives the shared scheme `App` and sends the build to TestFlight. No keys or secrets. It counts its own
-builds from 1, so the version went from 1.0 (uploaded by hand) to 1.1. 25 build hours a month are included in the developer
-membership. Results also show up as check runs on the commit.
+Apple's own build service, set up from Xcode (Report navigator › Cloud) because GitHub often had no free Mac. On a push to
+`main` it clones the repo, runs `ios/App/ci_scripts/ci_post_clone.sh` (Node, `npm ci`, `npm run sync`), archives the shared
+scheme `App` and sends the build to TestFlight. No keys or secrets. It counts its own builds from 1, so the version went from
+1.0 (uploaded by hand) to 1.1. 25 build hours a month are included in the developer membership.
 
 ## Differences from the Home Screen app
 - Separate storage: rounds and the scorecard-reading setup (5-tap readout › Scorecard setup) must be entered again
