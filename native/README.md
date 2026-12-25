@@ -16,7 +16,7 @@ Without the four secrets below the workflow skips itself with a warning, so it i
 ## One-time setup (David)
 1. Apple Developer Program, individual ($99/yr).
 2. App Store Connect: accept the agreements.
-3. Identifiers: register App ID `app.keddie`.
+3. Identifiers: register the App IDs `app.keddie` and `app.keddie.card` (lock screen card).
 4. App Store Connect › Apps › New App (iOS, bundle ID `app.keddie`, a name that is unique on the store).
 5. Users and Access › Integrations › Team Keys: new key, **Admin** role (needed for cloud signing). Download the .p8.
 6. Repo › Settings › Secrets and variables › Actions: `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (whole .p8 text),
@@ -66,6 +66,18 @@ Swift files next to `CapacitorView.swift`, added in `KeddieBridgeViewController.
   with `YYYY-MM-DD` dates answers `{ value }` or `{ cancelled: true }`. Screens check that the plugin exists and fall back.
 - `KeddieAwake.swift`: keeps the screen on in round mode. `Capacitor.Plugins.KeddieAwake.set({ on })` answers `{ on }`. iOS refuses
   `navigator.wakeLock` inside native apps, so `dcapp.js` uses this plugin when it exists and decides when (Settings › Keep screen on).
+- `KeddieLock.swift`: the lock screen card, below. iOS 17 or newer.
+
+## Lock screen scoring
+While a round is open, a card on the lock screen (a Live Activity) takes score and putts and moves to the next hole. The switch is
+Settings › Features › "Lock screen scoring".
+- `ios/App/LockCard/`: rules, storage, buttons and look of the card. Compiled into both the app and the extension.
+- `ios/App/KeddieCard/`: the extension that iOS needs to draw the card. Bundle ID `app.keddie.card`, which must be registered in the
+  developer account like `app.keddie`. Its team, version and build number must be the same as the app's.
+- `dcapp.js`, "LOCK SCREEN SCORING": carries holes from the card into the round and sends the round back to the card.
+- iOS runs the buttons only once Face ID has recognised the player, shows a card for at most 8 hours, and lets keddie start one only
+  while it is open.
+- Check the rules without Xcode: `sh tests/lock-card.sh`.
 
 ## Later (native plugins, each its own step)
 Geolocation (background GPS for distances), speech/microphone, push notifications, PhotoKit (camera-roll

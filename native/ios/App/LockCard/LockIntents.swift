@@ -1,12 +1,12 @@
 import AppIntents
 
-// The card's buttons. LiveActivityIntent = iOS runs them in the app's process without opening the app.
+// The card's buttons. LiveActivityIntent = iOS runs them in keddie's process without opening keddie.
 // iOS only runs them once Face ID has recognised the player, whatever the policy says (tested on David's iPhone, 2026-12-24).
 
+@available(iOS 17.0, *)
 struct PickIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Pick score or putts"
     static let isDiscoverable = false
-    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
     @Parameter(title: "Field") var field: String
     @Parameter(title: "Value") var value: Int
@@ -28,10 +28,10 @@ struct PickIntent: LiveActivityIntent {
     }
 }
 
+@available(iOS 17.0, *)
 struct SaveHoleIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Save hole"
     static let isDiscoverable = false
-    static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
     @Parameter(title: "Hole") var hole: Int
 

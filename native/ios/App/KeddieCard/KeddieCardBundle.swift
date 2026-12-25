@@ -1,8 +1,9 @@
 import SwiftUI
 import WidgetKit
 
+/// The extension that shows the lock screen card and its Dynamic Island versions. It only draws; the buttons run in keddie itself.
 @main
-struct LockCardBundle: WidgetBundle {
+struct KeddieCardBundle: WidgetBundle {
     var body: some Widget {
         LockCardWidget()
     }
@@ -17,26 +18,29 @@ struct LockCardWidget: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text(context.state.finished ? "Finished" : "Hole \(context.state.hole)")
+                    Text(context.state.hole.map { "Hole \($0)" } ?? "All scored")
                         .font(.system(size: 15, weight: .bold))
                         .padding(.leading, 6)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.state.finished ? context.state.toPar : "Par \(context.state.par)")
+                    Text(context.state.hole == nil ? context.state.toPar : "Par \(context.state.par)")
                         .font(.system(size: 15, weight: .bold))
                         .padding(.trailing, 6)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if !context.state.finished {
-                        LockControls(state: context.state, colors: .onBlack)
+                    if let hole = context.state.hole {
+                        LockControls(state: context.state, hole: hole, colors: .onBlack)
+                    } else {
+                        Text("Open keddie to finish your round.")
+                            .font(.system(size: 15))
                     }
                 }
             } compactLeading: {
-                Text(context.state.finished ? "Done" : "Hole \(context.state.hole)")
+                Text(context.state.hole.map { "Hole \($0)" } ?? "Done")
             } compactTrailing: {
                 Text(context.state.toPar)
             } minimal: {
-                Text(context.state.finished ? context.state.toPar : "\(context.state.hole)")
+                Text(context.state.hole.map { "\($0)" } ?? context.state.toPar)
             }
         }
     }
