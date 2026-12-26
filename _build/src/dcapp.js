@@ -1099,9 +1099,6 @@
   var C = window.Capacitor, bars = C && C.isPluginAvailable && C.isPluginAvailable('SystemBars') && C.Plugins && C.Plugins.SystemBars, now = '';
   function wanted() {
     var app = window.DCApp, name = app && app.activeName(), el = name && app.layerOf(name), h = el && name === 'RoundHole' && el.querySelector('header[data-hole-header="dark"]');
-    // Espresso bars (Settings, prototype area; W334): every screen whose header is espresso
-    if (!h && el && document.documentElement.getAttribute('data-k-chrome')) h = el.querySelector('[data-round-summary] [data-k-head]') || el.querySelector('[data-ch-header]');
-    if (h && !h.hasAttribute('data-hole-header')) return h.getBoundingClientRect().bottom > 40 ? getComputedStyle(h).getPropertyValue('--k-card').trim() : '';   // Home's header leaves with the feed
     return h ? getComputedStyle(h).backgroundColor : '';
   }
   function check() {
