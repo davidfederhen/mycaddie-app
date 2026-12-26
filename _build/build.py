@@ -213,6 +213,19 @@ def grams(text, n=4):
     return {','.join(xs[i:i + n]) for i in range(len(xs) - n + 1) if any('.' in x for x in xs[i:i + n])}
 
 
+def hole_map_canaries():
+    """Number runs of the private hole maps per course (data/private/hole-maps/, 2026-12-26), read fresh at every build and NOT written
+    to private-canaries.txt: that file is public, and a hash of a short run with a real coordinate could be guessed back.
+    Runs that the public OpenStreetMap maps hold too (same renderer: line widths, colours) say nothing and are left out."""
+    data = os.path.join(HERE, '..', 'data')
+    read = lambda d: [open(os.path.join(d, f), encoding='utf-8').read() for f in sorted(os.listdir(d)) if f.endswith('.json')] if os.path.isdir(d) else []
+    mine = set().union(*[grams(t) for t in read(os.path.join(data, 'private', 'hole-maps'))])
+    if not mine:
+        print('  ! private hole maps per course not found, so they are NOT part of this leak check')
+    mine -= set().union(*[grams(t) for t in read(os.path.join(data, 'app', 'hole-maps'))])
+    return {hashlib.sha256(g.encode()).hexdigest()[:16] for g in mine}
+
+
 def leak_check(private, out):
     """Fail the build if private map data shows up in out/. It is remembered only as hashes of number runs
     (private-canaries.txt, safe to publish), so a later canvas that loses its markers still fails."""
@@ -222,6 +235,7 @@ def leak_check(private, out):
     if not known:
         return
     open(path, 'w').write('\n'.join(sorted(known)) + '\n')
+    known |= hole_map_canaries()
     hits = []
     for root, _, files in os.walk(out):
         for f in files:

@@ -55,5 +55,16 @@ await check('map wrong passphrase', getMap(kvEnv, { key: 'nope' }), 401, (j) => 
 await check('map other website', getMap(kvEnv, { origin: 'https://evil.example' }), 403, (j) => j.error === 'origin');
 await check('map not uploaded', getMap(env), 404, (j) => j.error === 'no_map');
 await check('preflight allows GET', worker.fetch(new Request('https://w.example/map', { method: 'OPTIONS', headers: { Origin: O } }), env), 204, (j, r) => /GET/.test(r.headers.get('access-control-allow-methods')));
+
+// GET /holes: private hole maps per course, 204 when the phone already has this version
+const HOLES = JSON.stringify({ v: 'h1', files: { 'th-x/main': { courseId: 'th-x/main', holes: [{}] } } });
+const hEnv = { ...env, MAPS: { get: async (k) => (k === 'holes' ? HOLES : null) } };
+await check('holes from KV', getMap(hEnv, { path: '/holes' }), 200, (j, r) => j.v === 'h1' && !!j.files['th-x/main'] && r.headers.get('access-control-allow-origin') === O);
+await check('holes older version', getMap(hEnv, { path: '/holes?v=h0' }), 200, (j) => j.v === 'h1');
+await check('holes same version', getMap(hEnv, { path: '/holes?v=h1' }), 204);
+await check('holes wrong passphrase', getMap(hEnv, { path: '/holes?v=h1', key: 'nope' }), 401, (j) => j.error === 'not_granted');
+await check('holes other website', getMap(hEnv, { path: '/holes', origin: 'https://evil.example' }), 403, (j) => j.error === 'origin');
+await check('holes not uploaded', getMap(kvEnv, { path: '/holes' }), 404, (j) => j.error === 'no_holes');
+await check('map without its key', getMap(hEnv), 404, (j) => j.error === 'no_map');
 srv.close();
 console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

@@ -19,6 +19,11 @@ generated app by hand. Change the canvas, rebuild, publish.
 3. `python3 build.py <canvas>/project <canvas>/assets <out>`; read its warnings (renamed keyframes, sizes left, missing assets).
 4. Test with Playwright at 393x852 (iPhone 15) and 430x932 (Pro Max); then publish <out> to the GitHub Pages repo.
 
+## Private hole maps per course (2026-12-26)
+Licensed maps (Stracka) in data/private/hole-maps/ never go into the build or the repo. `pack-hole-maps.py` packs them into
+data/private/hole-maps-for-cloudflare.json, which David pastes into Cloudflare KV (namespace MAPS, key `holes`). The scan server serves it at
+GET /holes, dcapp.js (end of the file) keeps each course on the phone. The 5-tap readout shows `holes=ok(4)`. build.py's leak check reads the folder.
+
 ## Runtime rules worth knowing
 - Screens in `TABS` switch instantly; others slide in from the right; going back slides out.
 - `SHEETS` (Club, Course) are pages of Play's course sheet: they switch in place and the screen below shows dimmed.
