@@ -105,7 +105,7 @@ def main(src, assets, out):
         j = j.replace('844 : 390', 'DCH() : DCW()').replace('390 / 318', 'DCW() / 318')
         # sheet/page widths hardcoded to the 390 board (course sheet, Add round): use the phone's width, else pages stop short on wider phones
         j = re.sub(r'\bW = 390\b', 'W = DCW()', j).replace('el.clientWidth : 390', 'el.clientWidth : DCW()')
-        j = j.replace('Math.min(812 / 318, 366 / 214)', 'Math.min((DCH() - 32) / 318, (DCW() - 24) / 214)')
+        j = j.replace('Math.min(812 / 318, 366 / 238)', 'Math.min((DCH() - 32) / 318, (DCW() - 24) / 238)')
         sc['js'] = j
         sc['template'] = sc['template'].replace('<svg width="390" ', '<svg width="100%" ')
         left = re.findall(r'.{30}\b(?:390|844)\b.{30}', j)
