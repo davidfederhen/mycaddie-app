@@ -1099,9 +1099,6 @@
   var C = window.Capacitor, bars = C && C.isPluginAvailable && C.isPluginAvailable('SystemBars') && C.Plugins && C.Plugins.SystemBars, now = '';
   function wanted() {
     var app = window.DCApp, name = app && app.activeName(), el = name && app.layerOf(name), h = el && name === 'RoundHole' && el.querySelector('header[data-hole-header="dark"]');
-    // Espresso bars (Settings, prototype area; W334): every screen whose header is espresso
-    if (!h && el && document.documentElement.getAttribute('data-k-chrome')) h = el.querySelector('[data-round-summary] [data-k-head]') || el.querySelector('[data-ch-header]');
-    if (h && !h.hasAttribute('data-hole-header')) return h.getBoundingClientRect().bottom > 40 ? getComputedStyle(h).getPropertyValue('--k-card').trim() : '';   // Home's header leaves with the feed
     return h ? getComputedStyle(h).backgroundColor : '';
   }
   function check() {
@@ -1280,6 +1277,11 @@
   };
 })();
 
+// CACHE KEYS: Cache Storage only takes http(s) addresses. In the packed iPhone app the page is capacitor://localhost, so a
+// relative key is refused ("Request url is not HTTP/HTTPS", David's phone 2026-12-27). There the keys get a made-up https
+// address that is never requested. On the web they stay relative, so maps saved by older builds are still found.
+window.keddieCacheKey = function (path) { return /^https?:$/.test(location.protocol) ? path : 'https://keddie.invalid' + path; };
+
 // ==== MAP LOADER (2026-12-20, David: "Private link for map data") ================================================
 // Licensed hole-map data is not in the public app. It comes from the scan server (same address and passphrase as
 // scorecard reading, localStorage 'keddie.scan'): GET <server>/map -> { v, blocks: { name: text } }. About 1 MB for
@@ -1287,7 +1289,7 @@
 // rounds and photos live there). Used only when its v matches this build's DC_PRIVATE.v. Not set up or offline =
 // the screens show their fallback ("Map not loaded").
 (function () {
-  var CACHE = 'keddie-map', REQ = '/__keddie-map.json', state = 'off', mem = null;
+  var CACHE = 'keddie-map', REQ = window.keddieCacheKey('/__keddie-map.json'), state = 'off', mem = null;
   try { localStorage.removeItem('keddie.map'); } catch (e) {}
   function want() { return (window.DC_PRIVATE || {}).v || ''; }
   window.keddieMapBlocks = function () { return mem && mem.v === want() ? mem.blocks : null; };
@@ -1327,14 +1329,17 @@
 // sw.js keeps across builds), the list { v, ids } in localStorage 'keddie.holes'. At every start with a connection the
 // phone asks for news; the saved maps stay whatever the server answers, so a round without signal always has them.
 // For the screens: keddieHoleMapHas(id) -> true/false; keddieHoleMap(id) -> promise of the file or null, never
-// rejects; window event 'keddie-holemaps' when the list has changed.
+// rejects; window event 'keddie-holemaps' when the list has changed. If saving fails, the maps stay in memory until the
+// app closes, and the readout says holes=ok(4)/not-saved:<why>.
 (function () {
-  var CACHE = 'keddie-map', LIST = 'keddie.holes', state = 'off', busy = null;
-  function key(id) { return '/__keddie-holes/' + encodeURIComponent(id) + '.json'; }
-  function list() { try { var l = JSON.parse(localStorage.getItem(LIST) || 'null'); return l && Array.isArray(l.ids) ? l : null; } catch (e) { return null; } }
+  var CACHE = 'keddie-map', LIST = 'keddie.holes', state = 'off', busy = null, mem = null;
+  function key(id) { return window.keddieCacheKey('/__keddie-holes/' + encodeURIComponent(id) + '.json'); }
+  function saved() { try { var l = JSON.parse(localStorage.getItem(LIST) || 'null'); return l && Array.isArray(l.ids) ? l : null; } catch (e) { return null; } }
+  function list() { return mem ? { v: mem.v, ids: Object.keys(mem.files) } : saved(); }
   function told() { window.dispatchEvent(new Event('keddie-holemaps')); }
   window.keddieHoleMapHas = function (id) { var l = list(); return !!l && l.ids.indexOf(id) >= 0; };
   window.keddieHoleMap = function (id) {
+    if (mem && mem.files[id]) return Promise.resolve(mem.files[id]);
     if (!window.caches || !window.keddieHoleMapHas(id)) return Promise.resolve(null);
     return caches.open(CACHE).then(function (c) { return c.match(key(id)); }).then(function (r) { return r ? r.json() : null; })
       .then(function (f) { if (f && Array.isArray(f.holes)) return f; throw new Error('missing'); })
@@ -1342,7 +1347,7 @@
   };
   window.keddieHolesStatus = function () { var l = list(); return 'holes=' + (l ? 'ok(' + l.ids.length + ')' + (state !== 'ok' && state !== 'off' ? '/' + state : '') : state); };
   function save(m) {
-    var ids = Object.keys(m.files), old = list();
+    var ids = Object.keys(m.files), old = saved();
     return caches.open(CACHE).then(function (c) {
       return Promise.all(ids.map(function (id) { return c.put(key(id), new Response(JSON.stringify(m.files[id]), { headers: { 'Content-Type': 'application/json' } })); })).then(function () {
         localStorage.setItem(LIST, JSON.stringify({ v: m.v, ids: ids }));   // last, so the list only names maps that are really saved
@@ -1354,14 +1359,14 @@
     if (busy) return busy;
     var c; try { c = JSON.parse(localStorage.getItem('keddie.scan') || 'null'); } catch (e) { c = null; }
     if (!c || !c.url || !c.pass || !window.caches) { state = 'no-server'; return Promise.resolve(); }
-    var l = list(); state = 'loading';
+    var l = saved(); state = 'loading';
     busy = fetch(new URL('/holes', c.url).href + (l ? '?v=' + encodeURIComponent(l.v) : ''), { headers: { 'X-Keddie-Key': c.pass }, cache: 'no-store' })
       .then(function (r) {
-        if (r.status === 204) { state = 'ok'; return; }
+        if (r.status === 204) { mem = null; state = 'ok'; return; }
         if (!r.ok) throw new Error('http ' + r.status);
         return r.json().then(function (m) {
           if (!m || !m.v || !m.files) throw new Error('empty');
-          return save(m).then(function () { state = 'ok'; told(); });
+          return save(m).then(function () { mem = null; state = 'ok'; told(); }, function (e) { mem = m; state = 'not-saved:' + (e && e.message || e); told(); });
         });
       })
       .catch(function (e) { state = 'failed:' + (e && e.message || e); })
@@ -1371,4 +1376,30 @@
   window.keddieHolesReload = check;
   check();
   window.addEventListener('online', check);
+})();
+
+// ==== LOCATION AFTER A "NO" (W347, David's phone 2026-12-27, check 6a) ===========================================
+// WebKit keeps a refused location for the lifetime of the page ("the permission state can not change again", Geolocation.cpp),
+// so after switching it back on in iOS Settings the button did nothing until the app was restarted. Now, when Play asks
+// after a refusal AND the app was left in between, the page reloads and asks again by itself, so the iOS question comes up.
+// Only on Play without the Add a Past Round form (a reload would lose what is typed there); round mode still needs a restart.
+// keddieAppSettings(): only in the native apps, opens keddie's page in iOS Settings (Capacitor hands 'app-settings:' to iOS).
+// Back from there, Play asks again by itself. Whoever went to Settings without the button: the first tap asks again, only the next opens Settings.
+(function () {
+  var FLAG = 'keddie.locAgain', geo = navigator.geolocation, refused = false, left = false, sent = false, C = window.Capacitor;
+  if (C && C.isNativePlatform && C.isNativePlatform()) window.keddieAppSettings = function () { if (refused && left && onPlay() && fresh()) return; sent = true; window.location.href = 'app-settings:'; };
+  if (!geo || !geo.getCurrentPosition) return;
+  var ask = geo.getCurrentPosition.bind(geo);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { if (refused) left = true; } else if (sent) { sent = false; if (refused && left && onPlay()) fresh(); } });
+  function onPlay() { var A = window.DCApp; return !!A && A.activeName() === 'Play' && !document.querySelector('[data-add-screen]'); }
+  function fresh() { try { sessionStorage.setItem(FLAG, '1'); } catch (e) { return false; } window.location.hash = 'Play'; window.location.reload(); return true; }
+  geo.getCurrentPosition = function (ok, no, opts) {
+    if (refused && left && onPlay() && fresh()) return;
+    ask(ok, function (e) { if (e && e.code === 1) { refused = true; left = false; } if (no) no(e); }, opts);
+  };
+  var again = false; try { again = sessionStorage.getItem(FLAG) === '1'; sessionStorage.removeItem(FLAG); } catch (e) {}
+  if (again) geo.getCurrentPosition(function (p) {
+    try { localStorage.setItem('mycaddie.courseOrigin', JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude })); } catch (e) {}
+    if (onPlay()) window.DCApp.refresh();
+  }, function () {}, { timeout: 10000, maximumAge: 300000 });
 })();
