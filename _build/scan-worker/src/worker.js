@@ -13,7 +13,8 @@
 //   APP_PASSPHRASE     secret  the passphrase typed once into the phone app
 //   ALLOWED_ORIGINS    text    optional, comma-separated; default https://davidfederhen.github.io + capacitor://localhost
 //   MODEL              text    optional; default claude-opus-5-5
-//   MAPS               KV namespace binding (key "map") with the private hole-map data for GET /map; or MAP_JSON (secret) instead
+//   MAPS               KV namespace binding with the private hole-map data: key "map" for GET /map (or MAP_JSON, secret, instead),
+//                      key "holes" for GET /holes
 //
 // DISPOSABLE ON PURPOSE: this is a stop-gap until the app's backend/platform is chosen (roadmap: Next).
 // The app talks to it through one adapter in dcapp.js, so replacing it means changing that adapter only.
@@ -87,6 +88,18 @@ export default {
       if (!same(request.headers.get('X-Keddie-Key'), env.APP_PASSPHRASE)) return reply(401, { error: 'not_granted' }, c.headers);
       const raw = (env.MAPS ? await env.MAPS.get('map') : null) || env.MAP_JSON || null;
       if (!raw) return reply(404, { error: 'no_map' }, c.headers);
+      return new Response(raw, { status: 200, headers: { ...c.headers, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
+    // Private hole maps per course (2026-12-26), KV key "holes": { "v": "...", "files": { courseId: file } }, made by
+    // pack-hole-maps.py, which puts "v" first. GET /holes?v=<version the phone has> answers 204 when nothing changed.
+    if (request.method === 'GET' && new URL(request.url).pathname.replace(/\/+$/, '') === '/holes') {
+      if (!c.ok) return reply(403, { error: 'origin' }, c.headers);
+      if (!env.APP_PASSPHRASE) return reply(503, { error: 'not_configured' }, c.headers);
+      if (!same(request.headers.get('X-Keddie-Key'), env.APP_PASSPHRASE)) return reply(401, { error: 'not_granted' }, c.headers);
+      const raw = env.MAPS ? await env.MAPS.get('holes') : null;
+      if (!raw) return reply(404, { error: 'no_holes' }, c.headers);
+      const v = (/^\s*\{\s*"v"\s*:\s*"([^"]+)"/.exec(raw.slice(0, 200)) || [])[1], has = new URL(request.url).searchParams.get('v');
+      if (v && has === v) return new Response(null, { status: 204, headers: { ...c.headers, 'Cache-Control': 'no-store' } });
       return new Response(raw, { status: 200, headers: { ...c.headers, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
     }
     if (request.method === 'GET') return reply(200, { ok: true, service: 'keddie-scan', configured: !!(env.ANTHROPIC_API_KEY && env.APP_PASSPHRASE) }, c.headers);
