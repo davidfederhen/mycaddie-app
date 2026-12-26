@@ -637,7 +637,7 @@
     // The entry buttons sit mid-screen; show them only on Home so they never cover fields on other screens (David, 2026-12-16)
     if (!dbgTick) dbgTick = setInterval(function () { if (dbgOn()) dbgPaint(); else { clearInterval(dbgTick); dbgTick = null; } }, 600);
     // Course data check for My Round pars (design 06 asked, 2026-12-16): can the phone load the course file, and is the open round linked?
-    if (!dbgCdb) { dbgCdb = 'cdb=…'; fetch('assets/1f15378e92dd828fc52dbf759686f56d.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : Promise.reject('HTTP ' + r.status); })
+    if (!dbgCdb) { dbgCdb = 'cdb=…'; fetch((/courseDataUrl\(\) \{ return '([^']+)'/.exec(window.DC_SCREENS.Course.js) || [])[1], { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : Promise.reject('HTTP ' + r.status); })
       .then(function (d) { var n = 0; (d.clubs || []).forEach(function (c) { n += (c.courses || []).length; }); dbgCdb = 'cdb=ok(' + n + ')'; if (window.caches) caches.open('keddie-data').then(function (c) { return c.keys(); }).then(function (k) { dbgCdb += ' offline=' + k.length; }, function () {}); }, function (e) { dbgCdb = 'cdb=fail(' + e + ')'; }); }
     var rrCid = '-'; try { var dd = JSON.parse(localStorage.getItem('mycaddie.data') || '{}'), oid = localStorage.getItem('mycaddie.openRound'); (dd.rounds || []).forEach(function (r) { if (r.id === oid) rrCid = r.courseId || 'none'; }); } catch (e) {}
     var onHome = !stack.length || stack[stack.length - 1].name === 'Main';

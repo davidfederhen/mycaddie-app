@@ -637,13 +637,13 @@
     // The entry buttons sit mid-screen; show them only on Home so they never cover fields on other screens (David, 2026-12-16)
     if (!dbgTick) dbgTick = setInterval(function () { if (dbgOn()) dbgPaint(); else { clearInterval(dbgTick); dbgTick = null; } }, 600);
     // Course data check for My Round pars (design 06 asked, 2026-12-16): can the phone load the course file, and is the open round linked?
-    if (!dbgCdb) { dbgCdb = 'cdb=…'; fetch('assets/1f15378e92dd828fc52dbf759686f56d.json', { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : Promise.reject('HTTP ' + r.status); })
+    if (!dbgCdb) { dbgCdb = 'cdb=…'; fetch((/courseDataUrl\(\) \{ return '([^']+)'/.exec(window.DC_SCREENS.Course.js) || [])[1], { cache: 'no-cache' }).then(function (r) { return r.ok ? r.json() : Promise.reject('HTTP ' + r.status); })
       .then(function (d) { var n = 0; (d.clubs || []).forEach(function (c) { n += (c.courses || []).length; }); dbgCdb = 'cdb=ok(' + n + ')'; if (window.caches) caches.open('keddie-data').then(function (c) { return c.keys(); }).then(function (k) { dbgCdb += ' offline=' + k.length; }, function () {}); }, function (e) { dbgCdb = 'cdb=fail(' + e + ')'; }); }
     var rrCid = '-'; try { var dd = JSON.parse(localStorage.getItem('mycaddie.data') || '{}'), oid = localStorage.getItem('mycaddie.openRound'); (dd.rounds || []).forEach(function (r) { if (r.id === oid) rrCid = r.courseId || 'none'; }); } catch (e) {}
     var onHome = !stack.length || stack[stack.length - 1].name === 'Main';
     document.querySelectorAll('.dcgo').forEach(function (b) { b.style.display = onHome ? '' : 'none'; });
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -1313,7 +1313,59 @@
     if (!want() || window.keddieMapBlocks()) return;
     fromCache().then(function (m) { if (m && m.blocks && m.v === want()) use(m); else fetchNew(); });
   }
-  window.keddieMapReload = function () { mem = null; (window.caches ? caches.delete(CACHE) : Promise.resolve()).then(fetchNew, fetchNew); };
+  window.keddieMapReload = function () { mem = null; (window.caches ? caches.open(CACHE).then(function (c) { return c.delete(REQ); }) : Promise.resolve()).then(fetchNew, fetchNew); if (window.keddieHolesReload) window.keddieHolesReload(); };
   load();
   window.addEventListener('online', load);
+})();
+
+// ==== PRIVATE HOLE MAPS PER COURSE (2026-12-26, Hua Hin) =========================================================
+// Same idea as the MAP LOADER, for whole courses: GET <server>/holes -> { v, files: { courseId: file } }, made by
+// pack-hole-maps.py (never in the public build). Each course is saved on its own in Cache Storage 'keddie-map' (which
+// sw.js keeps across builds), the list { v, ids } in localStorage 'keddie.holes'. At every start with a connection the
+// phone asks for news; the saved maps stay whatever the server answers, so a round without signal always has them.
+// For the screens: keddieHoleMapHas(id) -> true/false; keddieHoleMap(id) -> promise of the file or null, never
+// rejects; window event 'keddie-holemaps' when the list has changed.
+(function () {
+  var CACHE = 'keddie-map', LIST = 'keddie.holes', state = 'off', busy = null;
+  function key(id) { return '/__keddie-holes/' + encodeURIComponent(id) + '.json'; }
+  function list() { try { var l = JSON.parse(localStorage.getItem(LIST) || 'null'); return l && Array.isArray(l.ids) ? l : null; } catch (e) { return null; } }
+  function told() { window.dispatchEvent(new Event('keddie-holemaps')); }
+  window.keddieHoleMapHas = function (id) { var l = list(); return !!l && l.ids.indexOf(id) >= 0; };
+  window.keddieHoleMap = function (id) {
+    if (!window.caches || !window.keddieHoleMapHas(id)) return Promise.resolve(null);
+    return caches.open(CACHE).then(function (c) { return c.match(key(id)); }).then(function (r) { return r ? r.json() : null; })
+      .then(function (f) { if (f && Array.isArray(f.holes)) return f; throw new Error('missing'); })
+      .catch(function () { try { localStorage.removeItem(LIST); } catch (e) {} state = 'lost'; told(); setTimeout(check, 0); return null; });  // iOS cleared it: ask the server again
+  };
+  window.keddieHolesStatus = function () { var l = list(); return 'holes=' + (l ? 'ok(' + l.ids.length + ')' + (state !== 'ok' && state !== 'off' ? '/' + state : '') : state); };
+  function save(m) {
+    var ids = Object.keys(m.files), old = list();
+    return caches.open(CACHE).then(function (c) {
+      return Promise.all(ids.map(function (id) { return c.put(key(id), new Response(JSON.stringify(m.files[id]), { headers: { 'Content-Type': 'application/json' } })); })).then(function () {
+        localStorage.setItem(LIST, JSON.stringify({ v: m.v, ids: ids }));   // last, so the list only names maps that are really saved
+        return Promise.all((old ? old.ids : []).filter(function (id) { return ids.indexOf(id) < 0; }).map(function (id) { return c.delete(key(id)); }));
+      });
+    });
+  }
+  function check() {
+    if (busy) return busy;
+    var c; try { c = JSON.parse(localStorage.getItem('keddie.scan') || 'null'); } catch (e) { c = null; }
+    if (!c || !c.url || !c.pass || !window.caches) { state = 'no-server'; return Promise.resolve(); }
+    var l = list(); state = 'loading';
+    busy = fetch(new URL('/holes', c.url).href + (l ? '?v=' + encodeURIComponent(l.v) : ''), { headers: { 'X-Keddie-Key': c.pass }, cache: 'no-store' })
+      .then(function (r) {
+        if (r.status === 204) { state = 'ok'; return; }
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.json().then(function (m) {
+          if (!m || !m.v || !m.files) throw new Error('empty');
+          return save(m).then(function () { state = 'ok'; told(); });
+        });
+      })
+      .catch(function (e) { state = 'failed:' + (e && e.message || e); })
+      .then(function () { busy = null; });
+    return busy;
+  }
+  window.keddieHolesReload = check;
+  check();
+  window.addEventListener('online', check);
 })();
