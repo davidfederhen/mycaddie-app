@@ -1380,3 +1380,29 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
   check();
   window.addEventListener('online', check);
 })();
+
+// ==== LOCATION AFTER A "NO" (W347, David's phone 2026-12-27, check 6a) ===========================================
+// WebKit keeps a refused location for the lifetime of the page ("the permission state can not change again", Geolocation.cpp),
+// so after switching it back on in iOS Settings the button did nothing until the app was restarted. Now, when Play asks
+// after a refusal AND the app was left in between, the page reloads and asks again by itself, so the iOS question comes up.
+// Only on Play without the Add a Past Round form (a reload would lose what is typed there); round mode still needs a restart.
+// keddieAppSettings(): only in the native apps, opens keddie's page in iOS Settings (Capacitor hands 'app-settings:' to iOS).
+// Back from there, Play asks again by itself. Whoever went to Settings without the button: the first tap asks again, only the next opens Settings.
+(function () {
+  var FLAG = 'keddie.locAgain', geo = navigator.geolocation, refused = false, left = false, sent = false, C = window.Capacitor;
+  if (C && C.isNativePlatform && C.isNativePlatform()) window.keddieAppSettings = function () { if (refused && left && onPlay() && fresh()) return; sent = true; window.location.href = 'app-settings:'; };
+  if (!geo || !geo.getCurrentPosition) return;
+  var ask = geo.getCurrentPosition.bind(geo);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { if (refused) left = true; } else if (sent) { sent = false; if (refused && left && onPlay()) fresh(); } });
+  function onPlay() { var A = window.DCApp; return !!A && A.activeName() === 'Play' && !document.querySelector('[data-add-screen]'); }
+  function fresh() { try { sessionStorage.setItem(FLAG, '1'); } catch (e) { return false; } window.location.hash = 'Play'; window.location.reload(); return true; }
+  geo.getCurrentPosition = function (ok, no, opts) {
+    if (refused && left && onPlay() && fresh()) return;
+    ask(ok, function (e) { if (e && e.code === 1) { refused = true; left = false; } if (no) no(e); }, opts);
+  };
+  var again = false; try { again = sessionStorage.getItem(FLAG) === '1'; sessionStorage.removeItem(FLAG); } catch (e) {}
+  if (again) geo.getCurrentPosition(function (p) {
+    try { localStorage.setItem('mycaddie.courseOrigin', JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude })); } catch (e) {}
+    if (onPlay()) window.DCApp.refresh();
+  }, function () {}, { timeout: 10000, maximumAge: 300000 });
+})();
