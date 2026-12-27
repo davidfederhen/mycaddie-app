@@ -83,7 +83,11 @@ public class KeddieAerialPlugin: CAPPlugin, CAPBridgedPlugin {
         let long = CGFloat(px) / UIScreen.main.scale
 
         let options = MKMapSnapshotter.Options()
-        options.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat)
+        if #available(iOS 17.0, *) {
+            options.preferredConfiguration = MKImageryMapConfiguration(elevationStyle: .flat)
+        } else {
+            options.mapType = .satellite
+        }
         options.size = CGSize(width: max(1, (long * CGFloat(wide / max(wide, high))).rounded()),
                               height: max(1, (long * CGFloat(high / max(wide, high))).rounded()))
         options.mapRect = MKMapRect(x: topLeft.x, y: topLeft.y, width: wide, height: high)
