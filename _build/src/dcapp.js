@@ -4,6 +4,87 @@
    - a screen stack with native-feeling transitions (push slides in from the right, back slides out, tabs switch instantly)
    - swipe-back reveals the REAL previous screen underneath
    Nothing here is screen specific: change a screen on the canvas, rebuild, and the app follows. */
+// ==== PHOTO STORE (David's test 14e, 2026-12-27, W382) ================================================================
+// Photos of rounds sat in localStorage with everything else. That holds about 5 MB for ALL rounds together, roughly 15 to 25 photos; after that a
+// new photo was dropped with a short message. They now live in IndexedDB, which has far more room. Nothing changes for the screens: this block
+// answers localStorage's own calls for the photo keys (mycaddie.pics.* and mycaddie.roundPhoto*) from a copy in memory that is read once at start.
+//   - Photos still in localStorage move over at start. The old copy goes only after the new one is safely stored.
+//   - If the database is slow to open, the app starts without waiting longer than 400 ms and draws the screen again once the photos are there. A photo
+//     added in that gap is put together with the stored ones, never over them.
+//   - If the database can't be used at all, localStorage does the job as before (and says so when it is full).
+//   - If a write fails, localStorage is tried; if that fails too, window gets "keddie-pics-failed" { key, reason } so the screen can tell the player.
+// iOS can close the database while the app is in the background, so every write opens it again if needed.
+(function () {
+  var P = Storage.prototype, L = window.localStorage, DB = 'keddie-photos', ST = 'pics';
+  var get0 = P.getItem, set0 = P.setItem, del0 = P.removeItem, key0 = P.key, clear0 = P.clear, len0 = Object.getOwnPropertyDescriptor(P, 'length').get;
+  var mem = new Map(), ready = false, off = false, gone = new Set(), db = null, moved = 0, failed = 0, why = '', busy = 0;
+  function isPic(k) { return k.indexOf('mycaddie.pics.') === 0 || k.indexOf('mycaddie.roundPhoto') === 0; }
+  function nativeKeys() { var a = []; for (var i = 0, n = len0.call(L); i < n; i++) a.push(key0.call(L, i)); return a; }
+  function names() { var a = nativeKeys(); if (off) return a; a = a.filter(function (k) { return !isPic(k) || (!ready && !mem.has(k) && !gone.has(k)); }); mem.forEach(function (v, k) { a.push(k); }); return a; }
+  function reason(e) { return String((e && (e.name || e.message)) || e || 'error'); }
+  function open() {
+    if (db) return Promise.resolve(db);
+    return new Promise(function (ok, no) {
+      var q; try { q = window.indexedDB.open(DB, 1); } catch (e) { no(e); return; }
+      if (!q) { no(new Error('no IndexedDB')); return; }
+      q.onupgradeneeded = function () { q.result.createObjectStore(ST); };
+      q.onsuccess = function () { db = q.result; db.onclose = function () { db = null; }; db.onversionchange = function () { try { db.close(); } catch (e) {} db = null; }; ok(db); };
+      q.onerror = function () { no(q.error); }; q.onblocked = function () { no(new Error('blocked')); };
+    });
+  }
+  // one transaction; resolves only when it is really stored. A connection iOS has closed is opened again once
+  function run(mode, work, again) {
+    return open().then(function (d) { return new Promise(function (ok, no) {
+      var t, out; try { t = d.transaction(ST, mode, { durability: 'strict' }); out = work(t.objectStore(ST)); } catch (e) { no(e); return; }
+      t.oncomplete = function () { ok(out && out.result); }; t.onabort = t.onerror = function () { no(t.error || new Error('aborted')); };
+    }); }).catch(function (e) { if (again || reason(e) === 'QuotaExceededError') throw e; try { if (db) db.close(); } catch (x) {} db = null; return run(mode, work, true); });
+  }
+  // writes run one after the other, always with the newest value of the key
+  var line = Promise.resolve(), waiting = new Set();
+  function store(k) {
+    if (waiting.has(k)) return; waiting.add(k); busy++;
+    line = line.then(function () { waiting.delete(k); var v = mem.get(k); return run('readwrite', function (o) { return v === undefined ? o.delete(k) : o.put(v, k); }).then(function () { del0.call(L, k); }, function (e) {
+      if (v === undefined) { failed++; why = reason(e); return; }
+      try { set0.call(L, k, v); } catch (x) { failed++; why = reason(e); try { window.dispatchEvent(new CustomEvent('keddie-pics-failed', { detail: { key: k, reason: why } })); } catch (y) {} }
+    }); }).then(function () { busy--; });
+  }
+  // the same round in two places: every photo once, the newer list decides about the cover
+  function join(a, b) {
+    if (!b || a === b) return a; if (!a) return b;
+    try { var x = JSON.parse(a), y = JSON.parse(b); if (!Array.isArray(x.list) || !Array.isArray(y.list)) return b; var ids = new Set(y.list.map(function (p) { return p.id; }));
+      var list = x.list.filter(function (p) { return !ids.has(p.id); }).concat(y.list).sort(function (p, q) { return (p.at || 0) - (q.at || 0); }); return JSON.stringify(Object.assign({}, x, y, { list: list, cover: y.cover || x.cover || null })); } catch (e) { return b; }
+  }
+  P.getItem = function (k) { k = String(k); if (this !== L || off || !isPic(k)) return get0.call(this, k); if (mem.has(k)) return mem.get(k); return ready || gone.has(k) ? null : get0.call(L, k); };
+  P.setItem = function (k, v) { k = String(k); if (this !== L || off || !isPic(k)) return set0.call(this, k, v); mem.set(k, String(v)); gone.delete(k); if (ready) store(k); };
+  P.removeItem = function (k) { k = String(k); if (this !== L || off || !isPic(k)) return del0.call(this, k); mem.delete(k); del0.call(L, k); if (ready) store(k); else gone.add(k); };
+  P.clear = function () { if (this !== L || off) return clear0.call(this); var a = Array.from(mem.keys()); if (!ready) nativeKeys().filter(isPic).forEach(function (k) { gone.add(k); }); clear0.call(L); a.forEach(function (k) { L.removeItem(k); }); };
+  P.key = function (i) { if (this !== L || off) return key0.call(this, i); var a = names(); return i >= 0 && i < a.length ? a[i] : null; };
+  Object.defineProperty(P, 'length', { configurable: true, enumerable: true, get: function () { return this !== L || off ? len0.call(this) : names().length; } });
+  function load() {
+    return run('readonly', function (o) { var out = { result: [] }, q = o.openCursor(); q.onsuccess = function () { var c = q.result; if (c) { out.result.push([c.key, c.value]); c.continue(); } }; return out; });
+  }
+  // a database that never answers (seen on iOS after a crash) must not leave new photos in memory only: after 6 s localStorage takes over for this start
+  var opening = Promise.race([load(), new Promise(function (ok, no) { setTimeout(function () { no(new Error('no answer')); }, 6000); })]).then(function (rows) {
+    var early = new Map(mem), had = new Set(rows.map(function (r) { return r[0]; })), stored = new Map(rows), dirty = new Set();
+    mem = new Map();
+    stored.forEach(function (v, k) { if (gone.has(k)) dirty.add(k); else mem.set(k, v); });
+    nativeKeys().filter(isPic).forEach(function (k) { if (gone.has(k)) return; mem.set(k, join(mem.get(k), get0.call(L, k))); dirty.add(k); moved++; });
+    early.forEach(function (v, k) { mem.set(k, join(mem.get(k), v)); dirty.add(k); });
+    ready = true; dirty.forEach(store); return had.size;
+  }).catch(function (e) {
+    // no database on this phone: back to localStorage, with what was added in the meantime
+    off = true; why = reason(e); mem.forEach(function (v, k) { try { set0.call(L, k, join(get0.call(L, k), v)); } catch (x) { failed++; } });
+  });
+  window.keddiePics = {
+    ready: function () { return ready || off; },
+    // calls start at once when the photos are in, else after 400 ms, and tells whether it had to go ahead without them
+    start: function (go) { var done = false, late = function (l) { if (done) return; done = true; go(l); }; opening.then(function () { late(false); }); setTimeout(function () { late(!ready && !off); }, 400); },
+    whenReady: opening, idle: function () { return line.then(function () { return busy === 0; }); },
+    status: function () { var n = 0, c = 0; mem.forEach(function (v) { n += v.length; c++; }); return 'pics=' + (off ? 'old' : ready ? 'ok' : 'wait') + '(' + c + ' ' + (n / 1048576).toFixed(1) + 'MB)' + (moved ? ' moved=' + moved : '') + (failed ? ' failed=' + failed : '') + (why ? '(' + why + ')' : '')
+      + ' ls=' + (nativeKeys().reduce(function (s, k) { return s + k.length + (get0.call(L, k) || '').length; }, 0) / 1048576).toFixed(1) + 'MB'; }
+  };
+})();
+
 (function () {
   'use strict';
   var React = window.React, ReactDOM = window.ReactDOM, h = React.createElement;
@@ -539,16 +620,19 @@
     stack = [under, top]; old.forEach(dropEntry); layout();   // layout also watches the top screen again, dropEntry had stopped that
   }
 
+  // W384 (David, 2026-12-27): leaving round mode changes what Play shows ("Continue round" or not). Play used to be drawn again only after the
+  // slide, so the old button showed on the way and the screen jumped at the end. Leaving by a button now draws it first, then slides.
   function popTo(index, instant) {
-    var top = stack[stack.length - 1], target = stack[index];
+    var top = stack[stack.length - 1], target = stack[index], fresh = false;
     var swiped = top.el.querySelector('[data-ch-root]'), already = swiped && shiftOf(swiped) > stage.clientWidth * 0.5;
     var done = function () {
       hfxEnd();
       var gone = stack.splice(index + 1);
       gone.forEach(dropEntry);
       target.el.style.transform = ''; target.el.style.transition = ''; target.dim.style.opacity = '0';
-      refresh(target); layout(); busy = false;
+      if (!fresh) refresh(target); layout(); busy = false;
     };
+    if (top.name === 'RoundHole' && target.name === 'Play' && !instant && !already) { refresh(target); fresh = true; }
     if (instant || already || isSheet(top.name) || underIndex() !== index) {
       if (underIndex() !== index && !instant && !already && !isSheet(top.name)) {
         // jumping back several screens: show the target under the leaving one
@@ -636,8 +720,10 @@
     return (b ? b.nodeName.toLowerCase() + ' "' + lab + '"' : el.nodeName.toLowerCase() + (el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '')) + (scr ? ' @' + scr.getAttribute('data-screen') : '');
   }
   function dbgPaint() {
-    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; ['dcrt', 'dcfx', 'dcsi', 'dcca', 'dcsc'].forEach(function (i) { var r0 = document.getElementById(i); if (r0) r0.remove(); }); } return; }
+    if (!dbgOn()) { if (dbg) { dbg.remove(); dbg = null; ['dcrt', 'dcfx', 'dchd', 'dcsi', 'dcca', 'dcsc'].forEach(function (i) { var r0 = document.getElementById(i); if (r0) r0.remove(); }); } return; }
     if (!dbg) { dbg = document.createElement('div'); dbg.id = 'dcdbg'; document.body.appendChild(dbg); var rt = document.createElement('a'); rt.id = 'dcrt'; rt.href = 'rt.html'; rt.textContent = 'Rotation test'; document.body.appendChild(rt);
+      var hd = document.createElement('button'); hd.id = 'dchd'; hd.className = 'dcgo'; hd.textContent = 'Hide test tools'; hd.style.top = 'calc(45% - 52px)'; document.body.appendChild(hd);
+      hd.addEventListener('click', function () { try { localStorage.setItem('mycaddie.debug', '0'); } catch (e) {} dbgPaint(); });
       var fx = document.createElement('button'); fx.id = 'dcfx'; fx.textContent = 'Fix on/off'; document.body.appendChild(fx);
       fx.addEventListener('click', function () { try { localStorage.setItem('mycaddie.rotfix', rotFixOn() ? 'off' : 'on'); } catch (e) {} dbgPaint(); }); 
       // prototype entry points that no screen links to yet (David, 2026-12-13: Sign in / Create account to test Terms)
@@ -657,8 +743,11 @@
     var rrCid = '-'; try { var dd = JSON.parse(localStorage.getItem('mycaddie.data') || '{}'), oid = localStorage.getItem('mycaddie.openRound'); (dd.rounds || []).forEach(function (r) { if (r.id === oid) rrCid = r.courseId || 'none'; }); } catch (e) {}
     var onHome = !stack.length || stack[stack.length - 1].name === 'Main';
     document.querySelectorAll('.dcgo').forEach(function (b) { b.style.display = onHome ? '' : 'none'; });
+    // W383: nothing may cover the sign-up screens, which open from here (David's test 15c, 2026-12-27)
+    var plain = !onHome && ['SignIn', 'CreateAccount', 'Legal'].indexOf(stack[stack.length - 1].name) >= 0;
+    [dbg, document.getElementById('dcrt'), document.getElementById('dcfx')].forEach(function (b) { if (b) b.style.display = plain ? 'none' : ''; });
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddiePhotoStatus ? ' ' + window.keddiePhotoStatus() : '') + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddiePhotoStatus ? ' ' + window.keddiePhotoStatus() : '') + '\n' + window.keddiePics.status() + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -1049,7 +1138,9 @@
     go(window.DC_SCREENS[first] ? first : (CFG.start || 'Main'));
     var sp = document.getElementById('splash'); if (sp) { sp.style.opacity = '0'; setTimeout(function () { sp.remove(); }, 300); }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  // the photos come first (PHOTO STORE): normally a few hundredths of a second. If they were late, the open screen is drawn again with them
+  function boot() { window.keddiePics.start(function (late) { start(); if (late) window.keddiePics.whenReady.then(function () { var t = stack[stack.length - 1]; if (t && t.name !== 'RoundHole') App.refresh(); }); }); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();
 
 // ==== SCREEN ON IN ROUND MODE (app thread 18, 2026-12-22) ============================================================
