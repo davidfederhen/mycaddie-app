@@ -747,7 +747,7 @@
     var plain = !onHome && ['SignIn', 'CreateAccount', 'Legal'].indexOf(stack[stack.length - 1].name) >= 0;
     [dbg, document.getElementById('dcrt'), document.getElementById('dcfx')].forEach(function (b) { if (b) b.style.display = plain ? 'none' : ''; });
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddiePhotoStatus ? ' ' + window.keddiePhotoStatus() : '') + '\n' + window.keddiePics.status() + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddiePhotoStatus ? ' ' + window.keddiePhotoStatus() : '') + (window.keddieAerialStatus ? ' ' + window.keddieAerialStatus() : '') + '\n' + window.keddiePics.status() + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -1541,4 +1541,53 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
     if (!t || t.type !== 'file' || !/image/.test(t.accept || '') || /scorecard/i.test(t.getAttribute('aria-label') || '')) return;
     Array.prototype.slice.call(t.files || []).forEach(function (f) { if (t.hasAttribute('capture') || f.name === 'image.jpg') keep(f); });
   }, true);
+})();
+
+// ==== AERIAL PICTURES FROM APPLE MAPS (David, 2026-12-27, W385) =======================================================
+// iPhone app only (plugin KeddieAerial in native/). In the web app, in "Keddie Live" without the plugin and on older installs window.keddieAerial
+// doesn't exist, and the screens keep using the pictures they had.
+//   window.keddieAerial({ key, s, w, n, e, px, keep }) -> Promise of { src, s, w, n, e }: src = blob address, s/w/n/e = the corners the picture REALLY
+//     covers (degrees). Rejects with .code on any failure (no signal, 20 s without an answer), so the screens fall back.
+//   keep 'round' = also stored on the phone for 12 hours at most, so a hole seen before works without signal. window.keddieAerialEnd() deletes them.
+// Pictures are fetched one at a time, the newest wish first: the hole the player looks at now counts more than the ones fetched ahead.
+(function () {
+  var C = window.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieAerial') && C.Plugins && C.Plugins.KeddieAerial;
+  if (!own) return;
+  var MAX = 12 * 36e5, ROOM = 12, WAIT = 20000, have = new Map(), queue = [], working = false, era = 0, got = 0, failed = 0, why = '';
+  window.keddieAerialStatus = function () { return 'apple=' + got + (failed ? ' no=' + failed + '(' + why + ')' : ''); };
+  function free(x) { if (x && x.src) setTimeout(function () { URL.revokeObjectURL(x.src); }, 60000); }   // a screen may still be showing it
+  function fail(code, text) { return Object.assign(new Error(text || code), { code: code }); }
+  function toBlob(b64) { var t = atob(b64), a = new Uint8Array(t.length); for (var i = 0; i < t.length; i++) a[i] = t.charCodeAt(i); return new Blob([a], { type: 'image/jpeg' }); }
+  function next() {
+    if (working || !queue.length) return;
+    working = true;
+    var job = queue.pop(), timer = 0;
+    Promise.race([own.picture(job.ask), new Promise(function (ok, no) { timer = setTimeout(function () { no(fail('slow', 'No answer')); }, WAIT); })]).then(function (r) {
+      if (!r || !r.data) throw fail('failed', 'Nothing in the answer');
+      if (job.era !== era) throw fail('ended', 'The round is over');
+      got++; return { src: URL.createObjectURL(toBlob(r.data)), s: r.s, w: r.w, n: r.n, e: r.e, at: r.at || Date.now() };
+    }).then(job.ok, function (e) { failed++; why = String((e && (e.code || e.message)) || 'error').slice(0, 40); job.no(e && e.code ? e : fail('failed', String(e && e.message || e))); })
+      .then(function () { clearTimeout(timer); working = false; next(); });
+  }
+  window.keddieAerial = function (o) {
+    var ask = { key: String(o.key || ''), s: +o.s, w: +o.w, n: +o.n, e: +o.e, px: Math.round(+o.px || 1024) }; if (o.keep === 'round') ask.keep = 'round';
+    var id = [ask.key, ask.s, ask.w, ask.n, ask.e, ask.px].join('|'), old = have.get(id);
+    if (old && old.made && Date.now() - old.made.at > MAX) { have.delete(id); free(old.made); old = null; }
+    if (old && (old.keep || !ask.keep)) {
+      have.delete(id); have.set(id, old);   // used last = kept longest
+      var i = queue.indexOf(old.job); if (i >= 0) queue.push(queue.splice(i, 1)[0]);   // still waiting: to the front
+      return old.promise;
+    }
+    var it = { keep: !!ask.keep, made: null };
+    it.promise = new Promise(function (ok, no) { it.job = { ask: ask, era: era, ok: ok, no: no }; queue.push(it.job); }).then(function (r) { it.made = r; return r; }, function (e) { if (have.get(id) === it) have.delete(id); throw e; });
+    if (old) free(old.made);
+    have.set(id, it);
+    have.forEach(function (x, k) { if (have.size > ROOM && x.made && x !== it) { have.delete(k); free(x.made); } });
+    next(); return it.promise;
+  };
+  window.keddieAerialEnd = function () {
+    era++; queue.splice(0).forEach(function (j) { j.no(fail('ended', 'The round is over')); });
+    have.forEach(function (x) { free(x.made); }); have.clear();
+    return Promise.resolve(own.end()).then(function () {}, function () {});
+  };
 })();
