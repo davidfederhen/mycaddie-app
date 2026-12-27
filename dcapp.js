@@ -1206,7 +1206,10 @@
   function wanted() {
     var app = window.DCApp, name = app && app.activeName(), el = name && app.layerOf(name), h = el && name === 'RoundHole' && el.querySelector('header[data-hole-header="dark"]');
     // Screens with a course picture up to the top edge ([data-dark-top]: Play W372, Sign in, Create account, Public profile W374/W375). Not while Play's Add a Past Round is open over it
-    if (!h && el) { var pg = name === 'Play' && el.querySelector('[data-progress-page]'), tf = pg && getComputedStyle(pg).transform; h = (!tf || tf === 'none' || new DOMMatrix(tf).m41 === 0) && el.querySelector('[data-dark-top]'); }
+    // Add a Past Round has its own picture (W394): it decides while it is open; its course search is light
+    var add = el && name === 'Play' && el.querySelector('[data-add-screen]');
+    if (add) h = !add.querySelector('[data-pick-page]') && add.querySelector('[data-dark-top]');
+    else if (!h && el) { var pg = name === 'Play' && el.querySelector('[data-progress-page]'), tf = pg && getComputedStyle(pg).transform; h = (!tf || tf === 'none' || new DOMMatrix(tf).m41 === 0) && el.querySelector('[data-dark-top]'); }
     return h ? getComputedStyle(h).backgroundColor : '';
   }
   function check() {
