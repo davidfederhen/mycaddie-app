@@ -522,7 +522,22 @@
     if (hf.th) { hfxOpen([e.el, e.el.querySelector('[data-ch-root]')]); hf.th.classList.add('dc-hdin'); }
     animate(e.el, 'translateX(100%)', 'translateX(0)', function () { e.el.style.transform = ''; hfxEnd(); busy = false; finishPush(); });
   }
-  function finishPush() { layout(); }
+  function finishPush() { layout(); setTimeout(dropEndedRound, 350); }
+
+  // W380 (David, 2026-12-27): "Save round" ends the live round and pushes My Round over round mode. Round mode then stayed underneath: the swipe
+  // back showed the finished summary and jumped to Play at the end, with Play being built in the middle of the gesture. So once My Round has
+  // landed, the screens below it make room for Play, opened at Past Rounds (that is what My Round's back arrow says). From then on the swipe
+  // is the same as when a round is opened from the list. A round that is still going (nextRound or liveHole kept) stays where it is.
+  function dropEndedRound() {
+    var top = stack[stack.length - 1], raw = function (k) { try { return localStorage.getItem('mycaddie.' + k); } catch (e) { return null; } };
+    if (!top || top.name !== 'RoundRecord' || !stack.some(function (e) { return e.name === 'RoundHole'; })) return;
+    if (raw('nextRound') || raw('liveHole') || raw('roundFrom') !== 'Play.dc.html') return;
+    var root = top.el.querySelector('[data-ch-root]');
+    if (busy || (root && shiftOf(root))) { setTimeout(dropEndedRound, 200); return; }   // a swipe is going on: after it
+    try { sessionStorage.setItem('mycaddie.coursesTab', 'rounds'); } catch (e) {}
+    var old = stack.slice(0, -1), under = makeEntry('Play');
+    stack = [under, top]; old.forEach(dropEntry); layout();   // layout also watches the top screen again, dropEntry had stopped that
+  }
 
   function popTo(index, instant) {
     var top = stack[stack.length - 1], target = stack[index];
@@ -643,7 +658,7 @@
     var onHome = !stack.length || stack[stack.length - 1].name === 'Main';
     document.querySelectorAll('.dcgo').forEach(function (b) { b.style.display = onHome ? '' : 'none'; });
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddiePhotoStatus ? ' ' + window.keddiePhotoStatus() : '') + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -1099,6 +1114,8 @@
   var C = window.Capacitor, bars = C && C.isPluginAvailable && C.isPluginAvailable('SystemBars') && C.Plugins && C.Plugins.SystemBars, now = '';
   function wanted() {
     var app = window.DCApp, name = app && app.activeName(), el = name && app.layerOf(name), h = el && name === 'RoundHole' && el.querySelector('header[data-hole-header="dark"]');
+    // Screens with a course picture up to the top edge ([data-dark-top]: Play W372, Sign in, Create account, Public profile W374/W375). Not while Play's Add a Past Round is open over it
+    if (!h && el) { var pg = name === 'Play' && el.querySelector('[data-progress-page]'), tf = pg && getComputedStyle(pg).transform; h = (!tf || tf === 'none' || new DOMMatrix(tf).m41 === 0) && el.querySelector('[data-dark-top]'); }
     return h ? getComputedStyle(h).backgroundColor : '';
   }
   function check() {
@@ -1402,4 +1419,35 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
     try { localStorage.setItem('mycaddie.courseOrigin', JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude })); } catch (e) {}
     if (onPlay()) window.DCApp.refresh();
   }, function () {}, { timeout: 10000, maximumAge: 300000 });
+})();
+
+// ==== PHOTOS TAKEN IN THE APP ALSO GO TO THE PHONE'S GALLERY (David, 2026-12-27, W381) ===============================
+// iPhone app only (plugin KeddiePhotos in native/): a web page has no way to write to the gallery, and iOS doesn't keep a shot that is taken
+// from a file button. Photos picked from the library are in there already and must not be doubled, so only camera shots are sent:
+// WebKit names every one of them "image.jpg", while picked ones keep their own name (WKFileUploadPanel.mm, kUploadImageName).
+// Round and profile photos only: a picture of a paper scorecard is just read and thrown away. The full-size shot goes to the gallery, not the
+// small copy the round keeps. iOS asks for permission the first time; after a "Don't Allow" the photo still lands in the round.
+(function () {
+  var C = window.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddiePhotos') && C.Plugins && C.Plugins.KeddiePhotos;
+  if (!own) return;
+  var saved = 0, failed = 0, why = '', line = Promise.resolve();
+  window.keddiePhotoStatus = function () { return 'gallery=' + saved + (failed ? ' no=' + failed + '(' + why + ')' : ''); };
+  function base64(file) {
+    return new Promise(function (ok, no) {
+      var r = new FileReader();
+      r.onload = function () { ok(String(r.result).split(',')[1] || ''); }; r.onerror = function () { no(r.error || new Error('unreadable')); };
+      r.readAsDataURL(file);
+    });
+  }
+  function keep(file) {
+    // one after the other, so several shots never sit in memory together
+    line = line.then(function () { return base64(file); }).then(function (data) { return own.save({ data: data }); })
+      .then(function () { saved++; }).catch(function (e) { failed++; why = (e && (e.code || e.message)) || 'error'; });
+  }
+  // capture phase: the screens empty the input as soon as they have read it
+  window.addEventListener('change', function (ev) {
+    var t = ev.target;
+    if (!t || t.type !== 'file' || !/image/.test(t.accept || '') || /scorecard/i.test(t.getAttribute('aria-label') || '')) return;
+    Array.prototype.slice.call(t.files || []).forEach(function (f) { if (t.hasAttribute('capture') || f.name === 'image.jpg') keep(f); });
+  }, true);
 })();

@@ -51,7 +51,7 @@ with the native keyboard, safe areas and plugins. Install it once from Xcode; re
 
 ## Local commands (any OS, Node 24+)
 - `npm ci && npm run sync`: refresh `www/` and the Xcode project.
-- `node scripts/make-icons.cjs ../_build/icon.svg`: re-render the 1024px icon and the white launch image.
+- `node scripts/make-icons.cjs ../_build/icon.svg`: re-render the 1024px icon. Launch picture: `_build/launch.js`.
 
 ## Keddie's own plugins
 Swift files next to `CapacitorView.swift`, added in `KeddieBridgeViewController.capacitorDidLoad()`.
@@ -59,6 +59,8 @@ Swift files next to `CapacitorView.swift`, added in `KeddieBridgeViewController.
   with `YYYY-MM-DD` dates answers `{ value }` or `{ cancelled: true }`. Screens check that the plugin exists and fall back.
 - `KeddieAwake.swift`: keeps the screen on in round mode. `Capacitor.Plugins.KeddieAwake.set({ on })` answers `{ on }`. iOS refuses
   `navigator.wakeLock` inside native apps, so `dcapp.js` uses this plugin when it exists and decides when (Settings › Keep screen on).
+- `KeddiePhotos.swift`: puts photos taken in the app into the phone's photo library. `Capacitor.Plugins.KeddiePhotos.save({ data })`
+  with the JPEG as base64 answers `{ saved: true }`. `dcapp.js` sends camera shots only (round and profile photos), never picked ones.
 - `KeddieLock.swift`: the lock screen card, below. iOS 17 or newer.
 
 ## Lock screen scoring
