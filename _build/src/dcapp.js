@@ -895,7 +895,7 @@
         kbScrollT = setTimeout(function kbScrollNow() {
           if (!kbOpen || document.activeElement !== el || kbScrollEl !== sc) return;
           if (Date.now() < kbAnimTill) { kbScrollT = setTimeout(kbScrollNow, kbAnimTill - Date.now() + 20); return; }
-          var o = el.getBoundingClientRect().bottom + 24 - (window.innerHeight - kbGap), max = sc.scrollHeight - sc.clientHeight, t0 = sc.scrollTop, to = t0;
+          var o = kbOver(el, sc), max = sc.scrollHeight - sc.clientHeight, t0 = sc.scrollTop, to = t0;
           if (o > 0) to = Math.min(max, t0 + o);
           else if (o < -80 && kbScrolled > 0) to = t0 - Math.min(-o - 16, kbScrolled);
           if (Math.abs(to - t0) < 2) return;
@@ -1022,6 +1022,20 @@
     dbgNote('kb pre ' + kbKind(el) + ' gap=' + gap + ' shift=' + shift + (dlg ? ' sheet' : ' list'));
     return true;
   }
+  // How far a field on the screen has to move up. On Sign in and Create account the big button below the field goes above the keys too
+  // (W387, David, 2026-12-27: "the create account button hides under the keyboard"), as long as the field stays clear of the back button.
+  function kbOver(el, sc) {
+    var keys = window.innerHeight - kbGap, r = el.getBoundingClientRect(), o = r.bottom + 24 - keys;
+    if (!el.closest('[data-screen="SignIn"], [data-screen="CreateAccount"]')) return o;
+    var all = sc.querySelectorAll('a, button'), i, b, m;
+    for (i = 0; i < all.length; i++) {
+      b = all[i].getBoundingClientRect();
+      if (b.height >= 50 && b.width > sc.clientWidth * 0.6 && b.top > r.bottom) { m = b.bottom + 16 - keys; if (m > o && r.top - m >= 130) o = m; break; }
+    }
+    // The headline would slide under the back button: it fades out until the keyboard closes (index.html)
+    var h = sc.querySelector('h1'); if (h && o > 2 && h.getBoundingClientRect().top - o < 110) sc.setAttribute('data-kb-tight', '');
+    return o;
+  }
   // App only: the Keyboard plugin's window events (see NATIVE above). Keep iOS's bar with Done over the keys (the plugin
   // hides it by default; it is the only way to close the keyboard from a one-line field, as in the web app).
   function kbNative() {
@@ -1048,7 +1062,7 @@
   function kbPadOff(keep) {
     if (!keep) { kbScrollEl = null; kbScrolled = 0; }
     if (!kbPadEl || (keep && kbPadEl.contains(keep))) return;
-    kbPadEl.classList.remove('dc-kbpad'); kbPadEl.style.removeProperty('--kbpad'); kbPadEl = null;
+    kbPadEl.classList.remove('dc-kbpad'); kbPadEl.removeAttribute('data-kb-tight'); kbPadEl.style.removeProperty('--kbpad'); kbPadEl = null;
   }
   function scrollerFor(el, axis, delta) {
     for (; el && el !== document.body; el = el.parentElement) {
@@ -1210,7 +1224,10 @@
     var add = el && name === 'Play' && el.querySelector('[data-add-screen]');
     if (add) h = !add.querySelector('[data-pick-page]') && add.querySelector('[data-dark-top]');
     else if (!h && el) { var pg = name === 'Play' && el.querySelector('[data-progress-page]'), tf = pg && getComputedStyle(pg).transform; h = (!tf || tf === 'none' || new DOMMatrix(tf).m41 === 0) && el.querySelector('[data-dark-top]'); }
-    return h ? getComputedStyle(h).backgroundColor : '';
+    if (!h) return '';
+    // A box that is see-through itself (tee off scene, W397) names its colour in the attribute, or gets the scene's brown sky (W386)
+    var bg = getComputedStyle(h).backgroundColor;
+    return /^(transparent|rgba\(.*,\s*0\))$/.test(bg) ? (/^#/.test(h.getAttribute('data-dark-top') || '') ? h.getAttribute('data-dark-top') : '#4A3531') : bg;
   }
   function check() {
     // Background trial (Settings, prototype area; KEDDIE BACKGROUND v1 in every board): #stage follows --k-app-bg by itself, the theme colour is set here
