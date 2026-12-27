@@ -51,7 +51,7 @@ with the native keyboard, safe areas and plugins. Install it once from Xcode; re
 
 ## Local commands (any OS, Node 24+)
 - `npm ci && npm run sync`: refresh `www/` and the Xcode project.
-- `node scripts/make-icons.cjs ../_build/icon.svg`: re-render the 1024px icon and the white launch image.
+- `node scripts/make-icons.cjs ../_build/icon.svg`: re-render the 1024px icon. Launch picture: `_build/launch.js`.
 
 ## Keddie's own plugins
 Swift files next to `CapacitorView.swift`, added in `KeddieBridgeViewController.capacitorDidLoad()`.

@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<!-- iPhone launch pictures: pink + white logo + "keddie" wordmark like #splash, made by launch.js (David, 2026-12-22, W248) -->
+<!-- iPhone launch pictures: the big K on espresso like #splash, made by launch.js (David, 2026-12-27, W373) -->
 <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="launch-440x956-3x.png">
 <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="launch-420x912-3x.png">
 <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="launch-402x874-3x.png">
@@ -23,7 +23,7 @@
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="launch-375x667-2x.png">
 <meta name="apple-mobile-web-app-title" content="keddie">
 <meta name="robots" content="noindex">
-<meta name="mycaddie-build" content="2026-12-27 07:22 UTC / ccaa081b487f">
+<meta name="mycaddie-build" content="2026-12-27 08:32 UTC / ba969b724a8d">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -85,17 +85,20 @@ body.turnup #stage{visibility:hidden}
 .dcgo{position:fixed;right:8px;z-index:10000;background:#1F6F4A;color:#fff;padding:10px 14px;border:0;border-radius:12px;font:600 14px system-ui}
 #dcrt{position:fixed;right:8px;top:45%;z-index:10000;background:#B42318;color:#fff;padding:10px 14px;border-radius:12px;font:600 14px system-ui;text-decoration:none}
 #dcdbg{position:fixed;left:4px;right:4px;bottom:4px;z-index:9999;pointer-events:none;background:rgba(0,0,0,.78);color:#7CFC9A;font:10px/1.3 ui-monospace,Menlo,monospace;white-space:pre-wrap;padding:6px;border-radius:6px}
-/* Splash (David, 2026-12-22, W248): pink with the white logo, same as the launch pictures (launch.js). iOS 26 tints the web app's status bar from
-   whatever sits at the top edge at launch and can keep that colour, so #splash itself is white and the pink starts 16px down when the page begins
-   below the status bar (inset 0, web app); in the native app (inset > 0) the pink fills the whole screen. Never let pink touch the top edge at inset 0. */
-#splash{position:fixed;inset:0;z-index:5000;background:#FFFFFF;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity .25s}
-#splash::before{content:"";position:absolute;left:0;right:0;bottom:0;top:max(0px, calc(16px - env(safe-area-inset-top, 0px)));background:#F0457A}
-#splash>*{position:relative}
+/* Splash (David, 2026-12-27, W373; before: pink with a small white logo): espresso, a big K with the pink flag and the wordmark at the bottom left, same as the launch
+   pictures (launch.js). One drawing for a 390 x 844 screen, scaled by the screen HEIGHT and centred sideways, so the native picture (cropped at the sides), the
+   web app's launch pictures and this splash line up on every phone. In the web app the page starts below the status bar: the drawing hangs from the bottom edge at full
+   screen height (script below the splash). iOS 26 tints the web app's status bar from whatever sits at the top edge at launch and can keep that colour, so #splash
+   itself is white and the espresso starts 16px down at inset 0; in the native app (inset > 0) it fills the whole screen. Never let the dark touch the top edge at inset 0. */
+#splash{position:fixed;inset:0;z-index:5000;background:#FFFFFF;overflow:hidden;transition:opacity .25s}
+#splash::before{content:"";position:absolute;left:0;right:0;bottom:0;top:max(0px, calc(16px - env(safe-area-inset-top, 0px)));background:#1C1714}
+#splash svg{position:absolute;left:50%;bottom:0;height:100%;transform:translateX(-50%);overflow:visible}
 @media (min-width:600px){body{background:#C9CFCA}#stage{top:16px;bottom:16px;border-radius:28px;max-width:430px;box-shadow:0 20px 60px rgba(0,0,0,.25)}}
 </style>
 </head>
 <body>
-<div id="splash"><svg width="104" height="104" viewBox="0 0 120 120" fill="#FFFFFF" aria-hidden="true"><path d="M30 4H43L96 25L43 46V86Q43 88 41 88H30Q28 88 28 86V6Q28 4 30 4Z"/><path d="M47 46L62 46L92 92L76 92Z"/><rect x="18" y="102" width="84" height="7" rx="3.5"/></svg><img src="wordmark.png" height="40" alt="keddie"></div>
+<div id="splash" role="img" aria-label="keddie"><svg viewBox="0 0 390 844" aria-hidden="true"><g transform="translate(-43 196) scale(3.5)"><path d="M30 4H43V86Q43 88 41 88H30Q28 88 28 86V6Q28 4 30 4Z" fill="#FFFFFF"/><path d="M43 4L96 25L43 46Z" fill="#F0457A"/><path d="M47 46L62 46L92 92L76 92Z" fill="#FFFFFF"/><rect x="18" y="102" width="84" height="7" rx="3.5" fill="#FFFFFF"/></g><path transform="translate(15 764)" fill="#FFFFFF" d="M4.72 0H19.03V-13.9L22.07 -17.51L33.22 0H49.75L32.73 -25.84L49.1 -45.86H32.81L19.69 -29.29H19.03V-61.11H4.72ZM70.88 0.86C81.99 0.86 89.5 -4.18 91.8 -12.14L79.04 -14.23C77.89 -11.16 74.98 -9.52 71.12 -9.52C65.71 -9.52 62.06 -12.8 61.81 -19.44H92.45V-23.05C92.45 -38.19 83.22 -46.43 70.35 -46.43C56.56 -46.43 47.75 -36.91 47.75 -22.76C47.75 -8.08 56.48 0.86 70.88 0.86ZM61.9 -27.77C62.43 -32.81 65.42 -36.05 70.47 -36.05C75.47 -36.05 78.3 -32.98 78.88 -27.77ZM111.57 0.66C118.54 0.66 122.64 -3.28 124.45 -7.42H124.94V0H139.05V-61.11H124.78V-37.98H124.45C122.73 -42.12 118.79 -46.43 111.45 -46.43C101.81 -46.43 93.2 -38.96 93.2 -22.89C93.2 -7.34 101.36 0.66 111.57 0.66ZM116.45 -10.5C110.91 -10.5 107.92 -15.42 107.92 -22.89C107.92 -30.35 110.91 -35.23 116.45 -35.23C121.91 -35.23 125.11 -30.47 125.11 -22.89C125.11 -15.38 121.87 -10.5 116.45 -10.5ZM160.14 0.66C167.11 0.66 171.21 -3.28 173.02 -7.42H173.51V0H187.62V-61.11H173.34V-37.98H173.02C171.29 -42.12 167.36 -46.43 160.01 -46.43C150.38 -46.43 141.76 -38.96 141.76 -22.89C141.76 -7.34 149.92 0.66 160.14 0.66ZM165.02 -10.5C159.48 -10.5 156.49 -15.42 156.49 -22.89C156.49 -30.35 159.48 -35.23 165.02 -35.23C170.47 -35.23 173.67 -30.47 173.67 -22.89C173.67 -15.38 170.43 -10.5 165.02 -10.5ZM192.09 0H206.41V-45.86H192.09ZM199.23 -51.23C203.33 -51.23 206.65 -54.3 206.65 -58.12C206.65 -61.93 203.33 -65.01 199.23 -65.01C195.17 -65.01 191.85 -61.93 191.85 -58.12C191.85 -54.3 195.17 -51.23 199.23 -51.23ZM232.25 0.86C243.37 0.86 250.87 -4.18 253.17 -12.14L240.41 -14.23C239.26 -11.16 236.35 -9.52 232.5 -9.52C227.08 -9.52 223.43 -12.8 223.19 -19.44H253.82V-23.05C253.82 -38.19 244.6 -46.43 231.72 -46.43C217.94 -46.43 209.12 -36.91 209.12 -22.76C209.12 -8.08 217.85 0.86 232.25 0.86ZM223.27 -27.77C223.8 -32.81 226.79 -36.05 231.84 -36.05C236.84 -36.05 239.67 -32.98 240.25 -27.77Z"/></svg></div>
+<script>if(navigator.standalone&&innerWidth<innerHeight&&screen.height>innerHeight)document.querySelector('#splash svg').style.height=screen.height+'px'</script>
 <div id="stage"></div>
 <div id="turnup" aria-live="polite"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1C1714" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18.5h2"></path></svg><b>Turn your phone upright</b><span>keddie is made for portrait. Photos, maps and scorecards in the full-screen viewer still turn sideways.</span></div>
 <script src="react.min.js"></script>
