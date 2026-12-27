@@ -15,7 +15,7 @@ generated app by hand. Change the canvas, rebuild, publish.
 1. Download the canvas files unchanged into a FRESH, empty folder (boards get removed/merged, e.g. Club went into Course on 2026-12-12; a stale copy would still be built) (artifact b5e353c1-3398-464d-8603-ccd8f2ebe7ee, read_file with paths
    project/*.dc.html + project/canvas.json) into `<canvas>/project/`.
 2. Put canvas assets in `<canvas>/assets/<asset id>.<ext>` (course data = /mnt/project-files/data/app/courses-de-hk-th.app-v1.json,
-   asset id 2ea35face7db0787e50a6964aa77236d; check list_assets for new ones).
+   asset id 8cf9650b2c52e112aaa6427f9cb4a14f; check list_assets for new ones).
 3. `python3 build.py <canvas>/project <canvas>/assets <out>`; read its warnings (renamed keyframes, sizes left, missing assets).
 4. Test with Playwright at 393x852 (iPhone 15) and 430x932 (Pro Max); then publish <out> to the GitHub Pages repo.
 
