@@ -23,7 +23,7 @@
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="launch-375x667-2x.png">
 <meta name="apple-mobile-web-app-title" content="keddie">
 <meta name="robots" content="noindex">
-<meta name="mycaddie-build" content="2026-12-27 11:32 UTC / 2e4a4e34683a">
+<meta name="mycaddie-build" content="2026-12-27 16:32 UTC / d649d64a8466">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -70,6 +70,7 @@ input,textarea,[contenteditable=""],[contenteditable=true]{-webkit-user-select:t
 #stage.kb [data-search-list]{padding-bottom:calc(28px + var(--kb,0px))!important}
 .dc-kbpad::after{content:'';display:block;flex:none;height:var(--kbpad,0px)}
 #stage.kb [data-fold-dock],#stage.kb [data-fold]{visibility:hidden!important}
+  [data-screen="CreateAccount"] h1,[data-screen="SignIn"] h1{transition:opacity 0.2s ease} #stage.kb [data-kb-tight] h1 { opacity: 0; } /* W387: sign up with the keyboard open */
 #stage.kb [data-kb-foot]{display:none!important}
 #stage.land{top:0;max-width:none;border-radius:0}
 #turnup{display:none;position:fixed;inset:0;z-index:4000;background:var(--k-app-bg,#FFFFFF);color:#1C1714;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;padding:24px;font-family:Inter,system-ui,sans-serif}
