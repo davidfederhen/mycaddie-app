@@ -31,7 +31,7 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>keddie turns what you say into scores and shot notes.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>keddie saves round photos to your library when you ask it to.</string>
+	<string>keddie adds the photos you take in the app to your photo library, so you have them there too.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

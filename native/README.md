@@ -59,6 +59,8 @@ Swift files next to `CapacitorView.swift`, added in `KeddieBridgeViewController.
   with `YYYY-MM-DD` dates answers `{ value }` or `{ cancelled: true }`. Screens check that the plugin exists and fall back.
 - `KeddieAwake.swift`: keeps the screen on in round mode. `Capacitor.Plugins.KeddieAwake.set({ on })` answers `{ on }`. iOS refuses
   `navigator.wakeLock` inside native apps, so `dcapp.js` uses this plugin when it exists and decides when (Settings › Keep screen on).
+- `KeddiePhotos.swift`: puts photos taken in the app into the phone's photo library. `Capacitor.Plugins.KeddiePhotos.save({ data })`
+  with the JPEG as base64 answers `{ saved: true }`. `dcapp.js` sends camera shots only (round and profile photos), never picked ones.
 - `KeddieLock.swift`: the lock screen card, below. iOS 17 or newer.
 
 ## Lock screen scoring
