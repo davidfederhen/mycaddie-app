@@ -1,0 +1,190 @@
+/* Keddie cloud saving: keeps the rounds on this phone and the rounds in the account the same. Started by account.js after a sign-in.
+   The phone always saves first; this runs afterwards, so no signal changes nothing. Tables and rules: cloud/001_accounts.sql.
+
+   How it knows what changed: after every sync it remembers a fingerprint of each round and the cloud's change number ("rev"). Next time:
+     fingerprint differs = changed here · rev is higher = changed in the cloud · round gone but remembered = deleted here.
+   So no screen has to report anything.
+
+   Safety rules:
+     - Nothing goes up before the player said yes (approve), and never into another account than the one they said yes for.
+     - Sample rounds (ids r0, r1, ...) never go up.
+     - If many rounds are suddenly gone at once (reset, test data, a cleared phone), nothing is deleted in the cloud: state "held", the player decides.
+     - Changed in both places: hole by hole, the newer change wins where both touched the same hole, and the losing version stays in "lost" (last 10).
+     - The first time an account meets a phone, a round that exists on both sides but differs is not touched: it waits in "review".
+   After rounds came in, onApply() must redraw the open screens at once: a screen that still holds the old list would save it over the new one. */
+(function (root) {
+  var DATA = 'mycaddie.data', MEM = 'keddie.cloud', SIGNED = 'mycaddie.signedOn', JOINED = 'mycaddie.joined';
+  var HOLE = ['score', 'putts', 'fw', 'tee', 'pickup', 'src', 'saved'];   // what partners may see of a hole; everything else is private until it is named here
+  var CARD = ['start', 'par', 'total', 'hcp', 'kind', 'scoring', 'track', 'tee', 'name', 'complete', 'live', 'manual', 'verified', 'pars'];
+  // not in CARD on purpose: lastAt, importedAt. They tell the time of day, and that stays private
+  var COURSE = ['course', 'courseId', 'club', 'layout'], OWN = ['id', 'date', 'teeTime', 'visibility', 'holes'];
+  var LOCAL_ONLY = { rounds: 1, openBag: 1 };
+  var VIS = { me: 'only_me', followers: 'followers', everyone: 'everyone' }, SIV = { only_me: 'me', followers: 'followers', everyone: 'everyone' };
+
+  function sorted(v) { if (Array.isArray(v)) return v.map(sorted); if (v && typeof v === 'object') { var o = {}; Object.keys(v).sort().forEach(function (k) { if (v[k] !== undefined) o[k] = sorted(v[k]); }); return o; } return v; }
+  // the database returns keys in its own order, so the order must not count
+  function print(v) { var s = JSON.stringify(sorted(v)) || '', a = 0xdeadbeef, b = 0x41c6ce57, i, c; for (i = 0; i < s.length; i++) { c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
+  function copy(v) { return JSON.parse(JSON.stringify(v)); }
+  function take(from, keys) { var o = {}; keys.forEach(function (k) { if (from[k] !== undefined) o[k] = from[k]; }); return o; }
+  function rest(from, keys) { var o = {}; Object.keys(from).forEach(function (k) { if (keys.indexOf(k) < 0) o[k] = from[k]; }); return o; }
+  function isSample(id) { return /^r\d+$/.test(String(id)); }
+
+  // one round on the phone <-> round + card + private part in the cloud
+  function toCloud(r) {
+    var holes = r.holes || [], data = take(r, CARD); data.holes = holes.map(function (h) { return h && take(h, HOLE); });
+    return { played_on: r.date, tee_time: r.teeTime || '', course: take(r, COURSE), data: data, visibility: VIS[r.visibility] || 'followers',
+      priv: { round: rest(r, CARD.concat(COURSE, OWN)), holes: holes.map(function (h) { return h ? rest(h, HOLE) : null; }) } };
+  }
+  function toPhone(row, id) {
+    var d = row.data || {}, p = row.priv || {}, r = Object.assign({ id: id, date: row.round.played_on, teeTime: row.round.tee_time || '' }, row.round.course, rest(d, ['holes']), p.round, { visibility: SIV[row.visibility] || 'followers' });
+    r.holes = (d.holes || []).map(function (h, i) { return h && Object.assign({}, h, (p.holes || [])[i]); }); return r;
+  }
+  // fingerprint of what would be sent, so an old round without "visibility" or "teeTime" isn't seen as changed after a trip through the cloud
+  function mark(r) { return print(toCloud(r)); }
+  function marks(r) { return (r.holes || []).map(function (h) { return h ? print([take(h, HOLE), rest(h, HOLE)]) : ''; }); }
+  // was = fingerprints of the holes both sides last agreed on: a hole only one side touched is taken from that side
+  function join(win, lose, was) { var r = copy(win), a = marks(win), b = marks(lose); r.holes = (win.holes || []).map(function (h, i) { var o = (lose.holes || [])[i]; if (o === undefined) return h;
+    if (was && was.length > i) return a[i] === was[i] && b[i] !== was[i] ? copy(o) : h; return (!h || (h.score == null && !h.pickup)) && o && (o.score != null || o.pickup) ? copy(o) : h; }); return r; }
+  // what is remembered after a round is equal on both sides (send = the phone still has to send its version)
+  function seal(base, r, send) { return Object.assign({}, base, { mark: send ? 'send' : mark(r), holes: marks(r), sending: undefined }); }
+
+  // o: ls (localStorage), api (see rest below), user (account id), uuid(), now(), onApply()
+  function Sync(o) {
+    var ls = o.ls, api = o.api, now = o.now || Date.now, busy = null, again = false, live = null, self = this;
+    // straight after rounds were written, before anything else happens: a screen that still holds the old list would save it over the new one
+    function shown(m) { if (!m.changed) return; delete m.changed; keep(m); if (o.onApply) o.onApply(); }
+    function read(k, d) { try { var v = JSON.parse(ls.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
+    function fresh() { return { user: o.user, ok: false, since: null, met: false, rounds: {}, parts: {}, dirty: {}, lost: [], review: {}, held: null }; }
+    // during a run everybody works on the same copy, or a score typed meanwhile would go unnoticed
+    function mem() { if (live) return live; var m = read(MEM, null); return m && m.user === o.user ? m : fresh(); }
+    function keep(m) { ls.setItem(MEM, JSON.stringify(m)); }
+    function mine() { return (read(DATA, {}).rounds || []).filter(function (r) { return r && r.id != null && r.date && !isSample(r.id); }); }
+    function parts() { var d = read(DATA, {}), p = {}; Object.keys(d).forEach(function (k) { if (!LOCAL_ONLY[k] && d[k] != null && /^[a-zA-Z]{1,40}$/.test(k)) p[k] = d[k]; });
+      var s = read(SIGNED, null), j = ls.getItem(JOINED); if (s) p.signedOn = s; if (j) p.joined = j; return p; }
+    function lose(m, id, r, why) { m.lost.unshift({ id: id, at: now(), why: why, round: r }); m.lost.length = Math.min(m.lost.length, 10); }
+
+    // write rounds that came in. Reads the phone again right before, so a score typed meanwhile is never lost: such a round waits for the next turn
+    function apply(m, list) {
+      if (!list.length) return; var d = read(DATA, {}), rs = d.rounds || [], did = 0;
+      list.forEach(function (x) {
+        var i = rs.findIndex(function (r) { return r && String(r.id) === x.id; }), cur = i < 0 ? null : mark(rs[i]);
+        if (cur !== x.was) return;
+        if (!x.round) { if (i >= 0) rs.splice(i, 1); delete m.rounds[x.id]; }
+        else { if (i >= 0) rs[i] = x.round; else { i = rs.findIndex(function (r) { return r && String(r.date) < String(x.round.date); }); rs.splice(i < 0 ? rs.length : i, 0, x.round); } m.rounds[x.id] = x.base; }
+        delete m.dirty[x.id]; did++;
+      });
+      if (did) { d.rounds = rs; ls.setItem(DATA, JSON.stringify(d)); m.changed = true; }
+    }
+    function applyPart(k, v) { if (k === 'signedOn') ls.setItem(SIGNED, JSON.stringify(v)); else if (k === 'joined') ls.setItem(JOINED, v); else { var d = read(DATA, {}); d[k] = v; ls.setItem(DATA, JSON.stringify(d)); } }
+
+    // send one round. Every half-finished send can simply be repeated: the ids are remembered before the first byte leaves
+    async function push(m, id, r, base) {
+      var c = toCloud(r), day = read(SIGNED, {})[id], sig = r.complete ? (day ? day + 'T12:00:00Z' : r.date + 'T12:00:00Z') : null;
+      var card = { data: c.data, visibility: c.visibility, signed_at: sig, deleted_at: null }, got;
+      if (!base) { base = m.rounds[id] = { round: o.uuid(), card: o.uuid(), rev: 0, mine: true }; keep(m); }
+      if (!base.rev) {
+        var rid = await api.addRound({ id: base.round, started_by: o.user, local_id: id, played_on: c.played_on, tee_time: c.tee_time, course: c.course }); if (rid !== base.round) base.round = rid;
+        got = await api.addCard(Object.assign({ id: base.card, round_id: base.round, owner: o.user, keeper: o.user }, card));
+        if (got.id !== base.card || got.rev > 1) { base.card = got.id; base.rev = got.rev; keep(m); return false; }   // it was already there: compare first
+      } else { base.sending = print([card.data, card.visibility]); keep(m); got = await api.setCard(base.card, base.rev, card); if (!got) { delete base.sending; return false; } }   // somebody was faster: next pull sorts it out
+      base.rev = got.rev; base.mark = null; delete base.sending; m.rounds[id] = base; keep(m);
+      if (base.mine) await api.setRound(base.round, { played_on: c.played_on, tee_time: c.tee_time, course: c.course });
+      await api.putPrivate(base.card, o.user, c.priv);
+      m.rounds[id] = seal(base, r); if (m.rounds[id].mark === mark((mine().find(function (x) { return String(x.id) === id; }) || r))) delete m.dirty[id]; keep(m); return true;
+    }
+
+    async function pull(m) {
+      var rows = await api.pullCards(m.since), locals = {}, seen = m.since, list = []; mine().forEach(function (r) { locals[String(r.id)] = r; });
+      rows.forEach(function (row) {
+        var id = row.round.started_by === o.user ? String(row.round.local_id) : 'c' + row.id, base = m.rounds[id], r = locals[id], here = r ? mark(r) : null;
+        if (!seen || row.changed_at > seen) seen = row.changed_at;
+        if (base && base.rev >= row.rev) return;   // known, or our own half-finished send, which push repeats
+        // our own save arrived, only the answer got lost: go on from there
+        if (base && base.card === row.id && !row.deleted_at && (base.rev ? base.sending && row.rev === base.rev + 1 && base.sending === print([row.data, row.visibility]) : row.rev === 1)) { base.rev = row.rev; base.mark = null; delete base.sending; return; }
+        var nb = { round: row.round_id, card: row.id, rev: row.rev, mine: row.round.started_by === o.user };
+        if (row.deleted_at) {
+          if (!r) { delete m.rounds[id]; return; }
+          if (base && base.mark === here) { list.push({ id: id, was: here, round: null }); return; }
+          m.rounds[id] = Object.assign(nb, { mark: null }); return;   // deleted there, changed here: the change wins and brings it back
+        }
+        var there = toPhone(row, id), tm = mark(there);
+        if (!r) { list.push({ id: id, was: null, round: there, base: seal(nb, there) }); return; }   // new, or deleted here and changed there since: the change wins
+        if (here === tm) { m.rounds[id] = seal(nb, there); delete m.review[id]; return; }
+        if (!base) { m.review[id] = { base: nb, there: there }; return; }
+        if (base.mark === here) { list.push({ id: id, was: here, round: there, base: seal(nb, there) }); return; }
+        var newer = (m.dirty[id] || 0) > Date.parse(row.changed_at), out = newer ? join(r, there, base.holes) : join(there, r, base.holes); lose(m, id, newer ? there : r, 'both');
+        list.push({ id: id, was: here, round: out, base: seal(nb, there, mark(out) !== tm) });
+      });
+      apply(m, list); m.since = seen; keep(m); shown(m);
+    }
+
+    async function syncParts(m) {
+      var here = parts(), rows = await api.pullParts(), there = {}, k; rows.forEach(function (x) { there[x.part] = x; });
+      for (k of Object.keys(Object.assign({}, here, there))) {
+        var h = here[k], t = there[k], b = m.parts[k], hp = h === undefined ? null : print(h), tp = t ? print(t.data) : null;
+        if (hp === tp) { m.parts[k] = { rev: t.rev, mark: hp }; delete m.dirty['part ' + k]; continue; }
+        var chHere = hp !== null && (!b || b.mark !== hp), chThere = t && (!b || b.rev < t.rev);
+        if (t && chThere && (!chHere || !b || (m.dirty['part ' + k] || 0) < Date.parse(t.changed_at))) {
+          if (chHere) lose(m, 'part ' + k, h, 'both');
+          if (hp === (parts()[k] === undefined ? null : print(parts()[k]))) { applyPart(k, t.data); m.changed = true; m.parts[k] = { rev: t.rev, mark: tp }; }
+        } else if (chHere) { shown(m); var rev = t ? await api.setPart(o.user, k, t.rev, h) : await api.addPart(o.user, k, h); if (rev) m.parts[k] = { rev: rev, mark: hp }; }
+        delete m.dirty['part ' + k]; keep(m);
+      }
+      shown(m);
+    }
+
+    // remembers WHEN something changed here; call it after every save on the phone
+    this.noticed = function () { var m = mem(), n = 0, p = parts(); if (!m.ok) return; mine().forEach(function (r) { var b = m.rounds[r.id]; if ((!b || b.mark !== mark(r)) && !m.dirty[r.id]) { m.dirty[r.id] = now(); n++; } });
+      Object.keys(p).forEach(function (k) { var b = m.parts[k], d = 'part ' + k; if ((!b || b.mark !== print(p[k])) && !m.dirty[d]) { m.dirty[d] = now(); n++; } }); if (n) keep(m); };
+    this.approve = function () { var m = mem(); m.ok = true; m.user = o.user; keep(m); };
+    // for "12 rounds on this phone, 3 waiting"
+    this.status = function () { var m = mem(), rs = mine(); return { ok: m.ok, here: rs.length, saved: rs.filter(function (r) { var b = m.rounds[r.id]; return b && b.mark === mark(r); }).length, review: Object.keys(m.review), held: m.held, lost: m.lost.length }; };
+    // both versions of the rounds that wait for the player
+    this.reviews = function () { var m = mem(), rs = mine(); return Object.keys(m.review).map(function (id) { return { id: id, here: rs.find(function (r) { return String(r.id) === id; }), there: m.review[id].there }; }).filter(function (x) { return x.here; }); };
+    // a round from the review list: keep the phone's or the cloud's version; the other one stays in "lost"
+    this.choose = function (id, side) { var m = mem(), v = m.review[id], r = mine().find(function (x) { return String(x.id) === id; }); if (!v || !r) return; delete m.review[id];
+      if (side === 'cloud') { lose(m, id, r, 'chosen'); apply(m, [{ id: id, was: mark(r), round: v.there, base: seal(v.base, v.there) }]); } else { lose(m, id, v.there, 'chosen'); m.rounds[id] = seal(v.base, v.there, true); } keep(m); };
+    // answer to "held": delete = yes, they're meant to be gone; otherwise they come back from the cloud
+    this.release = function (del) { var m = mem(); if (!m.held) return; if (!del) { m.held.forEach(function (id) { delete m.rounds[id]; }); m.since = null; } else m.sure = m.held; m.held = null; keep(m); };
+
+    async function once() {
+      var m = live = mem(); if (!m.ok || m.held) return;
+      await pull(m);
+      var rs = mine(), here = {}, r, b; rs.forEach(function (x) { here[String(x.id)] = 1; });
+      var gone = Object.keys(m.rounds).filter(function (id) { return !here[id] && m.rounds[id].rev; }), known = Object.keys(m.rounds).length, sure = m.sure || [];
+      if (gone.length > 2 && gone.length * 3 > known && !gone.every(function (id) { return sure.indexOf(id) >= 0; })) { m.held = gone; keep(m); return; }
+      delete m.sure;
+      for (var id of gone) { b = m.rounds[id]; var d = await api.setCard(b.card, b.rev, { deleted_at: new Date(now()).toISOString() }); if (d) { delete m.rounds[id]; keep(m); } else { m.since = null; again = true; } }
+      for (r of rs) { id = String(r.id); b = m.rounds[id]; if (m.review[id] || (b && b.mark === mark(r))) continue; if (!await push(m, id, r, b)) { m.since = null; again = true; } }
+      await syncParts(m); m.met = true; keep(m);
+    }
+    // one run at a time; a call during a run starts one more afterwards. Errors (no signal) reach the caller, the next run picks up where it stopped
+    this.run = function () { if (busy) { again = true; return busy; } busy = (async function () { try { for (var i = 0; i < 4; i++) { again = false; await once(); if (!again) break; } return self.status(); } finally { var m = live; busy = null; live = null; if (m) shown(m); } })(); return busy; };
+  }
+
+  // the cloud's side, over Supabase's web interface. token() returns the current sign-in, or a promise of it
+  function rest_(o) {
+    async function call(method, path, body, prefer) {
+      var r = await (o.fetch || fetch)(o.url + '/rest/v1/' + path, { method: method, headers: Object.assign({ apikey: o.key, Authorization: 'Bearer ' + await o.token(), 'Content-Type': 'application/json' }, prefer ? { Prefer: prefer } : {}), body: body === undefined ? undefined : JSON.stringify(body) });
+      var t = await r.text(), j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+      if (!r.ok) { var e = new Error((j && j.message) || 'http ' + r.status); e.status = r.status; e.code = j && j.code; throw e; } return j;
+    }
+    var q = encodeURIComponent, back = 'return=representation', dup = function (e) { if (e.code !== '23505') throw e; };
+    return {
+      // changed_at is set when a save starts, so look back a little; rows already known are skipped by their rev
+      pullCards: async function (since) { var out = [], page, n = 200; do { page = await call('GET', 'cards?select=id,round_id,rev,changed_at,deleted_at,visibility,data,round:rounds(started_by,local_id,played_on,tee_time,course),card_private(data)&owner=eq.' + q(o.user) + (since ? '&changed_at=gte.' + q(new Date(Date.parse(since) - 60000).toISOString()) : '') + '&order=changed_at,id&limit=' + n + '&offset=' + out.length); out = out.concat(page); } while (page.length === n);
+        return out.map(function (x) { var p = x.card_private; p = Array.isArray(p) ? p[0] : p; x.priv = p ? p.data : null; delete x.card_private; return x; }); },
+      addRound: async function (row) { try { await call('POST', 'rounds', row, 'return=minimal'); return row.id; } catch (e) { dup(e); return (await call('GET', 'rounds?select=id&started_by=eq.' + q(row.started_by) + '&local_id=eq.' + q(row.local_id)))[0].id; } },
+      addCard: async function (row) { try { return (await call('POST', 'cards?select=id,rev', row, back))[0]; } catch (e) { dup(e); var x = (await call('GET', 'cards?select=id,rev&owner=eq.' + q(row.owner) + '&round_id=eq.' + q(row.round_id)))[0]; return x; } },
+      setCard: async function (id, rev, p) { return (await call('PATCH', 'cards?select=id,rev&id=eq.' + q(id) + '&rev=eq.' + rev, p, back))[0] || null; },
+      setRound: function (id, p) { return call('PATCH', 'rounds?id=eq.' + q(id), p, 'return=minimal'); },
+      putPrivate: async function (card, owner, data) { var x = await call('PATCH', 'card_private?select=rev&card_id=eq.' + q(card), { data: data }, back); if (!x.length) await call('POST', 'card_private', { card_id: card, owner: owner, data: data }, 'return=minimal'); },
+      pullParts: function () { return call('GET', 'private_parts?select=part,rev,changed_at,data'); },
+      addPart: async function (u, k, v) { try { return (await call('POST', 'private_parts?select=rev', { user_id: u, part: k, data: v }, back))[0].rev; } catch (e) { dup(e); return null; } },
+      setPart: async function (u, k, rev, v) { var x = await call('PATCH', 'private_parts?select=rev&part=eq.' + q(k) + '&rev=eq.' + rev, { data: v }, back); return x[0] ? x[0].rev : null; }
+    };
+  }
+  var out = { Sync: Sync, rest: rest_, toCloud: toCloud, toPhone: toPhone, mark: mark, isSample: isSample };
+  if (typeof module !== 'undefined' && module.exports) module.exports = out; else root.keddieCloud = out;
+})(typeof window === 'undefined' ? globalThis : window);

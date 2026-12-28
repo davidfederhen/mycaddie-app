@@ -1,5 +1,6 @@
 #!/bin/sh
 # Checks src/cloud.js (two phones, one account) against a throwaway Postgres and the real PostgREST. Usage: POSTGREST=/path/to/postgrest test/run-sync.sh [part of a check's name]
+# TEST=app.test.cjs APP=/path/to/built/app checks sign-in and saving in the app itself, in a browser (NODE_PATH=$(npm root -g)).
 # PostgREST: one file inside the Docker image postgrest/postgrest (v18.0-linux-amd64).
 set -e
 here=$(cd "$(dirname "$0")" && pwd); bin=${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin | tail -1)}; dir=$(mktemp -d); chmod 755 "$dir"; port=${PORT:-3911}
@@ -11,4 +12,4 @@ for f in "$here/supabase-stub.sql" "$here"/../[0-9]*.sql; do "$bin/psql" -h "$di
 SECRET=only-for-this-throwaway-test-0123456789
 PGRST_DB_URI="postgresql:///postgres?host=$dir/s&user=postgres" PGRST_DB_SCHEMAS=public PGRST_DB_ANON_ROLE=anon PGRST_JWT_SECRET=$SECRET PGRST_SERVER_PORT=$port PGRST_LOG_LEVEL=crit "$POSTGREST" >"$dir/rest.log" 2>&1 & pr=$!
 i=0; until curl -s -o /dev/null "http://127.0.0.1:$port/"; do i=$((i+1)); [ $i -lt 50 ] || { cat "$dir/rest.log"; exit 1; }; sleep 0.2; done
-CLOUD_JS=${CLOUD_JS:-$(ls "$here/../../src/cloud.js")} REST=http://127.0.0.1:$port SECRET=$SECRET PSQL=$bin/psql PGH=$dir/s node "$here/sync.test.cjs" "$@"
+CLOUD_JS=${CLOUD_JS:-$(ls "$here/../../src/cloud.js")} REST=http://127.0.0.1:$port SECRET=$SECRET PSQL=$bin/psql PGH=$dir/s node "$here/${TEST:-sync.test.cjs}" "$@"

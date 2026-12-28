@@ -10,6 +10,9 @@ old one that has already run.
 
 Keys: the app only ever contains the project address and the publishable key, both are public by design. The secret key never goes into this repo.
 
-`src/cloud.js` (one level up) keeps phone and account the same; it isn't connected to the app yet. `test/run-sync.sh` checks it with two phones
-and one account against a throwaway database behind the same web interface Supabase uses. Copy the folder off /mnt/project-files first, that
-drive can't run scripts.
+`src/cloud.js` (one level up) keeps phone and account the same. `src/account.js` signs in (Google in the web app; Apple and Google in the
+iPhone app through native/ios/App/App/KeddieSignIn.swift), starts cloud.js and shows the account sheet. Only the test tools on Home lead there.
+
+`test/run-sync.sh` checks cloud.js with two phones and one account against a throwaway database behind the same web interface Supabase uses.
+With `TEST=app.test.cjs APP=<built app>` it checks sign-in and saving in the app itself, with Google and Apple played by the test. Copy the
+folder off /mnt/project-files first, that drive can't run scripts.

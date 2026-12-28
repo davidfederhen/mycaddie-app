@@ -26,6 +26,7 @@ class KeddieBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(KeddieAwakePlugin())
         bridge?.registerPluginInstance(KeddiePhotosPlugin())
         bridge?.registerPluginInstance(KeddieAerialPlugin())
+        bridge?.registerPluginInstance(KeddieSignInPlugin())
         if #available(iOS 17.0, *) {
             bridge?.registerPluginInstance(KeddieLockPlugin())
         }

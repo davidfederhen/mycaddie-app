@@ -1,0 +1,164 @@
+/* Keddie accounts (step 1, 2026-12-28): sign in with Apple or Google, then keep the rounds in the account the same as on this phone (cloud.js).
+   Plan: https://claude.ai/artifact/XoifqbPNfS5eWwiAobyVdN. For now only the test tools on Home lead here (5 taps on the logo, "Sign in").
+   Without a sign-in nothing here talks to the internet and nothing changes for the player.
+
+   Google, web app: the page goes to Google and comes back with ?code=…, which only this phone can exchange (PKCE).
+   iPhone app: Apple and Google through native/…/KeddieSignIn.swift. Apple in the web app comes later (needs a key renewed every 6 months).
+   Address, key and client IDs are public by design. Secrets live only in Supabase, never here. */
+(function () {
+  var URL_ = 'https://elldqzwzjctpetytonwq.supabase.co', KEY = 'sb_publishable_2rMJoXpTZQ-w8Y33Dr2TKw_Y-WgE8Ra';
+  var GOOGLE_IPHONE = '362027451374-f6ul36evju0kq7659qd81g2dao7u9r3d.apps.googleusercontent.com';
+  var SESSION = 'keddie.session', PKCE = 'keddie.pkce', DATA = 'mycaddie.data';
+  var C = window.Capacitor, native = !!(C && C.isNativePlatform && C.isNativePlatform());
+  var own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieSignIn') && C.Plugins && C.Plugins.KeddieSignIn;
+
+  function read(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function session() { return read(SESSION); }
+  function b64(bytes) { return btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function random(n) { return crypto.getRandomValues(new Uint8Array(n)); }
+  function uuid() { var b = random(16); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128; var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join(''); return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-'); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---------------------------------------------------------------- the session
+  async function auth(path, body, token) {
+    var r = await fetch(URL_ + '/auth/v1/' + path, { method: 'POST', headers: Object.assign({ apikey: KEY, 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: JSON.stringify(body || {}) });
+    var j = null; try { j = JSON.parse(await r.text()); } catch (e) {}
+    if (!r.ok) throw Object.assign(new Error((j && (j.msg || j.error_description || j.message)) || 'http ' + r.status), { status: r.status }); return j;
+  }
+  // counts from when the answer came in, so a phone with a wrong clock works too
+  function store(j) { var s = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in || 3600) * 1000, user: j.user.id, email: j.user.email || '', via: (j.user.app_metadata || {}).provider || '' }; localStorage.setItem(SESSION, JSON.stringify(s)); return s; }
+  var renewing = null;
+  function token() {
+    var s = session(); if (!s) return Promise.reject(Object.assign(new Error('signed out'), { status: 401 }));
+    if (s.until - Date.now() > 60000) return Promise.resolve(s.access);
+    if (!renewing) renewing = auth('token?grant_type=refresh_token', { refresh_token: s.refresh }).then(function (j) { var n = session(); if (!n || n.user !== s.user) throw new Error('signed out'); return store(Object.assign({ user: { id: s.user, email: s.email, app_metadata: { provider: s.via } } }, j)).access; }, function (e) {
+      // only a clear "no" ends the session; no signal or a busy server doesn't. Rounds stay on the phone in every case
+      if (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408) { drop(); toast('Log in again to keep saving your rounds', 'warn'); }
+      throw e;
+    }).finally(function () { renewing = null; });
+    return renewing;
+  }
+  function drop() { localStorage.removeItem(SESSION); stop(); writeProfile(function (p) { delete p.email; delete p.authProvider; }); }
+  function writeProfile(fn) { var d = read(DATA) || {}; d.profile = d.profile || {}; fn(d.profile); localStorage.setItem(DATA, JSON.stringify(d)); redraw(); }
+
+  // ---------------------------------------------------------------- signing in
+  var opening = false;
+  async function signIn(who) {
+    if (opening) return; opening = true;
+    try {
+      if (own) {
+        var a = who === 'apple' ? await own.apple() : await own.google({ clientId: GOOGLE_IPHONE });
+        var body = { provider: who, id_token: a.idToken, nonce: a.nonce }; if (a.accessToken) body.access_token = a.accessToken;
+        arrived(store(await auth('token?grant_type=id_token', body)), a.name);
+      } else if (native) toast('Update keddie first, this version can’t sign in yet', 'warn');
+      else if (who === 'google') {
+        var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)); localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now() }));
+        location.assign(URL_ + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(new URL('./', location.href.split(/[?#]/)[0]).href) + '&code_challenge=' + b64(new Uint8Array(h)) + '&code_challenge_method=s256&prompt=select_account');
+      }
+    } catch (e) { failed(e); }
+    opening = false;
+  }
+  function failed(e) { if (e && e.code === 'cancelled') return; console.warn('sign in', e); why = String((e && (e.message || e.code)) || e).slice(0, 80); toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : 'That didn’t work. Please try again', 'bad'); }
+  var why = '';
+  // back from Google. The address is cleaned at once, so a reload can't send the used code again
+  function comingBack() {
+    var q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), code = q.get('code'), err = q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error'), p = read(PKCE);
+    if (!code && !err) return; history.replaceState(null, '', location.pathname); localStorage.removeItem(PKCE);
+    if (!p || Date.now() - p.at > 36e5) return;   // not started here
+    if (err) { if (!/denied/i.test(err + q.get('error') + h.get('error'))) ready(function () { failed(new Error(err)); }); return; }   // denied = the player pressed Cancel at Google
+    auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v }).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { ready(function () { failed(e); }); });
+  }
+  function ready(fn) { if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) fn(); else setTimeout(function () { ready(fn); }, 100); }
+  function arrived(s, name) {
+    writeProfile(function (p) { p.email = s.email; p.authProvider = s.via; if (name && !(p.name || p.firstName || p.lastName)) { var n = String(name).trim().split(/\s+/); p.lastName = n.length > 1 ? n.pop() : ''; p.firstName = n.join(' '); p.name = (p.firstName + ' ' + p.lastName).trim(); } });
+    if (window.DCApp.activeName() === 'SignIn') window.DCApp.go('Main');
+    start(); var st = sync.status();
+    if (!st.ok && !st.here) { sync.approve(); soon(0); }   // no rounds on this phone: nothing to ask, fetch what the account has
+    setTimeout(open, 450);
+  }
+  function signOut() { var s = session(); drop(); close(); if (s) auth('logout?scope=local', {}, s.access).catch(function () {}); toast('Logged out. Your rounds stay on this phone'); }
+
+  // ---------------------------------------------------------------- keeping rounds the same
+  var sync = null, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' };
+  function start() {
+    var s = session(); if (!s || !window.keddieCloud) return; stop();
+    sync = new window.keddieCloud.Sync({ ls: localStorage, user: s.user, uuid: uuid, onApply: redraw, api: window.keddieCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }) });
+    seen = localStorage.getItem(DATA); sync.noticed(); next = 1; wait = 0; tick = setInterval(beat, 2000); beat();
+  }
+  function stop() { clearInterval(tick); tick = null; sync = null; }
+  function soon(ms) { next = next ? Math.min(next, Date.now() + ms) : Date.now() + ms; }
+  function redraw() { seen = localStorage.getItem(DATA); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) window.DCApp.refresh(); }
+  // incoming rounds redraw the open screen, so wait while the player types or has a sheet open
+  function calm() { var a = document.activeElement, n = window.DCApp && window.DCApp.activeName && window.DCApp.activeName(), el = n && window.DCApp.layerOf(n); return !!el && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !el.querySelector('[aria-modal="true"]'); }
+  // screens save straight to localStorage, so look for a difference instead of asking each of them to report it
+  function look() { var now = localStorage.getItem(DATA); if (now === seen) return false; seen = now; sync.noticed(); return true; }
+  function beat() { if (!sync || document.hidden) return; if (look()) soon(3000); if (next && Date.now() >= next && calm()) run(); }
+  function run() {
+    if (!sync || !sync.status().ok) return Promise.resolve(); var mine = sync; next = Date.now() + 3e5;
+    return mine.run().then(function () { if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); }, function (e) {
+      if (sync !== mine) return; last.error = String(e && e.message || e).slice(0, 80); wait = Math.min(3e5, wait * 2 || 15000); next = Date.now() + wait; paint();
+      if (e && e.status === 401) { var s = session(); if (s) { s.until = 0; localStorage.setItem(SESSION, JSON.stringify(s)); } }   // the server says too old: get a new one next time
+    });
+  }
+  window.addEventListener('online', function () { wait = 0; if (sync) soon(0); });
+  document.addEventListener('visibilitychange', function () { if (!sync) return; if (document.hidden) { if (look() || sync.status().saved < sync.status().here) run(); } else soon(500); });
+
+  // ---------------------------------------------------------------- the sheet (first version, the design thread draws the final one)
+  var box = null;
+  var P = 'display:block;width:66.667%;margin:0 auto;height:52px;border:0;border-radius:26px;font:700 16px Inter,system-ui,sans-serif;cursor:pointer;', PINK = P + 'background:#F0457A;color:#FFFFFF', PLAIN = 'display:block;margin:0 auto;height:44px;padding:0 16px;border:0;background:transparent;color:#1C1714;font:600 15px Inter,system-ui,sans-serif;cursor:pointer', RED = PLAIN + ';color:#B42318';
+  function btn(act, text, look, id) { return '<button type="button" data-act="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + ' style="' + look + '">' + esc(text) + '</button>'; }
+  function p(t) { return '<p style="margin:0;font-size:15px;line-height:1.45;text-align:center;text-wrap:balance;color:#3A2E28">' + t + '</p>'; }
+  function many(n) { return n + (n === 1 ? ' round' : ' rounds'); }
+  function points(r) { var t = 0; (r.holes || []).forEach(function (h) { if (h && h.score > 0) t += +h.score; }); return t || r.total || '–'; }
+  function inside() {
+    var s = session() || {}, st = sync.status(), who = '<strong style="color:#1C1714;overflow-wrap:anywhere">' + esc(s.email) + '</strong>', o = '';
+    if (!st.ok) return ['Save your rounds?', p('You have ' + many(st.here) + ' on this phone. Save ' + (st.here === 1 ? 'it' : 'them') + ' to ' + who + ', so nothing is lost if you lose your phone.') + p('Your profile, bags and settings are saved too. Photos stay on this phone for now.') + btn('yes', 'Save ' + many(st.here), PINK) + btn('close', 'Not now', PLAIN)];
+    if (st.held) return ['Delete these rounds?', p(many(st.held.length) + (st.held.length === 1 ? ' is' : ' are') + ' gone from this phone but still in your account.') + btn('back', 'Bring them back', PINK) + btn('gone', 'Delete them from my account', RED)];
+    var rv = sync.reviews()[0];
+    if (rv) return ['Which one is right?', p(esc((rv.here.course || rv.here.club || 'This round') + ', ' + new Date(rv.here.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ' is different on this phone and in your account.') + btn('phone', 'This phone: ' + points(rv.here), PINK, rv.id) + btn('cloud', 'My account: ' + points(rv.there), P + 'background:#EFE7DC;color:#1C1714', rv.id)];
+    o = st.saved >= st.here ? (st.here ? (st.here === 1 ? 'Your round is saved.' : 'All ' + many(st.here) + ' are saved.') : last.at ? 'No rounds yet. New ones are saved by themselves.' : 'Looking for your rounds …') : st.saved + ' of ' + many(st.here) + ' saved. ' + (last.error ? 'The rest follows when you have signal.' : 'Saving …');
+    return ['Your account', p(who) + p(o) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN)];
+  }
+  function paint() { if (!box) return; if (!sync) { close(); return; } var x = inside(); box.querySelector('[data-body]').innerHTML = '<h2 id="kacc-title" style="margin:0;text-align:center;font-size:20px;font-weight:700">' + x[0] + '</h2>' + x[1]; }
+  function open() {
+    if (!session()) { window.DCApp.go('SignIn'); return; } if (!sync) start(); if (box) { paint(); return; }
+    box = document.createElement('div'); box.setAttribute('data-account', ''); box.style.cssText = 'position:absolute;inset:0;z-index:4500;display:flex;flex-direction:column;justify-content:flex-end;font-family:Inter,system-ui,sans-serif;color:#1C1714';
+    box.innerHTML = '<style>@keyframes kaccUp{from{transform:translateY(100%)}to{transform:none}}@keyframes kaccIn{from{opacity:0}to{opacity:1}}</style><button type="button" data-act="close" aria-label="Close" style="flex:1;margin-bottom:-28px;border:0;padding:0;background:rgba(28,23,20,0.55);animation:kaccIn .25s ease-out"></button>'
+      + '<div role="dialog" aria-modal="true" aria-labelledby="kacc-title" style="min-height:40%;box-sizing:border-box;background:#FFFFFF;border-radius:28px 28px 0 0;padding:8px 24px calc(20px + env(safe-area-inset-bottom, 14px));display:flex;flex-direction:column;gap:14px;animation:kaccUp .3s cubic-bezier(0.2,0.8,0.2,1)"><div data-grab style="margin:-8px -24px -14px;padding:8px 24px 24px;display:flex;justify-content:center;touch-action:none"><div aria-hidden="true" style="width:40px;height:5px;border-radius:3px;background:#E4DBCF"></div></div><div data-body style="display:flex;flex-direction:column;gap:14px"></div></div>';
+    box.addEventListener('click', function (e) { var b = e.target.closest('[data-act]'); if (b) act(b.getAttribute('data-act'), b.getAttribute('data-id')); });
+    var sheet = box.querySelector('[role=dialog]'), grab = box.querySelector('[data-grab]'), from = null, dy = 0;
+    grab.addEventListener('pointerdown', function (e) { from = e.clientY; dy = 0; grab.setPointerCapture(e.pointerId); sheet.style.animation = 'none'; sheet.style.transition = 'none'; });
+    grab.addEventListener('pointermove', function (e) { if (from == null) return; dy = Math.max(0, e.clientY - from); sheet.style.transform = 'translateY(' + dy + 'px)'; });
+    ['pointerup', 'pointercancel'].forEach(function (t) { grab.addEventListener(t, function () { if (from == null) return; from = null; sheet.style.transition = 'transform .25s ease'; if (dy > 90) close(); else sheet.style.transform = ''; }); });
+    document.getElementById('stage').appendChild(box); paint();
+  }
+  function close() { if (!box) return; var b = box, s = b.querySelector('[role=dialog]'); box = null; b.style.pointerEvents = 'none'; s.style.animation = 'none'; s.style.transition = 'transform .25s ease'; b.firstElementChild.nextElementSibling.style.cssText += ';transition:opacity .25s;opacity:0'; requestAnimationFrame(function () { s.style.transform = 'translateY(100%)'; }); setTimeout(function () { b.remove(); }, 260); }
+  function act(a, id) {
+    if (a === 'close') close(); else if (a === 'out') signOut();
+    else if (a === 'yes') { sync.approve(); sync.noticed(); paint(); run(); }
+    else if (a === 'back' || a === 'gone') { sync.release(a === 'gone'); paint(); run(); }
+    else if (a === 'phone' || a === 'cloud') { sync.choose(id, a); redraw(); paint(); run(); }
+  }
+  // look and place of the app's toasts (list-toast-rules): top, over the header title
+  function toast(text, kind) {
+    var c = kind === 'bad' ? ['#B42318', '#FFFFFF', 'M12 7v6M12 16.5v.5'] : kind === 'warn' ? ['#F2B705', '#1C1714', 'M12 7v6M12 16.5v.5'] : ['#1F6F4A', '#FFFFFF', 'M7 12.5l3.2 3.2L17 9'], t = document.createElement('div');
+    t.setAttribute('role', 'status'); t.setAttribute('data-account-toast', ''); t.style.cssText = 'position:absolute;left:20px;right:20px;top:63px;z-index:4600;display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:14px;font:600 14px/1.35 Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(28,23,20,0.28);transform:translateY(-140px);transition:transform .4s cubic-bezier(0.2,0.8,0.2,1);background:' + c[0] + ';color:' + c[1];
+    t.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="' + c[2] + '"></path></svg><span>' + esc(text) + '</span>';
+    document.getElementById('stage').appendChild(t); requestAnimationFrame(function () { requestAnimationFrame(function () { t.style.transform = 'none'; }); });
+    setTimeout(function () { t.style.transform = 'translateY(-140px)'; setTimeout(function () { t.remove(); }, 400); }, kind ? 3400 : 2400);
+  }
+
+  // ---------------------------------------------------------------- the Sign in screen
+  // Its buttons are stand-ins on the canvas. They are caught here before the screen sees the tap. Email starts before the beta (6-digit code)
+  window.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('[data-screen="SignIn"] a, [data-screen="SignIn"] button'); if (!b) return;
+    var n = b.getAttribute('aria-label') || b.textContent.trim(), who = n === 'Continue with Apple' ? 'apple' : n === 'Continue with Google' ? 'google' : '', mail = n === 'Sign up with email' || n === 'Log in';
+    if (!who && !mail) return; e.preventDefault(); e.stopImmediatePropagation();
+    if (who) signIn(who); else toast('Email comes later. Use ' + (own ? 'Apple or Google' : 'Google') + ' for now', 'warn');
+  }, true);
+  if (!own) { var css = document.createElement('style'); css.textContent = '[data-screen="SignIn"] a[aria-label="Continue with Apple"]{display:none!important}'; document.head.appendChild(css); }
+
+  window.keddieAccount = { open: open, signedIn: function () { return !!session(); }, run: run,
+    line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '')) + (why ? ' signin=' + why : ''); } };
+  comingBack(); if (session()) ready(start);
+})();

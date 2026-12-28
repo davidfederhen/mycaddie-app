@@ -1,4 +1,4 @@
-/* Keddie cloud saving: keeps the rounds on this phone and the rounds in the account the same. NOT CONNECTED YET (no screen starts it).
+/* Keddie cloud saving: keeps the rounds on this phone and the rounds in the account the same. Started by account.js after a sign-in.
    The phone always saves first; this runs afterwards, so no signal changes nothing. Tables and rules: cloud/001_accounts.sql.
 
    How it knows what changed: after every sync it remembers a fingerprint of each round and the cloud's change number ("rev"). Next time:
@@ -52,6 +52,8 @@
   // o: ls (localStorage), api (see rest below), user (account id), uuid(), now(), onApply()
   function Sync(o) {
     var ls = o.ls, api = o.api, now = o.now || Date.now, busy = null, again = false, live = null, self = this;
+    // straight after rounds were written, before anything else happens: a screen that still holds the old list would save it over the new one
+    function shown(m) { if (!m.changed) return; delete m.changed; keep(m); if (o.onApply) o.onApply(); }
     function read(k, d) { try { var v = JSON.parse(ls.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
     function fresh() { return { user: o.user, ok: false, since: null, met: false, rounds: {}, parts: {}, dirty: {}, lost: [], review: {}, held: null }; }
     // during a run everybody works on the same copy, or a score typed meanwhile would go unnoticed
@@ -114,7 +116,7 @@
         var newer = (m.dirty[id] || 0) > Date.parse(row.changed_at), out = newer ? join(r, there, base.holes) : join(there, r, base.holes); lose(m, id, newer ? there : r, 'both');
         list.push({ id: id, was: here, round: out, base: seal(nb, there, mark(out) !== tm) });
       });
-      apply(m, list); m.since = seen; keep(m);
+      apply(m, list); m.since = seen; keep(m); shown(m);
     }
 
     async function syncParts(m) {
@@ -126,9 +128,10 @@
         if (t && chThere && (!chHere || !b || (m.dirty['part ' + k] || 0) < Date.parse(t.changed_at))) {
           if (chHere) lose(m, 'part ' + k, h, 'both');
           if (hp === (parts()[k] === undefined ? null : print(parts()[k]))) { applyPart(k, t.data); m.changed = true; m.parts[k] = { rev: t.rev, mark: tp }; }
-        } else if (chHere) { var rev = t ? await api.setPart(o.user, k, t.rev, h) : await api.addPart(o.user, k, h); if (rev) m.parts[k] = { rev: rev, mark: hp }; }
+        } else if (chHere) { shown(m); var rev = t ? await api.setPart(o.user, k, t.rev, h) : await api.addPart(o.user, k, h); if (rev) m.parts[k] = { rev: rev, mark: hp }; }
         delete m.dirty['part ' + k]; keep(m);
       }
+      shown(m);
     }
 
     // remembers WHEN something changed here; call it after every save on the phone
@@ -137,6 +140,8 @@
     this.approve = function () { var m = mem(); m.ok = true; m.user = o.user; keep(m); };
     // for "12 rounds on this phone, 3 waiting"
     this.status = function () { var m = mem(), rs = mine(); return { ok: m.ok, here: rs.length, saved: rs.filter(function (r) { var b = m.rounds[r.id]; return b && b.mark === mark(r); }).length, review: Object.keys(m.review), held: m.held, lost: m.lost.length }; };
+    // both versions of the rounds that wait for the player
+    this.reviews = function () { var m = mem(), rs = mine(); return Object.keys(m.review).map(function (id) { return { id: id, here: rs.find(function (r) { return String(r.id) === id; }), there: m.review[id].there }; }).filter(function (x) { return x.here; }); };
     // a round from the review list: keep the phone's or the cloud's version; the other one stays in "lost"
     this.choose = function (id, side) { var m = mem(), v = m.review[id], r = mine().find(function (x) { return String(x.id) === id; }); if (!v || !r) return; delete m.review[id];
       if (side === 'cloud') { lose(m, id, r, 'chosen'); apply(m, [{ id: id, was: mark(r), round: v.there, base: seal(v.base, v.there) }]); } else { lose(m, id, v.there, 'chosen'); m.rounds[id] = seal(v.base, v.there, true); } keep(m); };
@@ -155,7 +160,7 @@
       await syncParts(m); m.met = true; keep(m);
     }
     // one run at a time; a call during a run starts one more afterwards. Errors (no signal) reach the caller, the next run picks up where it stopped
-    this.run = function () { if (busy) { again = true; return busy; } busy = (async function () { try { for (var i = 0; i < 4; i++) { again = false; await once(); if (!again) break; } return self.status(); } finally { var ch = live && live.changed; if (ch) { delete live.changed; keep(live); } busy = null; live = null; if (ch && o.onApply) o.onApply(); } })(); return busy; };
+    this.run = function () { if (busy) { again = true; return busy; } busy = (async function () { try { for (var i = 0; i < 4; i++) { again = false; await once(); if (!again) break; } return self.status(); } finally { var m = live; busy = null; live = null; if (m) shown(m); } })(); return busy; };
   }
 
   // the cloud's side, over Supabase's web interface. token() returns the current sign-in, or a promise of it

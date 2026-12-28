@@ -35,7 +35,8 @@ writeFileSync(cfgPath, JSON.stringify(cfg, null, '\t') + '\n');
 
 // 3. Own Bundle ID and Home Screen name, so it sits next to the normal Keddie app. The lock screen card (target KeddieCard) needs its own ID below it.
 const pbxPath = join(native, 'ios', 'App', 'App.xcodeproj', 'project.pbxproj');
-const pbx = readFileSync(pbxPath, 'utf8').replace(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g, (_, id) => `PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID}${id.endsWith('.card') ? '.card' : ''};`);
+const pbx = readFileSync(pbxPath, 'utf8').replace(/PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);/g, (_, id) => `PRODUCT_BUNDLE_IDENTIFIER = ${BUNDLE_ID}${id.endsWith('.card') ? '.card' : ''};`)
+  .replace(/\t*CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;\n/g, '');   // Apple gives Sign in with Apple to paid memberships only, Keddie Live is a free install
 writeFileSync(pbxPath, pbx);
 const plistPath = join(native, 'ios', 'App', 'App', 'Info.plist');
 const plist = readFileSync(plistPath, 'utf8').replace(/(<key>CFBundleDisplayName<\/key>\s*<string>)[^<]*(<\/string>)/, `$1${NAME}$2`);
