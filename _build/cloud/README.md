@@ -24,6 +24,14 @@ one photo at a time, so scores go first. `TEST=photos.test.cjs test/run-sync.sh`
 file storage is played by `test/storage-play.cjs`. Deleting an account: the app has to delete the files in its folder first (the database can't), then
 call `delete_my_account()`, which refuses while files are left. Free plan: 1 GB of files in total, about 5,000 photos at 200 KB.
 
+## Who sees what (004_privacy.sql)
+
+Other players never read a table. `see_card()`, `see_player()` and `find_player()` hand out single, named things after checking the player's choices
+(`settings.privacy`, `seenBy` of a round) and how close the viewer is: playing partner, confirmed follower, same home club, everyone signed in. The list
+`inside.privacy` equals K_PRIV in the app; `node test/privacy-list.cjs <built app>` compares the two, run it before every ship. A new element: a line in both, then
+hand it out in the functions. Following: `follow`, `unfollow`, `answer_follow`, `my_follows`; a declined request looks like an open one. `test/privacy.sql` has the checks.
+Not handed out yet: photos of a round and trophies.
+
 ## Deleting the account (003_deleted_accounts.sql, account.js)
 
 Account sheet > Delete account > confirm. account.js remembers the yes (`keddie.leaving`), stops saving, empties the photo folder, then calls
