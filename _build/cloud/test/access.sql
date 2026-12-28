@@ -81,6 +81,8 @@ select t('David sees his photos and his file', $$(select count(*) from photos)=2
 select no('The account can''t go while photo files are left', $$select delete_my_account()$$);
 reset role; update storage.objects set name = 'gone/1.jpg' where bucket_id = 'photos' and name like '%00000d/1.jpg'; set role authenticated;
 select delete_my_account();
+select no('A second phone still signed in can''t leave a file behind', $$insert into storage.objects(bucket_id,name) values ('photos','00000000-0000-0000-0000-00000000000d/late.jpg')$$);
+select yes('Deleting twice does no harm', 'select delete_my_account()');
 reset role;
 select t('Nothing of David is left', $$(select (select count(*) from auth.users where email='david')+(select count(*) from profiles)+(select count(*) from private_parts)+(select count(*) from photos)+(select count(*) from card_private)+(select count(*) from rounds where started_by is not null)+(select count(*) from cards where keeper is not null or owner is distinct from '00000000-0000-0000-0000-00000000000a'))=0$$);
 set role authenticated; select be('a');
