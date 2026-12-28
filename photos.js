@@ -6,10 +6,13 @@
      - Nothing happens before the player said yes in cloud.js, and a round's photos wait until the round itself is saved.
      - A photo is deleted in the account only if it was seen to disappear while the app was open, at most two at a time. Everything else (storage cleared by
        the phone, reset, test data opened) counts as lost, and the photo comes back from the account.
+     - A screen that deletes several photos at once says so with keddiePhotos.deleted([...]), so they aren't taken for lost.
      - The first time a phone and an account meet with different pictures in the same place (scorecard, profile), both keep their own.
      - One photo that can't be saved never stops the others. */
 (function (root) {
-  var MEM = 'keddie.cloud.photos', ROUNDS = 'keddie.cloud', DATA = 'mycaddie.data', PICS = 'mycaddie.pics.', CARD = 'mycaddie.roundPhoto.', ME = 'mycaddie.photo', ORIG = 'mycaddie.photoOrig';
+  var MEM = 'keddie.cloud.photos', ROUNDS = 'keddie.cloud', DATA = 'mycaddie.data', PICS = 'mycaddie.pics.', CARD = 'mycaddie.roundPhoto.', ME = 'mycaddie.photo', ORIG = 'mycaddie.photoOrig', GONE = 'keddie.photosDeleted';
+  // keys = ['<round id>/<photo id>', '<round id>/scorecard']. Works without signal and signed out too: the list waits in storage until the account hears of it
+  function deleted(keys) { var a = []; try { a = JSON.parse(localStorage.getItem(GONE) || '[]'); } catch (e) {} localStorage.setItem(GONE, JSON.stringify(a.concat(keys).slice(-2000))); }
 
   function print(s) { var a = 0xdeadbeef, b = 0x41c6ce57, i, c; for (i = 0; i < s.length; i++) { c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
     a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return s.length + '.' + (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); }
@@ -62,9 +65,10 @@
     this.look = function () {
       var c = loaded && cloud(); if (!c) return false; var x = all(), it = mem().items, n = {}, gone = [], back = false, diff = false, rs = rounds(), was = Object.keys(it).some(function (k) { return k.slice(0, 3) !== 'me/'; });
       Object.keys(x).forEach(function (k) { n[k] = 1; var i = it[k]; if (i && i.del) { delete i.del; back = true; } if (!bad[k] && ready(c, split(k)[0]) && (!i || !i.rev || i.mark !== x[k].mark || !same(i.data, x[k].data))) diff = true; });
+      var told = read(GONE, []), meant = 0; if (told.length) { told.forEach(function (k) { if (!n[k] && it[k] && !it[k].del) { it[k].del = now(); meant++; back = true; } if (seen) delete seen[k]; }); ls.removeItem(GONE); }
       if (seen) Object.keys(seen).forEach(function (k) { if (!n[k] && it[k]) gone.push(k); });
       if (gone.length && gone.length <= 2 && (rs.length || !was)) gone.filter(function (k) { var r = split(k)[0]; return r === 'me' || rs.indexOf(r) >= 0; }).forEach(function (k) { it[k].del = now(); back = true; });
-      seen = n; if (back) keep(); return diff || gone.length > 0;
+      seen = n; if (back) keep(); return diff || meant > 0 || gone.length > 0;
     };
     // for "12 of 40 photos saved"
     this.status = function () { if (!loaded || !cloud()) return { here: 0, saved: 0, bad: 0 }; var x = all(), it = mem().items, ks = Object.keys(x).filter(function (k) { return k !== 'me/original'; }); return { here: ks.length, saved: ks.filter(function (k) { return it[k] && it[k].rev && it[k].mark === x[k].mark; }).length, bad: Object.keys(bad).length }; };
@@ -158,9 +162,17 @@
       set: async function (id, rev, p) { return (await json('PATCH', 'photos?select=' + cols + '&id=eq.' + q(id) + '&rev=eq.' + rev, p, true))[0] || null; },
       upload: async function (file, type, body) { try { await call('POST', '/storage/v1/object/photos/' + file, body, { 'Content-Type': type, 'x-upsert': 'false', 'Cache-Control': 'max-age=31536000' }); } catch (e) { if (e.status !== 409 && !/duplicate|already exists/i.test(e.code + ' ' + e.message)) throw e; } },   // already there: sent before, only the answer got lost
       load: async function (file) { var r = await call('GET', '/storage/v1/object/authenticated/photos/' + file); return { type: (r.headers.get('content-type') || 'image/jpeg').split(';')[0], body: new Uint8Array(await r.arrayBuffer()) }; },
-      drop: async function (file) { try { await call('DELETE', '/storage/v1/object/photos/' + file); } catch (e) { if (e.status !== 404 && !/not.?found/i.test(e.code + ' ' + e.message)) throw e; } }
+      drop: async function (file) { try { await call('DELETE', '/storage/v1/object/photos/' + file); } catch (e) { if (e.status !== 404 && !/not.?found/i.test(e.code + ' ' + e.message)) throw e; } },
+      // for deleting the account: takes every file of this account, also ones no photo points to
+      clear: async function () {
+        for (var i = 0; i < 200; i++) {
+          var r = await call('POST', '/storage/v1/object/list/photos', JSON.stringify({ prefix: o.user, limit: 500, offset: 0, sortBy: { column: 'name', order: 'asc' } }), { 'Content-Type': 'application/json' }), names = (await r.json()).map(function (f) { return o.user + '/' + f.name; });
+          if (!names.length) return; await call('DELETE', '/storage/v1/object/photos', JSON.stringify({ prefixes: names }), { 'Content-Type': 'application/json' });
+        }
+        throw new Error('photos stay');
+      }
     };
   }
-  var out = { Photos: Photos, rest: rest_, print: print };
+  var out = { Photos: Photos, deleted: deleted, rest: rest_, print: print };
   if (typeof module !== 'undefined' && module.exports) module.exports = out; else root.keddiePhotos = out;
 })(typeof window === 'undefined' ? globalThis : window);

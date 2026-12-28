@@ -11,7 +11,7 @@ old one that has already run.
 Keys: the app only ever contains the project address and the publishable key, both are public by design. The secret key never goes into this repo.
 
 `src/cloud.js` (one level up) keeps phone and account the same. `src/account.js` signs in (Google in the web app; Apple and Google in the
-iPhone app through native/ios/App/App/KeddieSignIn.swift), starts cloud.js and shows the account sheet. Only the test tools on Home lead there.
+iPhone app through native/ios/App/App/KeddieSignIn.swift), starts cloud.js and shows the account sheet. Ways in: the first start, the account row in Settings, the test tools on Home.
 
 `test/run-sync.sh` checks cloud.js with two phones and one account against a throwaway database behind the same web interface Supabase uses.
 With `TEST=app.test.cjs APP=<built app>` it checks sign-in and saving in the app itself, with Google and Apple played by the test. Copy the
@@ -23,3 +23,18 @@ Files lie in the private bucket "photos", one folder per account; the table `pho
 one photo at a time, so scores go first. `TEST=photos.test.cjs test/run-sync.sh` checks it with two phones; the table and its rules are real there, the
 file storage is played by `test/storage-play.cjs`. Deleting an account: the app has to delete the files in its folder first (the database can't), then
 call `delete_my_account()`, which refuses while files are left. Free plan: 1 GB of files in total, about 5,000 photos at 200 KB.
+
+## Who sees what (004_privacy.sql)
+
+Other players never read a table. `see_card()`, `see_player()` and `find_player()` hand out single, named things after checking the player's choices
+(`settings.privacy`, `seenBy` of a round) and how close the viewer is: playing partner, confirmed follower, same home club, everyone signed in. The list
+`inside.privacy` equals K_PRIV in the app; `node test/privacy-list.cjs <built app>` compares the two, run it before every ship. A new element: a line in both, then
+hand it out in the functions. Following: `follow`, `unfollow`, `answer_follow`, `my_follows`; a declined request looks like an open one, and the player can ask again. `test/privacy.sql` has the checks.
+Not handed out yet: photos of a round and trophies.
+
+## Deleting the account (003_deleted_accounts.sql, account.js)
+
+Account sheet > Delete account > confirm. account.js remembers the yes (`keddie.leaving`), stops saving, empties the photo folder, then calls
+`delete_my_account()`. Interrupted (no signal, app closed): it goes on at the next start or when the signal is back. Rounds and photos stay on
+every phone; other phones are logged out within an hour. 003 refuses new photo files from a phone that is still signed in after that.
+Open: for players who came with Apple, Apple also wants the sign-in revoked over its REST API. That needs a key on a server, before the App Store.

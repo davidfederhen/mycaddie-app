@@ -15,7 +15,7 @@
 (function (root) {
   var DATA = 'mycaddie.data', MEM = 'keddie.cloud', SIGNED = 'mycaddie.signedOn', JOINED = 'mycaddie.joined';
   var HOLE = ['score', 'putts', 'fw', 'tee', 'pickup', 'src', 'saved'];   // what partners may see of a hole; everything else is private until it is named here
-  var CARD = ['start', 'par', 'total', 'hcp', 'kind', 'scoring', 'track', 'tee', 'name', 'complete', 'live', 'manual', 'verified', 'pars'];
+  var CARD = ['start', 'par', 'total', 'hcp', 'kind', 'scoring', 'track', 'tee', 'name', 'complete', 'live', 'manual', 'verified', 'pars', 'seenBy'];   // seenBy = who may see this round, if the player chose; it travels with the card, so the server never has scores without it
   // not in CARD on purpose: lastAt, importedAt. They tell the time of day, and that stays private
   var COURSE = ['course', 'courseId', 'club', 'layout'], OWN = ['id', 'date', 'teeTime', 'visibility', 'holes'];
   var LOCAL_ONLY = { rounds: 1, openBag: 1 };

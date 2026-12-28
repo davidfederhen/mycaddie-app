@@ -1,5 +1,5 @@
 /* Keddie accounts (step 1, 2026-12-28): sign in with Apple or Google, then keep the rounds and photos in the account the same as on this phone (cloud.js, photos.js).
-   Plan: https://claude.ai/artifact/XoifqbPNfS5eWwiAobyVdN. For now only the test tools on Home lead here (5 taps on the logo, "Sign in").
+   Plan: https://claude.ai/artifact/XoifqbPNfS5eWwiAobyVdN. Ways in: the first start on a new phone, the account row in Settings, and the test tools on Home.
    Without a sign-in nothing here talks to the internet and nothing changes for the player.
 
    Google, web app: the page goes to Google and comes back with ?code=…, which only this phone can exchange (PKCE).
@@ -8,7 +8,7 @@
 (function () {
   var URL_ = 'https://elldqzwzjctpetytonwq.supabase.co', KEY = 'sb_publishable_2rMJoXpTZQ-w8Y33Dr2TKw_Y-WgE8Ra';
   var GOOGLE_IPHONE = '362027451374-f6ul36evju0kq7659qd81g2dao7u9r3d.apps.googleusercontent.com';
-  var SESSION = 'keddie.session', PKCE = 'keddie.pkce', DATA = 'mycaddie.data';
+  var SESSION = 'keddie.session', FIRST = 'keddie.first', LATER = 'keddie.later', PKCE = 'keddie.pkce', LEAVING = 'keddie.leaving', DATA = 'mycaddie.data';
   var C = window.Capacitor, native = !!(C && C.isNativePlatform && C.isNativePlatform());
   var own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieSignIn') && C.Plugins && C.Plugins.KeddieSignIn;
 
@@ -19,6 +19,13 @@
   function uuid() { var b = random(16); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128; var h = Array.prototype.map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join(''); return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-'); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+  // ---------------------------------------------------------------- the first start
+  // A phone without any keddie data starts on the Sign in screen until the player signed in or tapped "Not now" (David, 2026-12-28: no forced sign-up). Everybody else starts on Home as always.
+  // This file runs before dcapp.js, which reads DC_APP.start.
+  if (!session() && !localStorage.getItem(LATER) && (localStorage.getItem(FIRST) || !localStorage.getItem(DATA)) && window.DC_APP) { localStorage.setItem(FIRST, '1'); window.DC_APP.start = 'SignIn'; }
+  function decided() { localStorage.removeItem(FIRST); localStorage.setItem(LATER, '1'); }
+  function skip() { decided(); window.DCApp.go('Main'); }
+
   // ---------------------------------------------------------------- the session
   async function auth(path, body, token) {
     var r = await fetch(URL_ + '/auth/v1/' + path, { method: 'POST', headers: Object.assign({ apikey: KEY, 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: JSON.stringify(body || {}) });
@@ -26,25 +33,25 @@
     if (!r.ok) throw Object.assign(new Error((j && (j.msg || j.error_description || j.message)) || 'http ' + r.status), { status: r.status }); return j;
   }
   // counts from when the answer came in, so a phone with a wrong clock works too
-  function store(j) { var s = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in || 3600) * 1000, user: j.user.id, email: j.user.email || '', via: (j.user.app_metadata || {}).provider || '' }; localStorage.setItem(SESSION, JSON.stringify(s)); return s; }
+  function store(j) { var s = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in || 3600) * 1000, user: j.user.id, email: j.user.email || '', via: (j.user.app_metadata || {}).provider || '' }; localStorage.setItem(SESSION, JSON.stringify(s)); decided(); return s; }
   var renewing = null;
   function token() {
     var s = session(); if (!s) return Promise.reject(Object.assign(new Error('signed out'), { status: 401 }));
     if (s.until - Date.now() > 60000) return Promise.resolve(s.access);
     if (!renewing) renewing = auth('token?grant_type=refresh_token', { refresh_token: s.refresh }).then(function (j) { var n = session(); if (!n || n.user !== s.user) throw new Error('signed out'); return store(Object.assign({ user: { id: s.user, email: s.email, app_metadata: { provider: s.via } } }, j)).access; }, function (e) {
       // only a clear "no" ends the session; no signal or a busy server doesn't. Rounds stay on the phone in every case
-      if (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408) { drop(); toast('Log in again to keep saving your rounds', 'warn'); }
+      if (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408) { var l = goodbye(s); if (l && l.sent) gone(); else { drop(); toast(l ? 'Log in again to finish deleting your account' : 'Log in again to keep saving your rounds', 'warn'); } }
       throw e;
     }).finally(function () { renewing = null; });
     return renewing;
   }
-  function drop() { localStorage.removeItem(SESSION); stop(); writeProfile(function (p) { delete p.email; delete p.authProvider; }); }
+  function drop() { localStorage.removeItem(SESSION); stop(); writeProfile(function (p) { delete p.email; delete p.authProvider; }); tell(); }
   function writeProfile(fn) { var d = read(DATA) || {}; d.profile = d.profile || {}; fn(d.profile); localStorage.setItem(DATA, JSON.stringify(d)); redraw(); }
 
   // ---------------------------------------------------------------- signing in
-  var opening = false;
+  var opening = false, home = false;   // home = opened from Settings (the screen has a back arrow then), so the player goes back there
   async function signIn(who) {
-    if (opening) return; opening = true;
+    if (opening) return; opening = true; home = !!document.querySelector('[data-screen="SignIn"] a[aria-label="Back to settings"]');
     try {
       if (own) {
         var a = who === 'apple' ? await own.apple() : await own.google({ clientId: GOOGLE_IPHONE });
@@ -52,7 +59,7 @@
         arrived(store(await auth('token?grant_type=id_token', body)), a.name);
       } else if (native) toast('Update keddie first, this version can’t sign in yet', 'warn');
       else if (who === 'google') {
-        var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)); localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now() }));
+        var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)); localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now(), home: home }));
         location.assign(URL_ + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(new URL('./', location.href.split(/[?#]/)[0]).href) + '&code_challenge=' + b64(new Uint8Array(h)) + '&code_challenge_method=s256&prompt=select_account');
       }
     } catch (e) { failed(e); }
@@ -65,21 +72,47 @@
     var q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), code = q.get('code'), err = q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error'), p = read(PKCE);
     if (!code && !err) return; history.replaceState(null, '', location.pathname); localStorage.removeItem(PKCE);
     if (!p || Date.now() - p.at > 36e5) return;   // not started here
+    home = !!p.home; if (home) ready(function () { window.DCApp.go('Settings'); });
     if (err) { if (!/denied/i.test(err + q.get('error') + h.get('error'))) ready(function () { failed(new Error(err)); }); return; }   // denied = the player pressed Cancel at Google
+    ready(function () { if (!session()) toast('Signing you in …', 'tip'); });
     auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v }).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { ready(function () { failed(e); }); });
   }
   function ready(fn) { if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) fn(); else setTimeout(function () { ready(fn); }, 100); }
   function arrived(s, name) {
+    document.querySelectorAll('[data-account-toast]').forEach(function (e) { e.remove(); });
     writeProfile(function (p) { p.email = s.email; p.authProvider = s.via; if (name && !(p.name || p.firstName || p.lastName)) { var n = String(name).trim().split(/\s+/); p.lastName = n.length > 1 ? n.pop() : ''; p.firstName = n.join(' '); p.name = (p.firstName + ' ' + p.lastName).trim(); } });
-    if (window.DCApp.activeName() === 'SignIn') window.DCApp.go('Main');
-    start(); var st = sync.status();
+    if (window.DCApp.activeName() === 'SignIn') window.DCApp.go(home ? 'Settings' : 'Main');
+    start(); if (goodbye(s)) { sure = true; setTimeout(open, 450); return; }   // deleting was interrupted and the sign-in ran out: ask again
+    var st = sync.status();
     if (!st.ok && !st.here) { sync.approve(); soon(0); }   // no rounds on this phone: nothing to ask, fetch what the account has
     setTimeout(open, 450);
   }
   function signOut() { var s = session(); drop(); close(); if (s) auth('logout?scope=local', {}, s.access).catch(function () {}); toast('Logged out. Your rounds stay on this phone'); }
 
+  // ---------------------------------------------------------------- deleting the account
+  // Photo files first (the database can't delete them and refuses while some are left), then everything else in one step. Rounds and photos on the phone stay.
+  // LEAVING remembers the yes: from then on nothing is saved any more, and an interrupted deletion goes on at the next start or when the signal is back.
+  // sent = the last step went out. If the sign-in is refused after that, the account is gone and only the answer got lost.
+  var sure = false, leaving = false, leaveErr = false;   // sure = the question is showing
+  function goodbye(s) { var l = read(LEAVING); return s && l && l.user === s.user ? l : null; }
+  async function leave() {
+    var s = session(); if (!s || leaving) return; leaving = true; leaveErr = false; sure = false;
+    if (!goodbye(s)) localStorage.setItem(LEAVING, JSON.stringify({ user: s.user })); stop(); paint(); tell();
+    try {
+      await Promise.race([Promise.all(work), new Promise(function (ok) { setTimeout(ok, 15000); })]);   // let a save that is on its way finish
+      var files = window.keddiePhotos.rest({ url: URL_, key: KEY, user: s.user, token: token });
+      for (var i = 0; ; i++) {
+        await files.clear(); var t = await token(); localStorage.setItem(LEAVING, JSON.stringify({ user: s.user, sent: true }));
+        var r = await fetch(URL_ + '/rest/v1/rpc/delete_my_account', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: '{}' }); if (r.ok) break;
+        var why_ = await r.text(); localStorage.setItem(LEAVING, JSON.stringify({ user: s.user })); if (i > 3 || !/delete_photos_first/.test(why_)) throw new Error('http ' + r.status + ' ' + why_.slice(0, 60));   // photos_first: another phone sent one meanwhile
+      }
+      leaving = false; gone();
+    } catch (e) { leaving = false; if (!session()) { close(); return; } leaveErr = true; console.warn('delete account', e); why = String(e && e.message || e).slice(0, 80); paint(); tell(); }
+  }
+  function gone() { [LEAVING, 'keddie.cloud', 'keddie.cloud.photos'].forEach(function (k) { localStorage.removeItem(k); }); leaveErr = false; drop(); close(); toast('Account deleted. Your rounds stay on this phone'); }
+
   // ---------------------------------------------------------------- keeping rounds the same
-  var sync = null, pics = null, picsOn = false, picsNext = 0, picsWait = 0, picsErr = '', picsFrom = 0, stale = false, running = false, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' };
+  var sync = null, pics = null, picsOn = false, picsNext = 0, picsWait = 0, picsErr = '', picsFrom = 0, stale = false, running = false, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' }, work = [];   // work = what is being sent right now
   function start() {
     var s = session(); if (!s || !window.keddieCloud) return; stop();
     sync = new window.keddieCloud.Sync({ ls: localStorage, user: s.user, uuid: uuid, onApply: redraw, api: window.keddieCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }) });
@@ -87,15 +120,17 @@
     pics = window.keddiePhotos && new window.keddiePhotos.Photos({ ls: localStorage, user: s.user, uuid: uuid, ready: window.keddiePics ? window.keddiePics.whenReady : null, api: window.keddiePhotos.rest({ url: URL_, key: KEY, user: s.user, token: token }),
       go: function () { return sync === me && !running && !document.hidden; },   // scores first: pauses after the current photo
       calm: function () { return !keeps() || calm(); }, onApply: function () { if (keeps()) redraw(); else stale = true; } });
-    seen = localStorage.getItem(DATA); sync.noticed(); next = 1; wait = 0; tick = setInterval(beat, 2000); beat();
+    seen = localStorage.getItem(DATA); if (goodbye(s)) return;   // the account is being deleted: nothing is saved any more
+    sync.noticed(); next = 1; wait = 0; tick = setInterval(beat, 2000); beat();
   }
   function stop() { clearInterval(tick); tick = null; sync = null; pics = null; picsOn = false; }
   // these screens hold on to the photos they read when they opened, so they are rebuilt at once
   function keeps() { return /^(RoundRecord|Profile)$/.test(window.DCApp.activeName() || ''); }
+  function track(p) { var q = p.then(function () {}, function () {}).then(function () { work.splice(work.indexOf(q), 1); }); work.push(q); return p; }
   function runPics() {
     if (!pics || picsOn || running || document.hidden) return; var mine = pics; picsOn = true; picsFrom = Date.now(); picsNext = picsFrom + 3e5;
     var showing = setInterval(paint, 500), done = function () { clearInterval(showing); if (pics !== mine) return false; picsOn = false; return true; };
-    mine.run().then(function () { if (!done()) return; picsWait = 0; picsErr = ''; if (mine.left) picsNext = 0; paint(); }, function (e) { if (!done()) return; picsErr = String(e && e.message || e).slice(0, 80); picsWait = Math.min(3e5, picsWait * 2 || 15000); picsNext = Date.now() + picsWait; paint(); });
+    track(mine.run()).then(function () { if (!done()) return; picsWait = 0; picsErr = ''; if (mine.left) picsNext = 0; paint(); }, function (e) { if (!done()) return; picsErr = String(e && e.message || e).slice(0, 80); picsWait = Math.min(3e5, picsWait * 2 || 15000); picsNext = Date.now() + picsWait; paint(); });
   }
   function soon(ms) { next = next ? Math.min(next, Date.now() + ms) : Date.now() + ms; }
   function redraw() { seen = localStorage.getItem(DATA); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) window.DCApp.refresh(); }
@@ -107,46 +142,56 @@
     if (stale && !picsOn && calm() && window.DCApp.activeName() !== 'RoundHole') { stale = false; redraw(); }   // photos came in: show them, but never in the middle of a round
     if (pics && last.at) { if (pics.look() && !picsWait) picsNext = Math.min(picsNext, picsFrom + 10000); if (!picsOn && Date.now() >= picsNext) runPics(); } }
   function run() {
-    if (!sync || !sync.status().ok) return Promise.resolve(); var mine = sync; next = Date.now() + 3e5; running = true;
+    if (!sync || !sync.status().ok || goodbye(session())) return Promise.resolve(); var mine = sync; next = Date.now() + 3e5; running = true;
     var showing = setInterval(paint, 500), done = function () { clearInterval(showing); running = false; }; paint();
-    return mine.run().then(function () { done(); if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); if (Date.now() > picsFrom + 60000 || picsLeft()) runPics(); }, function (e) {
+    return track(mine.run()).then(function () { done(); if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); if (Date.now() > picsFrom + 60000 || picsLeft()) runPics(); }, function (e) {
       done(); if (sync !== mine) return; last.error = String(e && e.message || e).slice(0, 80); wait = Math.min(3e5, wait * 2 || 15000); next = Date.now() + wait; paint();
-      if (e && e.status === 401) { var s = session(); if (s) { s.until = 0; localStorage.setItem(SESSION, JSON.stringify(s)); } }   // the server says too old: get a new one next time
+      if (e && (e.status === 401 || e.code === '23503')) { var s = session(); if (s) { s.until = 0; localStorage.setItem(SESSION, JSON.stringify(s)); } }   // too old, or the account is gone (23503, deleted on another phone): ask for a new one next time, which then says so
     });
   }
   function picsLeft() { var s = pics && pics.status(); return !!s && s.saved < s.here; }
-  window.addEventListener('online', function () { wait = 0; picsWait = 0; picsFrom = 0; if (sync) soon(0); });
-  document.addEventListener('visibilitychange', function () { if (!sync) return; if (document.hidden) { if (pics) pics.look(); if (look() || sync.status().saved < sync.status().here) run(); } else { picsFrom = 0; soon(500); } });
+  window.addEventListener('online', function () { if (leaveErr) { leave(); return; } wait = 0; picsWait = 0; picsFrom = 0; if (sync) soon(0); });
+  document.addEventListener('visibilitychange', function () { if (!sync || goodbye(session())) return; if (document.hidden) { if (pics) pics.look(); if (look() || sync.status().saved < sync.status().here) run(); } else { picsFrom = 0; soon(500); } });
 
   // ---------------------------------------------------------------- the sheet (first version, the design thread draws the final one)
-  var box = null;
-  var P = 'display:block;width:66.667%;margin:0 auto;height:52px;border:0;border-radius:26px;font:700 16px Inter,system-ui,sans-serif;cursor:pointer;', PINK = P + 'background:#F0457A;color:#FFFFFF', PLAIN = 'display:block;margin:0 auto;height:44px;padding:0 16px;border:0;background:transparent;color:#1C1714;font:600 15px Inter,system-ui,sans-serif;cursor:pointer', RED = PLAIN + ';color:#B42318';
+  var box = null, asked = false;   // asked = the player opened it, it didn't come up by itself after the sign-in
+  var P = 'display:block;width:66.667%;margin:0 auto;height:52px;border:0;border-radius:26px;font:700 16px Inter,system-ui,sans-serif;cursor:pointer;', PINK = P + 'background:#F0457A;color:#FFFFFF', PLAIN = 'display:block;margin:0 auto;height:44px;padding:0 16px;border:0;background:transparent;color:#1C1714;font:600 15px Inter,system-ui,sans-serif;cursor:pointer', RED = PLAIN + ';color:#B42318', REDP = P + 'background:#B42318;color:#FFFFFF';
   function btn(act, text, look, id) { return '<button type="button" data-act="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + ' style="' + look + '">' + esc(text) + '</button>'; }
   function p(t) { return '<p style="margin:0;font-size:15px;line-height:1.45;text-align:center;text-wrap:balance;color:#3A2E28">' + t + '</p>'; }
   function many(n) { return n + (n === 1 ? ' round' : ' rounds'); }
   function points(r) { var t = 0; (r.holes || []).forEach(function (h) { if (h && h.score > 0) t += +h.score; }); return t || r.total || '–'; }
   function bar(part) { return '<div data-bar aria-hidden="true" style="position:relative;width:66.667%;height:6px;margin:2px auto 4px;border-radius:3px;overflow:hidden;background:#EFE7DC"><div data-fill style="height:100%;border-radius:3px;background:#F0457A;transition:width .5s ease;width:' + (part < 0 ? 0 : Math.max(4, 100 * part)) + '%"></div><div class="kacc-run"></div></div>'; }
   function inside() {
-    var s = session() || {}, st = sync.status(), who = '<strong style="color:#1C1714;overflow-wrap:anywhere">' + esc(s.email) + '</strong>', o = '';
-    if (!st.ok) return ['Save your rounds?', p('You have ' + many(st.here) + ' on this phone. Save ' + (st.here === 1 ? 'it' : 'them') + ' to ' + who + ', so nothing is lost if you lose your phone.') + p('Your photos, profile, bags and settings are saved too.') + btn('yes', 'Save ' + many(st.here), PINK) + btn('close', 'Not now', PLAIN)];
+    var s = session() || {}, st = sync ? sync.status() : {}, who = '<strong style="color:#1C1714;overflow-wrap:anywhere">' + esc(s.email) + '</strong>', o = '';
+    if (leaving) return ['Deleting your account', p(who) + p('<span data-count>This takes a moment …</span>') + bar(-1), 'leaving'];
+    if (leaveErr) return ['Not deleted yet', p('Your account couldn’t be deleted completely. keddie tries again as soon as you have signal.') + btn('leave', 'Try again', REDP) + btn('close', 'Close', PLAIN)];
+    if (sure || goodbye(s)) return ['Delete your account?', p('This deletes ' + who + ' and all rounds and photos saved in it. It can’t be undone.') + p('Rounds and photos on this phone stay here.') + btn('leave', 'Delete account', REDP) + btn(goodbye(s) ? 'close' : 'stay', goodbye(s) ? 'Not now' : 'Cancel', PLAIN)];
+    if (!st.ok) return ['Save your rounds?', p('You have ' + many(st.here) + ' on this phone. Save ' + (st.here === 1 ? 'it' : 'them') + ' to ' + who + ', so nothing is lost if you lose your phone.') + p('Your photos, profile, bags and settings are saved too.') + btn('yes', 'Save ' + many(st.here), PINK) + btn('close', 'Not now', PLAIN) + (asked ? btn('out', 'Log out', PLAIN) + btn('ask', 'Delete account', RED) : '')];
     if (st.held) return ['Delete these rounds?', p(many(st.held.length) + (st.held.length === 1 ? ' is' : ' are') + ' gone from this phone but still in your account.') + btn('back', 'Bring them back', PINK) + btn('gone', 'Delete them from my account', RED)];
     var rv = sync.reviews()[0];
     if (rv) return ['Which one is right?', p(esc((rv.here.course || rv.here.club || 'This round') + ', ' + new Date(rv.here.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ' is different on this phone and in your account.') + btn('phone', 'This phone: ' + points(rv.here), PINK, rv.id) + btn('cloud', 'My account: ' + points(rv.there), P + 'background:#EFE7DC;color:#1C1714', rv.id)];
     // while saving: a bar and a count, so it never looks stuck (David, 2026-12-28, W389)
     if (running && (st.saved < st.here || !last.at)) return ['Your account', p(who) + p('<span data-count>' + (st.here ? st.saved + ' of ' + many(st.here) + ' saved' : 'Looking for your rounds …') + '</span>')
-      + bar(st.here ? st.saved / st.here : -1) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN), st.here ? 'saving' : 'looking'];
+      + bar(st.here ? st.saved / st.here : -1) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN) + btn('ask', 'Delete account', RED), st.here ? 'saving' : 'looking'];
     var ph = pics ? pics.status() : { here: 0, saved: 0, bad: 0 }, pt = ph.here + (ph.here === 1 ? ' photo' : ' photos');
-    if (picsOn && ph.saved < ph.here && st.saved >= st.here) return ['Your account', p(who) + p('<span data-count>' + ph.saved + ' of ' + pt + ' saved</span>') + bar(ph.saved / ph.here) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN), 'photos'];
-    if (ph.here && ph.saved >= ph.here && st.here && st.saved >= st.here) return ['Your account', p(who) + p((st.here === 1 ? 'Your round' : 'All ' + many(st.here)) + ' and ' + pt + ' are saved.') + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN)];
+    if (picsOn && ph.saved < ph.here && st.saved >= st.here) return ['Your account', p(who) + p('<span data-count>' + ph.saved + ' of ' + pt + ' saved</span>') + bar(ph.saved / ph.here) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN) + btn('ask', 'Delete account', RED), 'photos'];
+    if (ph.here && ph.saved >= ph.here && st.here && st.saved >= st.here) return ['Your account', p(who) + p((st.here === 1 ? 'Your round' : 'All ' + many(st.here)) + ' and ' + pt + ' are saved.') + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN) + btn('ask', 'Delete account', RED)];
     o = st.saved >= st.here ? (st.here ? (st.here === 1 ? 'Your round is saved.' : 'All ' + many(st.here) + ' are saved.') : 'No rounds yet. New ones are saved by themselves.') : st.saved + ' of ' + many(st.here) + ' saved. ' + (last.error ? 'The rest follows when you have signal.' : 'The rest follows by itself.');
     if (ph.saved < ph.here) o += ' ' + ph.saved + ' of ' + pt + ' saved' + (ph.bad ? ', ' + ph.bad + ' couldn’t be saved.' : picsErr ? ', the rest follows when you have signal.' : '.');
-    return ['Your account', p(who) + p(o) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN)];
+    return ['Your account', p(who) + p(o) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN) + btn('ask', 'Delete account', RED)];
   }
-  function paint() { if (!box) return; if (!sync) { close(); return; } var x = inside(), b = box.querySelector('[data-body]'), html = x[0] + x[1]; if (html === b._html) return; b._html = html;
+  // for the account row in Settings: null = signed out. "keddie-account" tells the screen that the line changed
+  function info() {
+    var s = session(); if (!s) return null; var st = sync && sync.status(), ph = pics ? pics.status() : { here: 0, saved: 0 }, open = st ? st.here - st.saved : 0, left = ph.here - ph.saved;
+    return { email: s.email, via: s.via, line: leaving ? 'Deleting your account …' : goodbye(s) ? 'Not deleted yet' : !st ? '' : !st.ok ? 'Your rounds aren’t saved yet' : st.held || st.review.length ? 'Needs your answer' : open > 0 ? st.saved + ' of ' + many(st.here) + ' saved' : left > 0 ? ph.saved + ' of ' + ph.here + ' photos saved' : st.here ? (st.here === 1 ? 'Your round is saved' : 'All ' + many(st.here) + ' are saved') : 'New rounds are saved by themselves' };
+  }
+  var told = '';
+  function tell() { var t = JSON.stringify(info()); if (t !== told) { told = t; window.dispatchEvent(new CustomEvent('keddie-account')); } }
+  function paint() { tell(); if (!box) return; if (!sync && !leaving && !leaveErr) { close(); return; } var x = inside(), b = box.querySelector('[data-body]'), html = x[0] + x[1]; if (html === b._html) return; b._html = html;
     if (x[2] && x[2] === b._view) { var n = document.createElement('div'); n.innerHTML = x[1]; ['[data-count]', '[data-fill]'].forEach(function (q) { var a = b.querySelector(q), z = n.querySelector(q); if (q === '[data-count]') a.textContent = z.textContent; else a.style.width = z.style.width; }); return; }   // only the count and the bar move, so the buttons stay tappable
     b._view = x[2]; b.innerHTML = '<h2 id="kacc-title" style="margin:0;text-align:center;font-size:20px;font-weight:700">' + x[0] + '</h2>' + x[1]; }
   function open() {
-    if (!session()) { window.DCApp.go('SignIn'); return; } if (!sync) start(); if (box) { paint(); return; }
+    if (!session()) { window.DCApp.go('SignIn'); return; } if (!sync && !leaving) start(); if (box) { paint(); return; }
     box = document.createElement('div'); box.setAttribute('data-account', ''); box.style.cssText = 'position:absolute;inset:0;z-index:4500;display:flex;flex-direction:column;justify-content:flex-end;font-family:Inter,system-ui,sans-serif;color:#1C1714';
     box.innerHTML = '<style>@keyframes kaccUp{from{transform:translateY(100%)}to{transform:none}}@keyframes kaccIn{from{opacity:0}to{opacity:1}}@keyframes kaccRun{from{transform:translateX(-100%)}to{transform:translateX(250%)}}.kacc-run{position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.75),transparent);animation:kaccRun 1.2s linear infinite}[data-bar]:has([data-fill][style*="width: 0%"]) .kacc-run,[data-bar]:has([data-fill][style*="width:0%"]) .kacc-run{background:#F0457A;border-radius:3px}@media (prefers-reduced-motion:reduce){.kacc-run{animation:none;display:none}[data-fill]{transition:none!important}}</style><button type="button" data-act="close" aria-label="Close" style="flex:1;margin-bottom:-28px;border:0;padding:0;background:rgba(28,23,20,0.55);animation:kaccIn .25s ease-out"></button>'
       + '<div role="dialog" aria-modal="true" aria-labelledby="kacc-title" style="min-height:40%;box-sizing:border-box;background:#FFFFFF;border-radius:28px 28px 0 0;padding:8px 24px calc(20px + env(safe-area-inset-bottom, 14px));display:flex;flex-direction:column;gap:14px;animation:kaccUp .3s cubic-bezier(0.2,0.8,0.2,1)"><div data-grab style="margin:-8px -24px -14px;padding:8px 24px 24px;display:flex;justify-content:center;touch-action:none"><div aria-hidden="true" style="width:40px;height:5px;border-radius:3px;background:#E4DBCF"></div></div><div data-body style="display:flex;flex-direction:column;gap:14px"></div></div>';
@@ -157,16 +202,19 @@
     ['pointerup', 'pointercancel'].forEach(function (t) { grab.addEventListener(t, function () { if (from == null) return; from = null; sheet.style.transition = 'transform .25s ease'; if (dy > 90) close(); else sheet.style.transform = ''; }); });
     document.getElementById('stage').appendChild(box); paint();
   }
-  function close() { if (!box) return; var b = box, s = b.querySelector('[role=dialog]'); box = null; b.style.pointerEvents = 'none'; s.style.animation = 'none'; s.style.transition = 'transform .25s ease'; b.firstElementChild.nextElementSibling.style.cssText += ';transition:opacity .25s;opacity:0'; requestAnimationFrame(function () { s.style.transform = 'translateY(100%)'; }); setTimeout(function () { b.remove(); }, 260); }
+  function close() { sure = asked = false; if (!box) return; var b = box, s = b.querySelector('[role=dialog]'); box = null; b.style.pointerEvents = 'none'; s.style.animation = 'none'; s.style.transition = 'transform .25s ease'; b.firstElementChild.nextElementSibling.style.cssText += ';transition:opacity .25s;opacity:0'; requestAnimationFrame(function () { s.style.transform = 'translateY(100%)'; }); setTimeout(function () { b.remove(); }, 260); }
   function act(a, id) {
     if (a === 'close') close(); else if (a === 'out') signOut();
+    else if (a === 'ask' || a === 'stay') { sure = a === 'ask'; paint(); }
+    else if (a === 'leave') leave();
     else if (a === 'yes') { sync.approve(); sync.noticed(); paint(); run(); }
     else if (a === 'back' || a === 'gone') { sync.release(a === 'gone'); paint(); run(); }
     else if (a === 'phone' || a === 'cloud') { sync.choose(id, a); redraw(); paint(); run(); }
   }
   // look and place of the app's toasts (list-toast-rules): top, over the header title
   function toast(text, kind) {
-    var c = kind === 'bad' ? ['#B42318', '#FFFFFF', 'M12 7v6M12 16.5v.5'] : kind === 'warn' ? ['#F2B705', '#1C1714', 'M12 7v6M12 16.5v.5'] : ['#1F6F4A', '#FFFFFF', 'M7 12.5l3.2 3.2L17 9'], t = document.createElement('div');
+    document.querySelectorAll('[data-account-toast]').forEach(function (e) { e.remove(); });
+    var c = kind === 'tip' ? ['#141815', '#FFFFFF', 'M12 11v6M12 7v.5'] : kind === 'bad' ? ['#B42318', '#FFFFFF', 'M12 7v6M12 16.5v.5'] : kind === 'warn' ? ['#F2B705', '#1C1714', 'M12 7v6M12 16.5v.5'] : ['#1F6F4A', '#FFFFFF', 'M7 12.5l3.2 3.2L17 9'], t = document.createElement('div');
     t.setAttribute('role', 'status'); t.setAttribute('data-account-toast', ''); t.style.cssText = 'position:absolute;left:20px;right:20px;top:63px;z-index:4600;display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:14px;font:600 14px/1.35 Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(28,23,20,0.28);transform:translateY(-140px);transition:transform .4s cubic-bezier(0.2,0.8,0.2,1);background:' + c[0] + ';color:' + c[1];
     t.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="' + c[2] + '"></path></svg><span>' + esc(text) + '</span>';
     document.getElementById('stage').appendChild(t); requestAnimationFrame(function () { requestAnimationFrame(function () { t.style.transform = 'none'; }); });
@@ -177,17 +225,16 @@
   // Its buttons are stand-ins on the canvas. They are caught here before the screen sees the tap. Email starts before the beta (6-digit code)
   window.addEventListener('click', function (e) {
     var b = e.target && e.target.closest && e.target.closest('[data-screen="SignIn"] a, [data-screen="SignIn"] button'); if (!b) return;
-    var n = b.getAttribute('aria-label') || b.textContent.trim(), who = n === 'Continue with Apple' ? 'apple' : n === 'Continue with Google' ? 'google' : '', mail = n === 'Sign up with email' || n === 'Log in';
-    if (!who && !mail) return; e.preventDefault(); e.stopImmediatePropagation();
-    if (who) signIn(who); else toast('Email comes later. Use ' + (own ? 'Apple or Google' : 'Google') + ' for now', 'warn');
+    var n = b.getAttribute('aria-label') || b.textContent.trim(), who = n === 'Continue with Apple' ? 'apple' : n === 'Continue with Google' ? 'google' : '';
+    if (!who) return; e.preventDefault(); e.stopImmediatePropagation(); signIn(who);
   }, true);
   if (!own) { var css = document.createElement('style'); css.textContent = '[data-screen="SignIn"] a[aria-label="Continue with Apple"]{display:none!important}'; document.head.appendChild(css); }
 
   // the test tools lie above everything and covered the sheet's buttons (David's test 27a, 2026-12-28)
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
-  window.keddieAccount = { open: open, signedIn: function () { return !!session(); }, run: run,
+  window.keddieAccount = { open: function () { asked = true; open(); }, info: info, skip: skip, signedIn: function () { return !!session(); }, run: run,
     line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '') + picsLine()) + (why ? ' signin=' + why : ''); } };
   function picsLine() { var s = pics && pics.status(); return s ? ' photos=' + s.saved + '/' + s.here + (s.bad ? ' bad=' + s.bad : '') + (picsErr ? ' err=' + picsErr : '') : ''; }
-  comingBack(); if (session()) ready(start);
+  comingBack(); if (session()) ready(goodbye(session()) ? leave : start);
 })();
