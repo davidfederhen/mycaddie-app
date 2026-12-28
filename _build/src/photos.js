@@ -162,7 +162,15 @@
       set: async function (id, rev, p) { return (await json('PATCH', 'photos?select=' + cols + '&id=eq.' + q(id) + '&rev=eq.' + rev, p, true))[0] || null; },
       upload: async function (file, type, body) { try { await call('POST', '/storage/v1/object/photos/' + file, body, { 'Content-Type': type, 'x-upsert': 'false', 'Cache-Control': 'max-age=31536000' }); } catch (e) { if (e.status !== 409 && !/duplicate|already exists/i.test(e.code + ' ' + e.message)) throw e; } },   // already there: sent before, only the answer got lost
       load: async function (file) { var r = await call('GET', '/storage/v1/object/authenticated/photos/' + file); return { type: (r.headers.get('content-type') || 'image/jpeg').split(';')[0], body: new Uint8Array(await r.arrayBuffer()) }; },
-      drop: async function (file) { try { await call('DELETE', '/storage/v1/object/photos/' + file); } catch (e) { if (e.status !== 404 && !/not.?found/i.test(e.code + ' ' + e.message)) throw e; } }
+      drop: async function (file) { try { await call('DELETE', '/storage/v1/object/photos/' + file); } catch (e) { if (e.status !== 404 && !/not.?found/i.test(e.code + ' ' + e.message)) throw e; } },
+      // for deleting the account: takes every file of this account, also ones no photo points to
+      clear: async function () {
+        for (var i = 0; i < 200; i++) {
+          var r = await call('POST', '/storage/v1/object/list/photos', JSON.stringify({ prefix: o.user, limit: 500, offset: 0, sortBy: { column: 'name', order: 'asc' } }), { 'Content-Type': 'application/json' }), names = (await r.json()).map(function (f) { return o.user + '/' + f.name; });
+          if (!names.length) return; await call('DELETE', '/storage/v1/object/photos', JSON.stringify({ prefixes: names }), { 'Content-Type': 'application/json' });
+        }
+        throw new Error('photos stay');
+      }
     };
   }
   var out = { Photos: Photos, deleted: deleted, rest: rest_, print: print };
