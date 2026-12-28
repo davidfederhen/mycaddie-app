@@ -1,7 +1,7 @@
 -- David starts a round with Tom and Eve on it; Eve is also the nosy stranger in other rounds.
 \set ON_ERROR_STOP on
 \o /dev/null
-insert into auth.users values ('00000000-0000-0000-0000-00000000000d','david'),('00000000-0000-0000-0000-00000000000a','tom'),('00000000-0000-0000-0000-00000000000e','eve');
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000d','david'),('00000000-0000-0000-0000-00000000000a','tom'),('00000000-0000-0000-0000-00000000000e','eve');
 create table public.results (n serial, ok boolean, what text); grant all on public.results to anon, authenticated; grant all on sequence public.results_n_seq to anon, authenticated;
 create table public.box (k text primary key, v text); grant all on public.box to authenticated;
 create function public.be(who text) returns void language sql as $$ select set_config('request.jwt.claim.sub', case when who = '' then '' else '00000000-0000-0000-0000-00000000000' || who end, false) $$;
