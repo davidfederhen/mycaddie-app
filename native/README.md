@@ -82,3 +82,8 @@ Settings › Features › "Lock screen scoring".
 ## Later (native plugins, each its own step)
 Geolocation (background GPS for distances), speech/microphone, push notifications, PhotoKit (camera-roll
 photos by date and place), then a native tab bar (Liquid Glass) and the Apple Watch.
+
+## Liquid Glass bars (iOS 26 or newer)
+`KeddieBars.swift` shows the tab bar and the floating switcher as Apple's own glass, over the web view. OFF until Settings > Features > "Liquid
+Glass bars" is switched on; off, on older phones and in the web app the screens draw their own bars. The mirror is the last block of
+`_build/src/dcapp.js`: it copies the open screen's bar, and takes the native one away as soon as anything lies over it. Test: flow183 (stand-in plugin).

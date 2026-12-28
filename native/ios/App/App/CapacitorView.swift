@@ -30,6 +30,9 @@ class KeddieBridgeViewController: CAPBridgeViewController {
         if #available(iOS 17.0, *) {
             bridge?.registerPluginInstance(KeddieLockPlugin())
         }
+        if #available(iOS 26.0, *) {
+            bridge?.registerPluginInstance(KeddieBarsPlugin())
+        }
     }
 
     override func viewDidLoad() {

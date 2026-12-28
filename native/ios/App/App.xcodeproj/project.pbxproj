@@ -27,6 +27,7 @@
 		9575E84D302683E2004C1ED7 /* KeddieAwake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84C302683E2004C1ED7 /* KeddieAwake.swift */; };
 		9575E84F302683E3004C1ED7 /* KeddiePhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84E302683E3004C1ED7 /* KeddiePhotos.swift */; };
 		9575E8513026B1D0004C1ED7 /* KeddieSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E8503026B1D0004C1ED7 /* KeddieSignIn.swift */; };
+		9575E8713026B1D0004C1ED7 /* KeddieBars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E8703026B1D0004C1ED7 /* KeddieBars.swift */; };
 		9575E861302683E3004C1ED7 /* KeddieAerial.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E860302683E3004C1ED7 /* KeddieAerial.swift */; };
 		BC061CC435DFDA251C60FFC5 /* KeddieCard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BD15C8039312A9EFF251680D /* KeddieCard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C6DBB598AD12DE5D15B2FC92 /* LockRound.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB90710E7C736F04C50CBD33 /* LockRound.swift */; };
@@ -79,6 +80,7 @@
 		9575E84C302683E2004C1ED7 /* KeddieAwake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieAwake.swift; sourceTree = "<group>"; };
 		9575E84E302683E3004C1ED7 /* KeddiePhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddiePhotos.swift; sourceTree = "<group>"; };
 		9575E8503026B1D0004C1ED7 /* KeddieSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieSignIn.swift; sourceTree = "<group>"; };
+		9575E8703026B1D0004C1ED7 /* KeddieBars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieBars.swift; sourceTree = "<group>"; };
 		9575E8523026B1D0004C1ED7 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		9575E860302683E3004C1ED7 /* KeddieAerial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieAerial.swift; sourceTree = "<group>"; };
 		AB90710E7C736F04C50CBD33 /* LockRound.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LockRound.swift; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 				9575E84C302683E2004C1ED7 /* KeddieAwake.swift */,
 				9575E84E302683E3004C1ED7 /* KeddiePhotos.swift */,
 				9575E8503026B1D0004C1ED7 /* KeddieSignIn.swift */,
+				9575E8703026B1D0004C1ED7 /* KeddieBars.swift */,
 				9575E8523026B1D0004C1ED7 /* App.entitlements */,
 				9575E860302683E3004C1ED7 /* KeddieAerial.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -298,6 +301,7 @@
 				9575E84D302683E2004C1ED7 /* KeddieAwake.swift in Sources */,
 				9575E84F302683E3004C1ED7 /* KeddiePhotos.swift in Sources */,
 				9575E8513026B1D0004C1ED7 /* KeddieSignIn.swift in Sources */,
+				9575E8713026B1D0004C1ED7 /* KeddieBars.swift in Sources */,
 				9575E861302683E3004C1ED7 /* KeddieAerial.swift in Sources */,
 				F0E05505F95357DCF5A12446 /* KeddieLock.swift in Sources */,
 				C6DBB598AD12DE5D15B2FC92 /* LockRound.swift in Sources */,
