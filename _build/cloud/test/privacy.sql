@@ -22,7 +22,7 @@ insert into private_parts(user_id,part,data) values (pid('d'),'homeCourse','"clu
 create function public.mk(n int, score int, priv jsonb, vis text default 'followers', seen text default null, signed boolean default true, nholes int default 18) returns void language sql as $$
   insert into rounds(id,started_by,local_id,played_on,tee_time,course) values (rid(n),pid('d'),'l'||n,date '2026-12-01'+n,'08:41','{"course":"X North","courseId":"club-x/north","club":"X","layout":"North","secretplace":1}');
   insert into cards(id,round_id,owner,keeper,signed_at,visibility,data) values (cid(n),rid(n),pid('d'),pid('d'),case when signed then now() end,vis,
-    jsonb_strip_nulls(jsonb_build_object('seenBy',seen,'hcp','18.1','name','Secretname','total',score*nholes,'par',72,'complete',signed,'tee','{"name":"Yellow","gender":"m"}'::jsonb,'later','secretlater')) || jsonb_build_object('holes',(select jsonb_agg(jsonb_build_object('score',score,'putts',2,'src','secretsrc')) from generate_series(1,nholes))));
+    jsonb_strip_nulls(jsonb_build_object('seenBy',seen,'hcp','18.1','name','Sunday Cup','total',score*nholes,'par',72,'complete',signed,'tee','{"name":"Yellow","gender":"m"}'::jsonb,'later','secretlater')) || jsonb_build_object('holes',(select jsonb_agg(jsonb_build_object('score',score,'putts',2,'src','secretsrc')) from generate_series(1,nholes))));
   insert into card_private(card_id,owner,data) values (cid(n),pid('d'),priv);
 $$;
 select mk(1,5,'{"round":{"bagId":"secretbag","partners":[{"name":"Carl"},{"name":"Secretfriend"}]},"holes":[{"note":"secretnote","shots":[1]}]}');
@@ -45,6 +45,7 @@ select t('The page says that following helps', $$(see_player(pid('d'))->>'locked
 select t('Numbers: rounds only David sees count for nothing', $$see_player(pid('d'))->>'count'='5' and see_player(pid('d'))->>'best'='54'$$);
 select t('Handicap and home club are for everyone at the start', $$see_player(pid('d'))->>'hcp'='18.4' and see_player(pid('d'))->>'home'='club-x/north'$$);
 select t('Nothing secret on the card', $$see_card(cid(4))::text !~* 'secret|08:41|gender|shots|note|bag|email|src|seenBy'$$);
+select t('The name of a round goes with it', $$see_card(cid(4))->>'name'='Sunday Cup' and see_player(pid('d'))->'rounds'->0->>'name'='Sunday Cup'$$);
 select t('Nothing secret on the page', $$see_player(pid('d'))::text !~* 'secret|08:41|gender|shots|note|bag|email|1980|src|seenBy'$$);
 select t('Found by username, also with @ and capitals', $$find_player(' @David')->>'name'='David' and find_player('nobody') is null$$);
 select be('b');
@@ -82,8 +83,9 @@ update private_parts set data='"club-x/south"' where user_id=pid('e'); set role 
 select t('Declined Eve and waiting Ben get the same answer', $$(my_follows() || see_player(pid('d')))::text=(select v from box where k='b')$$);
 reset role; update private_parts set data='"club-xy/south"' where user_id=pid('e'); set role authenticated;
 select unfollow(pid('d')); select t('Eve takes it back', $$see_player(pid('d'))->>'follow'='none' and my_follows()->'asked'='[]'$$);
-select follow(pid('d')); select t('asks again, looks normal', $$see_player(pid('d'))->>'follow'='asked'$$);
-select be('d'); select t('David isn''t asked twice', $$jsonb_array_length(my_follows()->'requests')=1 and my_follows()->'requests'->0->>'name'='Ben'$$);
+select be('d'); select t('David has only Ben''s request', $$jsonb_array_length(my_follows()->'requests')=1$$);
+select be('e'); select follow(pid('d')); select t('asks again, looks normal', $$see_player(pid('d'))->>'follow'='asked'$$);
+select be('d'); select t('David gets a new request', $$jsonb_array_length(my_follows()->'requests')=2$$); select answer_follow(pid('e'), true); select be('e'); select t('and can say yes this time', $$see_player(pid('d'))->>'follow'='following' and seen()='1,3,4,8'$$); select unfollow(pid('d'));
 select be('b'); select unfollow(pid('d')); select be('d'); select t('Ben takes his back: the request is gone', $$my_follows()->'requests'='[]'$$); select answer_follow(pid('b'), true);
 select t('and can''t be confirmed any more', $$jsonb_array_length(my_follows()->'followers')=1$$);
 select answer_follow(pid('a'), false); select be('a'); select t('David removes Anna: she sees less again', $$seen()='4'$$);

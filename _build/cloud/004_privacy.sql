@@ -2,10 +2,11 @@
 -- enforced here, so that no changed app can get around them.
 --
 --   Nobody reads another player's tables. Others only get what see_card() and see_player() hand out, and those name every single thing they give away.
---   So something new stays private until somebody adds it there. Never handed out: notes, shots, bag, the round's own name (free text), gender, time of day.
+--   So something new stays private until somebody adds it there. Never handed out: notes, shots, bag, gender, time of day. The name of a round goes with the round (David, 2026-12-29).
 --   A player without a row in "profiles" can't be found, seen or followed.
 --
--- Following is a request until the other player confirms (David, 2026-12-28). A no is never told: the asker sees "asked", for good.
+-- Following is a request until the other player confirms (David, 2026-12-28). A no is never told: the asker sees "asked". Taking it back and asking again
+-- is a new request, also after a no (David, 2026-12-29: he may change his mind).
 
 begin;
 
@@ -36,12 +37,10 @@ insert into inside.privacy values
   ('bag',      'me',       '{}');
 
 -- ---- following ----
--- wanted = the asker still wants it. A declined request keeps its row even when it is taken back, so asking again doesn't ask the player again.
 create table public.follows (
   follower   uuid not null references auth.users (id) on delete cascade,
   player     uuid not null references auth.users (id) on delete cascade,
   state      text not null default 'asked' check (state in ('asked', 'confirmed', 'declined')),
-  wanted     boolean not null default true,
   created_at timestamptz not null default now(),
   primary key (follower, player),
   check (follower <> player)
@@ -92,7 +91,7 @@ create function inside.person(u uuid) returns jsonb language sql stable set sear
   select jsonb_build_object('id', p.id, 'handle', p.handle, 'name', p.name) from public.profiles p where p.id = u
 $$;
 create function inside.follow_state(viewer uuid, target uuid) returns text language sql stable set search_path = '' as $$
-  select coalesce((select case when f.state = 'confirmed' then 'following' when f.wanted then 'asked' end from public.follows f where f.follower = viewer and f.player = target), 'none')
+  select coalesce((select case when f.state = 'confirmed' then 'following' else 'asked' end from public.follows f where f.follower = viewer and f.player = target), 'none')
 $$;
 
 -- ---- a scorecard ----
@@ -111,7 +110,7 @@ begin
     'holes', case when jsonb_typeof(c.data -> 'holes') = 'array' then (select coalesce(jsonb_agg(case when jsonb_typeof(h) = 'object' then
         (select coalesce(jsonb_object_agg(k, h -> k), '{}') from unnest(array['score', 'pickup', 'putts', 'fw']) k where h ? k) end order by n), '[]')
       from jsonb_array_elements(c.data -> 'holes') with ordinality q (h, n)) end)
-    || (select coalesce(jsonb_object_agg(k, c.data -> k), '{}') from unnest(array['start', 'par', 'pars', 'total', 'kind', 'scoring', 'complete']) k where c.data ? k);
+    || (select coalesce(jsonb_object_agg(k, c.data -> k), '{}') from unnest(array['name', 'start', 'par', 'pars', 'total', 'kind', 'scoring', 'complete']) k where c.data ? k);
   if inside.wide(inside.choice(c.owner, 'hcp')) >= near and c.data ? 'hcp' then out := out || jsonb_build_object('hcp', c.data -> 'hcp'); end if;
   if near <= 1 then out := out || jsonb_build_object('teeTime', r.tee_time); end if;
   -- partners by name only if the viewer may see that partner's own round, otherwise "Guest" (name null)
@@ -143,7 +142,7 @@ begin
       where c.owner = see_player.player and c.deleted_at is null and c.signed_at is not null and inside.round_for(c) <> 'me') q);
   end if;
   out := out || jsonb_build_object('rounds', coalesce((select jsonb_agg(q.x order by q.d desc) from (
-    select r.played_on as d, jsonb_build_object('id', c.id, 'day', r.played_on, 'total', c.data -> 'total', 'par', c.data -> 'par', 'holes', case when jsonb_typeof(c.data -> 'holes') = 'array' then jsonb_array_length(c.data -> 'holes') end,
+    select r.played_on as d, jsonb_build_object('id', c.id, 'day', r.played_on, 'name', c.data -> 'name', 'total', c.data -> 'total', 'par', c.data -> 'par', 'holes', case when jsonb_typeof(c.data -> 'holes') = 'array' then jsonb_array_length(c.data -> 'holes') end,
       'course', r.course -> 'course', 'courseId', r.course -> 'courseId', 'club', r.course -> 'club', 'layout', r.course -> 'layout') as x
     from public.cards c join public.rounds r on r.id = c.round_id where c.owner = see_player.player and c.signed_at is not null and inside.sees_round(me, c) order by r.played_on desc limit 50) q), '[]'));
   if near = 0 or inside.choice(player, 'places') <> 'me' then
@@ -164,18 +163,15 @@ begin
   if me is null then raise exception 'sign_in_first'; end if;
   if not exists (select 1 from public.profiles p where p.id = me) then raise exception 'profile_first'; end if;   -- the player must see who asks
   if me = follow.player or not exists (select 1 from public.profiles p where p.id = follow.player) then raise exception 'no_such_player'; end if;
-  insert into public.follows as f (follower, player) values (me, follow.player) on conflict on constraint follows_pkey do update set wanted = true;
+  insert into public.follows (follower, player) values (me, follow.player) on conflict on constraint follows_pkey do nothing;
 end $$;
-create function public.unfollow(player uuid) returns void language plpgsql security definer set search_path = '' as $$
-declare me uuid := auth.uid();
-begin
-  update public.follows f set wanted = false where f.follower = me and f.player = unfollow.player and f.state = 'declined';
-  delete from public.follows f where f.follower = me and f.player = unfollow.player and f.state <> 'declined';
-end $$;
+create function public.unfollow(player uuid) returns void language sql security definer set search_path = '' as $$
+  delete from public.follows f where f.follower = auth.uid() and f.player = unfollow.player
+$$;
 -- yes = confirm; no = decline, or stop somebody who follows already
 create function public.answer_follow(follower uuid, yes boolean) returns void language plpgsql security definer set search_path = '' as $$
 begin
-  update public.follows f set state = case when yes then 'confirmed' else 'declined' end where f.follower = answer_follow.follower and f.player = auth.uid() and f.wanted;
+  update public.follows f set state = case when yes then 'confirmed' else 'declined' end where f.follower = answer_follow.follower and f.player = auth.uid();
 end $$;
 -- requests = waiting for my answer. asked = I'm waiting, or was declined: the same on purpose. Sorted by name, so the order tells nothing either
 create function public.my_follows() returns jsonb language sql stable security definer set search_path = '' as $$
@@ -183,7 +179,7 @@ create function public.my_follows() returns jsonb language sql stable security d
     'requests',  coalesce(jsonb_agg(inside.person(f.follower) order by f.created_at desc) filter (where f.player = m.id and f.state = 'asked'), '[]'),
     'followers', coalesce(jsonb_agg(inside.person(f.follower) order by a.handle) filter (where f.player = m.id and f.state = 'confirmed'), '[]'),
     'following', coalesce(jsonb_agg(inside.person(f.player) order by b.handle) filter (where f.follower = m.id and f.state = 'confirmed'), '[]'),
-    'asked',     coalesce(jsonb_agg(inside.person(f.player) order by b.handle) filter (where f.follower = m.id and f.state <> 'confirmed' and f.wanted), '[]'))
+    'asked',     coalesce(jsonb_agg(inside.person(f.player) order by b.handle) filter (where f.follower = m.id and f.state <> 'confirmed'), '[]'))
   from (select auth.uid() as id) m left join public.follows f on m.id in (f.follower, f.player) left join public.profiles a on a.id = f.follower left join public.profiles b on b.id = f.player
 $$;
 

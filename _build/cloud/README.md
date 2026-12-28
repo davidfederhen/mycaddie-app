@@ -29,7 +29,7 @@ call `delete_my_account()`, which refuses while files are left. Free plan: 1 GB 
 Other players never read a table. `see_card()`, `see_player()` and `find_player()` hand out single, named things after checking the player's choices
 (`settings.privacy`, `seenBy` of a round) and how close the viewer is: playing partner, confirmed follower, same home club, everyone signed in. The list
 `inside.privacy` equals K_PRIV in the app; `node test/privacy-list.cjs <built app>` compares the two, run it before every ship. A new element: a line in both, then
-hand it out in the functions. Following: `follow`, `unfollow`, `answer_follow`, `my_follows`; a declined request looks like an open one. `test/privacy.sql` has the checks.
+hand it out in the functions. Following: `follow`, `unfollow`, `answer_follow`, `my_follows`; a declined request looks like an open one, and the player can ask again. `test/privacy.sql` has the checks.
 Not handed out yet: photos of a round and trophies.
 
 ## Deleting the account (003_deleted_accounts.sql, account.js)
