@@ -73,11 +73,12 @@
     if (!code && !err) return; history.replaceState(null, '', location.pathname); localStorage.removeItem(PKCE);
     if (!p || Date.now() - p.at > 36e5) return;   // not started here
     if (err) { if (!/denied/i.test(err + q.get('error') + h.get('error'))) ready(function () { failed(new Error(err)); }); return; }   // denied = the player pressed Cancel at Google
-    if (window.DC_APP.start === 'SignIn') ready(function () { if (window.DCApp.activeName() === 'SignIn' && !session()) toast('Signing you in …'); });
+    if (window.DC_APP.start === 'SignIn') ready(function () { if (window.DCApp.activeName() === 'SignIn' && !session()) toast('Signing you in …', 'tip'); });
     auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v }).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { ready(function () { failed(e); }); });
   }
   function ready(fn) { if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) fn(); else setTimeout(function () { ready(fn); }, 100); }
   function arrived(s, name) {
+    document.querySelectorAll('[data-account-toast]').forEach(function (e) { e.remove(); });
     writeProfile(function (p) { p.email = s.email; p.authProvider = s.via; if (name && !(p.name || p.firstName || p.lastName)) { var n = String(name).trim().split(/\s+/); p.lastName = n.length > 1 ? n.pop() : ''; p.firstName = n.join(' '); p.name = (p.firstName + ' ' + p.lastName).trim(); } });
     if (window.DCApp.activeName() === 'SignIn') window.DCApp.go('Main');
     start(); var st = sync.status();
@@ -181,7 +182,8 @@
   }
   // look and place of the app's toasts (list-toast-rules): top, over the header title
   function toast(text, kind) {
-    var c = kind === 'bad' ? ['#B42318', '#FFFFFF', 'M12 7v6M12 16.5v.5'] : kind === 'warn' ? ['#F2B705', '#1C1714', 'M12 7v6M12 16.5v.5'] : ['#1F6F4A', '#FFFFFF', 'M7 12.5l3.2 3.2L17 9'], t = document.createElement('div');
+    document.querySelectorAll('[data-account-toast]').forEach(function (e) { e.remove(); });
+    var c = kind === 'tip' ? ['#141815', '#FFFFFF', 'M12 11v6M12 7v.5'] : kind === 'bad' ? ['#B42318', '#FFFFFF', 'M12 7v6M12 16.5v.5'] : kind === 'warn' ? ['#F2B705', '#1C1714', 'M12 7v6M12 16.5v.5'] : ['#1F6F4A', '#FFFFFF', 'M7 12.5l3.2 3.2L17 9'], t = document.createElement('div');
     t.setAttribute('role', 'status'); t.setAttribute('data-account-toast', ''); t.style.cssText = 'position:absolute;left:20px;right:20px;top:63px;z-index:4600;display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:14px;font:600 14px/1.35 Inter,system-ui,sans-serif;box-shadow:0 8px 24px rgba(28,23,20,0.28);transform:translateY(-140px);transition:transform .4s cubic-bezier(0.2,0.8,0.2,1);background:' + c[0] + ';color:' + c[1];
     t.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="' + c[2] + '"></path></svg><span>' + esc(text) + '</span>';
     document.getElementById('stage').appendChild(t); requestAnimationFrame(function () { requestAnimationFrame(function () { t.style.transform = 'none'; }); });
