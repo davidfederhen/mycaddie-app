@@ -3,8 +3,8 @@
 // Safety: a new version only takes over once ALL its core files are saved; if that fails (slow or half-finished
 // deploy), the old version stays in charge with its files. A slow network never gives a blank screen: after 4 s we
 // use a saved copy if there is one, otherwise we keep waiting for the network.
-const CACHE = 'mycaddie-423844e13c7f';
-const CORE = ['./', 'index.html', 'react.min.js', 'react-dom.min.js', 'screens.js', 'cloud.js', 'account.js', 'dcapp.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'].concat(["assets/7538f15990ee20b8e5233c881e1776da.webp", "assets/d85f9fec01422f241a7cb4eb3b6c724a.webp"]); // __IMAGES__ = canvas pictures (club logos), filled in by build.py
+const CACHE = 'mycaddie-a1e50c9eba6a';
+const CORE = ['./', 'index.html', 'react.min.js', 'react-dom.min.js', 'screens.js', 'cloud.js', 'photos.js', 'account.js', 'dcapp.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'].concat(["assets/7538f15990ee20b8e5233c881e1776da.webp", "assets/d85f9fec01422f241a7cb4eb3b6c724a.webp"]); // __IMAGES__ = canvas pictures (club logos), filled in by build.py
 // DATA = course list, places and hole maps (filled in by build.py): needed on the course without signal, also right after an update.
 // They live in their own cache that survives new builds. A changed file always gets a new name, so a saved copy is never out of date.
 const DATA = ["assets/5eee03a0ee67a598689ee620343c9ab9.json", "assets/8cf9650b2c52e112aaa6427f9cb4a14f.json", "assets/e072978d79beb8f8276d9c7f630273b9.json", "assets/e40f1eb4a9be1bc3006a2c439605a52f.json", "assets/f20ecc64feea42eee50df4eb509cd195.json"], DATA_CACHE = 'keddie-data';

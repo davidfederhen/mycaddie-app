@@ -4,7 +4,7 @@
 // deploy), the old version stays in charge with its files. A slow network never gives a blank screen: after 4 s we
 // use a saved copy if there is one, otherwise we keep waiting for the network.
 const CACHE = 'mycaddie-__VERSION__';
-const CORE = ['./', 'index.html', 'react.min.js', 'react-dom.min.js', 'screens.js', 'cloud.js', 'account.js', 'dcapp.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'].concat(__IMAGES__); // __IMAGES__ = canvas pictures (club logos), filled in by build.py
+const CORE = ['./', 'index.html', 'react.min.js', 'react-dom.min.js', 'screens.js', 'cloud.js', 'photos.js', 'account.js', 'dcapp.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'].concat(__IMAGES__); // __IMAGES__ = canvas pictures (club logos), filled in by build.py
 // DATA = course list, places and hole maps (filled in by build.py): needed on the course without signal, also right after an update.
 // They live in their own cache that survives new builds. A changed file always gets a new name, so a saved copy is never out of date.
 const DATA = __DATA__, DATA_CACHE = 'keddie-data';
