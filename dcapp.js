@@ -747,7 +747,7 @@
     var plain = !onHome && ['SignIn', 'CreateAccount', 'Legal'].indexOf(stack[stack.length - 1].name) >= 0;
     [dbg, document.getElementById('dcrt'), document.getElementById('dcfx')].forEach(function (b) { if (b) b.style.display = plain ? 'none' : ''; });
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddiePhotoStatus ? ' ' + window.keddiePhotoStatus() : '') + (window.keddieAerialStatus ? ' ' + window.keddieAerialStatus() : '') + (window.keddieAccount ? ' ' + window.keddieAccount.line() : '') + '\n' + window.keddiePics.status() + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddiePhotoStatus ? ' ' + window.keddiePhotoStatus() : '') + (window.keddieAerialStatus ? ' ' + window.keddieAerialStatus() : '') + (window.keddieBarsStatus ? ' ' + window.keddieBarsStatus() : '') + (window.keddieAccount ? ' ' + window.keddieAccount.line() : '') + '\n' + window.keddiePics.status() + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -1610,4 +1610,213 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
     have.forEach(function (x) { free(x.made); }); have.clear();
     return Promise.resolve(own.end()).then(function () {}, function () {});
   };
+})();
+
+// ==== APPLE'S OWN GLASS BARS (David, 2026-12-28, W435) ================================================================
+// iPhone app on iOS 26 or newer only (plugin KeddieBars in native/), and only while Settings > Features > "Liquid Glass bars" is on.
+// Off, on older phones and in the web app nothing here runs: the screens' own tab bar and switcher show, exactly as before.
+// The screens stay the only source: this mirrors the open screen's [data-fold-dock] (place, words, icons, what is selected, folded or not) into
+// native bars lying over the web view, and a native pick clicks the matching web button. The web bar is only made see-through (opacity) while the
+// native one shows, so a point test still tells whether something lies over it. As soon as anything does (a sheet, question or screen sliding in),
+// with the keyboard up, or on a screen without a tab bar, the native bars go and the web bar is back, underneath whatever opened.
+(function () {
+  var C = window.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieBars') && C.Plugins && C.Plugins.KeddieBars;
+  if (!own) return;
+  var root = document.documentElement, FLAG = 'data-native-bars', SCALE = 3;
+  var on = false, shown = false, last = '', seq = 0, until = 0, frame = 0, watch = null, lastPaint = 0, model = null, why = 'off', picks = 0;
+  var pics = new Map(), sources = new Map(), nextId = 1, atRest = new Map();   // pics: what a picture shows -> { id, data, sent }
+  window.keddieBarsStatus = function () { return 'glass=' + (!on ? 'off' : shown ? 'on' : 'waiting(' + why + ')') + ' picks=' + picks; };
+  var css = document.createElement('style');
+  css.textContent = 'html[' + FLAG + '] [data-fold-dock],html[' + FLAG + '] nav[data-k-glass]{opacity:0!important}';
+
+  function wanted() { try { return ((JSON.parse(localStorage.getItem('mycaddie.data') || '{}').settings || {}).features || {}).liquidGlass === true; } catch (e) { return false; } }
+  function $(el, q) { return Array.prototype.slice.call(el.querySelectorAll(q)); }
+  function r1(n) { return Math.round(n * 2) / 2; }
+
+  // ---- Pictures: an item's icon, words, dot or photo as a list of things to draw, then drawn once on a canvas
+  function rgbLight(c) { var m = (c || '').match(/[\d.]+/g); return !!m && (m[0] * 0.3 + m[1] * 0.59 + m[2] * 0.11) > 150; }
+  function token(el, name) {   // a token's real colour: read back from an element, whatever way it is written
+    var p = document.createElement('span'); p.style.cssText = 'display:none;color:var(' + name + ')'; el.appendChild(p);
+    var c = getComputedStyle(p).color; p.remove(); return c;
+  }
+  function clear(c) { return !c || c === 'transparent' || /,\s*0\)$/.test(c); }
+  function svgSource(svg, fg, ball, flag) {
+    var copy = svg.cloneNode(true), a = [svg].concat($(svg, '*')), b = [copy].concat($(copy, '*'));
+    a.forEach(function (n, i) {
+      var cs = getComputedStyle(n), raw = n.getAttribute('style') || '', fill = cs.fill, stroke = cs.stroke;
+      if (/--k-on-accent/.test(raw)) fill = flag || fill; else if (/--k-(accent|spark)\b/.test(raw)) fill = ball || fill;
+      else { if (fill === fg.from) fill = fg.to; if (stroke === fg.from) stroke = fg.to; }
+      b[i].removeAttribute('style'); b[i].setAttribute('fill', fill); b[i].setAttribute('stroke', stroke);
+    });
+    copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+  }
+  // look: { fg: { from, to }, ball, flag, weight }. Places are relative to the item's middle, so a picture stays the same while the bar changes width
+  function drawing(item, look) {
+    var box = item.getBoundingClientRect(), k = item.offsetWidth ? box.width / item.offsetWidth : 1, ops = [];
+    if (!k || !box.width) return null;
+    var mx = box.left + box.width / 2, my = box.top + box.height / 2;
+    function put(op, r) { op.x = r1((r.left - mx) / k); op.y = r1((r.top - my) / k); op.w = r1(r.width / k); op.h = r1(r.height / k); ops.push(op); }
+    function tint(c) { return c === look.fg.from ? look.fg.to : c; }
+    (function walk(el, clip) {
+      Array.prototype.forEach.call(el.childNodes, function (n) {
+        if (n.nodeType === 3) {
+          if (!n.data.trim()) return;
+          var range = document.createRange(); range.selectNodeContents(n); var cs = getComputedStyle(el);
+          put({ t: 'text', s: n.data.trim().replace(/\s+/g, ' '), font: (el === item && look.weight || cs.fontWeight) + ' ' + cs.fontSize + ' ' + cs.fontFamily, c: tint(cs.color), ls: cs.letterSpacing }, range.getBoundingClientRect());
+          return;
+        }
+        if (n.nodeType !== 1) return;
+        var s = getComputedStyle(n), r = n.getBoundingClientRect(); if (s.display === 'none' || !r.width) return;
+        if (n.tagName.toLowerCase() === 'svg') { put({ t: 'pic', src: svgSource(n, look.fg, look.ball, look.flag) }, r); return; }
+        if (n.tagName === 'IMG') { if (n.src) put({ t: 'pic', src: n.src, r: clip, cover: 1 }, r); return; }
+        var rad = Math.min(parseFloat(s.borderTopLeftRadius) || 0, r.width / k / 2), ring = /(rgba?\([^)]*\)) 0px 0px 0px ([\d.]+)px/.exec(s.boxShadow), bw = parseFloat(s.borderTopWidth) || 0;
+        if (!clear(s.backgroundColor) || ring || bw) put({ t: 'box', r: rad, bg: clear(s.backgroundColor) ? '' : s.backgroundColor, bw: bw, bc: s.borderTopColor, rw: ring ? +ring[2] : 0, rc: ring ? tint(ring[1]) : '' }, r);
+        walk(n, s.overflow === 'hidden' ? rad : clip);
+      });
+    })(item, 0);
+    return ops;
+  }
+  function source(src) {   // a loaded picture, or null while it loads
+    var it = sources.get(src); if (it) return it.ok ? it.img : null;
+    it = { img: new Image(), ok: false }; sources.set(src, it);
+    it.img.onload = function () { it.ok = true; kick(); };
+    it.img.src = src; return null;
+  }
+  function picture(ops, wide) {   // -> { id, data, sent, w } or null while something still loads
+    if (!ops) return null;
+    var key = JSON.stringify(ops), have = pics.get(key); if (have) return have;
+    var imgs = ops.map(function (o) { return o.t === 'pic' ? source(o.src) : true; });
+    if (imgs.indexOf(null) >= 0) return null;
+    var hw = 1, hh = 1; ops.forEach(function (o) { var m = o.rw || 0; hw = Math.max(hw, m - o.x, o.x + o.w + m); hh = Math.max(hh, m - o.y, o.y + o.h + m); });
+    var fit = Math.min(1, wide / (2 * hw)), cv = document.createElement('canvas'); cv.width = Math.ceil(2 * hw * fit * SCALE); cv.height = Math.ceil(2 * hh * fit * SCALE);
+    var c = cv.getContext('2d'); c.translate(cv.width / 2, cv.height / 2); c.scale(SCALE * fit, SCALE * fit);
+    function round(x, y, w, h, r) { r = Math.max(0, Math.min(r, w / 2, h / 2)); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+    ops.forEach(function (o, i) {
+      if (o.t === 'text') {
+        c.font = o.font; c.fillStyle = o.c; c.textBaseline = 'alphabetic'; c.textAlign = 'center'; if ('letterSpacing' in c) c.letterSpacing = o.ls === 'normal' ? '0px' : o.ls;
+        var m = c.measureText(o.s), up = m.fontBoundingBoxAscent || o.h * 0.78, down = m.fontBoundingBoxDescent || o.h * 0.22;
+        c.fillText(o.s, o.x + o.w / 2, o.y + (o.h - up - down) / 2 + up); return;
+      }
+      if (o.t === 'pic') {
+        c.save(); if (o.r) { round(o.x, o.y, o.w, o.h, o.r); c.clip(); }
+        if (o.cover) { var im = imgs[i], z = Math.max(o.w / im.naturalWidth, o.h / im.naturalHeight), w = im.naturalWidth * z, h = im.naturalHeight * z; c.beginPath(); c.rect(o.x, o.y, o.w, o.h); c.clip(); c.drawImage(im, o.x + (o.w - w) / 2, o.y + (o.h - h) / 2, w, h); }
+        else c.drawImage(imgs[i], o.x, o.y, o.w, o.h);
+        c.restore(); return;
+      }
+      if (o.rw) { c.strokeStyle = o.rc; c.lineWidth = o.rw; round(o.x - o.rw / 2, o.y - o.rw / 2, o.w + o.rw, o.h + o.rw, o.r + o.rw / 2); c.stroke(); }
+      if (o.bg) { c.fillStyle = o.bg; round(o.x, o.y, o.w, o.h, o.r); c.fill(); }
+      if (o.bw) { c.strokeStyle = o.bc; c.lineWidth = o.bw; round(o.x + o.bw / 2, o.y + o.bw / 2, o.w - o.bw, o.h - o.bw, o.r - o.bw / 2); c.stroke(); }
+    });
+    var made = { id: 'p' + nextId++, data: cv.toDataURL('image/png').split(',')[1], sent: false };
+    if (pics.size > 120) pics.forEach(function (x, k) { if (pics.size > 80 && !x.live) pics.delete(k); });
+    pics.set(key, made); return made;
+  }
+
+  // ---- The open screen's bars
+  function parts() {
+    var A = window.DCApp, name = A && A.activeName(), layer = name && A.layerOf(name); if (!layer) return null;
+    var nav = layer.querySelector('nav[data-k-glass]'); if (!nav) return null;
+    var dock = nav.closest('[data-fold-dock]') || nav, tabs = dock === nav ? null : dock.querySelector('[role="tablist"][data-k-glass]');
+    return { layer: layer, dock: dock, nav: nav, tabs: tabs, fold: dock === nav ? null : dock.querySelector(':scope > button[data-fold]'), play: dock === nav ? null : dock.querySelector(':scope > a[data-fold]') };
+  }
+  function idOf(el) { return el.getAttribute('href') || el.getAttribute('aria-label') || el.textContent.trim(); }
+  function nameOf(el) { var c = el.cloneNode(true); $(c, '[aria-hidden="true"]').forEach(function (n) { n.remove(); }); return el.getAttribute('aria-label') || c.textContent.trim(); }
+  function isOn(el) { return el.getAttribute('aria-current') === 'page' || el.getAttribute('aria-selected') === 'true'; }
+  // Where a part is heading, not where its fold animation has got to
+  function place(el, d) {
+    var s = el.style, h = parseFloat(s.height), w = parseFloat(s.width), l = parseFloat(s.left), r = parseFloat(s.right), b = parseFloat(s.bottom) || 0;
+    if (isNaN(w)) w = d.width - (l || 0) - (r || 0);
+    return { x: r1(d.left + (isNaN(l) ? d.width - (r || 0) - w : l)), y: r1(d.top + d.height - b - h), w: r1(w), h: r1(h) };
+  }
+  // Pictures are only made of a bar standing still and unfolded. While it folds, the native bar keeps those: Apple's control puts a picture that
+  // changes during the animation in the wrong place until the animation ends (David's recording, 28c). The folded bar shows the same words, 13px.
+  function build(p) {
+    var d = p.dock.getBoundingClientRect(), folded = !!p.fold && p.fold.style.opacity === '1', wait = false, used = [];
+    var text = token(p.nav, '--k-text'), deep = rgbLight(text) ? '#FFA3C1' : token(p.nav, '--k-spark-deep'), spark = token(p.nav, '--k-spark'), accent = token(p.nav, '--k-accent'), flag = token(p.nav, '--k-on-accent');
+    function pic(el, look, wide) { var m = picture(drawing(el, look), wide); if (!m) { wait = true; return ''; } used.push(m); return m.id; }
+    function bar(el, id, frame, visible) {
+      var items = $(el, '[data-scrub]'), wide = (frame.w - 4) / Math.max(1, items.length) - 8, box = el.getBoundingClientRect();
+      var still = !folded && Math.abs(box.width - frame.w) < 0.6 && Math.abs(box.height - frame.h) < 0.6;
+      return { id: id, x: frame.x, y: frame.y, w: frame.w, h: frame.h, visible: visible, selected: items.findIndex(isOn), items: items.map(function (it) {
+        var from = getComputedStyle(it).color, isNav = id === 'nav', side = function (sel) { return { fg: { from: from, to: sel ? deep : text }, ball: sel ? spark : accent, flag: sel ? '#FFFFFF' : flag, weight: isNav ? (sel ? '700' : '600') : '' }; };
+        var key = [id, idOf(it), it.getAttribute('aria-label'), it.textContent, text, deep, $(it, 'img').map(function (n) { return n.src; })].join('|'), kept = atRest.get(key), sel = isOn(it);
+        if (kept && (!still || kept.sel === sel && kept.wide === wide)) { used.push(kept.off, kept.on); return { id: idOf(it), label: nameOf(it), off: kept.off.id, on: kept.on.id }; }
+        var made = { id: idOf(it), label: nameOf(it), off: pic(it, side(false), wide), on: pic(it, side(true), wide) };
+        if (still && made.off && made.on) { if (atRest.size > 40) atRest.clear(); atRest.set(key, { sel: sel, wide: wide, off: used[used.length - 2], on: used[used.length - 1] }); }
+        return made;
+      }) };
+    }
+    function circle(el, id) { var f = place(el, d), c = getComputedStyle(el).color; return { id: id, label: el.getAttribute('aria-label') || '', x: f.x, y: f.y, w: f.w, h: f.h, visible: folded, pic: pic(el, { fg: { from: c, to: c } }, f.w) }; }
+    var m = { dark: rgbLight(text), bars: [bar(p.nav, 'nav', p.dock === p.nav ? { x: r1(d.left), y: r1(d.top), w: r1(d.width), h: r1(d.height) } : place(p.nav.parentNode, d), !folded)], circles: [] };
+    if (p.tabs) m.bars.push(bar(p.tabs, 'tabs', place(p.tabs.parentNode, d), true));
+    if (p.fold) m.circles.push(circle(p.fold, 'fold')); if (p.play) m.circles.push(circle(p.play, 'play'));
+    if (wait) return null;
+    m.used = used; return m;
+  }
+  function blocked(p) {
+    var st = document.getElementById('stage');
+    if (document.body.classList.contains('turnup') || st.classList.contains('land')) return 'turned';
+    if (st.classList.contains('kb')) return 'keyboard';
+    var s = st.getBoundingClientRect(), l = p.layer.getBoundingClientRect(); if (Math.abs(l.left - s.left) > 1 || Math.abs(l.top - s.top) > 1) return 'moving';
+    if ($(p.layer, '[aria-modal="true"]').some(function (m) { return m.getClientRects().length && getComputedStyle(m).visibility !== 'hidden'; })) return 'dialog';
+    var d = p.dock.getBoundingClientRect(); if (!d.width || d.bottom > window.innerHeight + 1) return 'no bar';
+    var pts = [[0.02, 0.5], [0.25, 0.5], [0.5, 0.5], [0.75, 0.5], [0.98, 0.5]].map(function (q) { return [d.left + d.width * q[0], d.top + d.height * q[1]]; });
+    if (p.tabs) { var t = p.tabs.getBoundingClientRect(); [0.06, 0.5, 0.94].forEach(function (q) { pts.push([t.left + t.width * q, t.top + t.height / 2]); }); }
+    var inside = 0, over = pts.some(function (q) { var h = document.elementFromPoint(q[0], q[1]); if (h && p.dock.contains(h)) { inside++; return false; } return !(h && h.contains(p.dock)) && !under(h, p); });
+    return over || !inside ? 'covered' : '';
+  }
+  // The gaps beside the folded row show the page itself, which is below the bar: only something ABOVE it counts as covering
+  function under(h, p) {
+    if (!h || !p.layer.contains(h)) return false;
+    var top = p.dock; while (top.parentNode && !top.parentNode.contains(h)) top = top.parentNode;   // the branch with the bar, and the branch with the hit
+    var other = h; while (other.parentNode && other.parentNode !== top.parentNode) other = other.parentNode;
+    var a = +getComputedStyle(other).zIndex || 0, b = +getComputedStyle(top).zIndex || 0;
+    return a < b || (a === b && !!(other.compareDocumentPosition(top) & 4));
+  }
+
+  // ---- Keeping up
+  function hide(reason) {
+    why = reason; model = null; if (!shown && !last) return;
+    seq++; shown = false; last = ''; root.removeAttribute(FLAG);
+    own.hide({}).catch(function () {});
+  }
+  function check() {
+    var p = parts(); if (!p) return hide('no bar');
+    var b = blocked(p); if (b) return hide(b);
+    if (Date.now() - lastPaint > 60 || !model || model.dock !== p.dock) { lastPaint = Date.now(); var m = build(p); if (!m) return; model = m; m.dock = p.dock; }
+    var plain = JSON.stringify({ dark: model.dark, bars: model.bars, circles: model.circles });
+    if (plain === last) return;
+    last = plain; var fresh = model.used.filter(function (x) { return !x.sent; }), images = {}, mine = ++seq;
+    pics.forEach(function (x) { x.live = false; }); model.used.forEach(function (x) { x.live = true; });
+    fresh.forEach(function (x) { images[x.id] = x.data; x.sent = true; });
+    own.show({ state: plain, images: images }).then(function () { if (mine === seq && on) { shown = true; why = ''; root.setAttribute(FLAG, ''); } }, function (e) {
+      fresh.forEach(function (x) { x.sent = false; }); if (mine === seq) hide(String(e && e.message || 'refused').slice(0, 40));
+    });
+  }
+  function tick() { frame = 0; if (!on) return; check(); watch.takeRecords(); if (Date.now() < until) frame = requestAnimationFrame(tick); }
+  function kick() { until = Date.now() + 700; if (on && !frame) frame = requestAnimationFrame(tick); }
+  // takeRecords: our own reading (token) touches the page for a moment, which must not wake us again
+  function changed() { if (on) { until = Date.now() + 700; check(); watch.takeRecords(); if (!frame) frame = requestAnimationFrame(tick); } }   // at once: the sheet and the change of bars land in the same picture
+  function start() {
+    if (on) return; on = true; document.head.appendChild(css);
+    watch = new MutationObserver(changed); watch.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['style', 'class', 'aria-selected', 'aria-current', 'data-on-photo'] });
+    window.addEventListener('resize', kick); kick();
+  }
+  function stop() {
+    if (!on) return; hide('off'); on = false; watch.disconnect(); watch = null; css.remove(); window.removeEventListener('resize', kick);
+    pics.clear(); atRest.clear(); sources.clear(); own.remove({}).catch(function () {});
+  }
+  function flag() { if (wanted()) start(); else stop(); }
+  own.addListener('pick', function (e) {
+    var p = on && parts(); if (!p) return; picks++;
+    var el = e.bar === 'fold' ? p.fold : e.bar === 'play' ? p.play : $(e.bar === 'nav' ? p.nav : p.tabs || p.nav, '[data-scrub]').filter(function (x) { return idOf(x) === e.id; })[0];
+    if (el && (e.tap || !isOn(el))) el.click();
+    last = last && ' ';   // whatever came of it, tell the native bar again what is really selected
+    kick();
+  });
+  own.remove({}).catch(function () {});   // screens reloaded while it was showing
+  document.addEventListener('click', function () { setTimeout(flag, 60); }, true);   // the switch sits in Settings
+  window.addEventListener('storage', flag);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', flag); else flag();
 })();

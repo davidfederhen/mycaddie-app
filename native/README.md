@@ -82,3 +82,12 @@ Settings › Features › "Lock screen scoring".
 ## Later (native plugins, each its own step)
 Geolocation (background GPS for distances), speech/microphone, push notifications, PhotoKit (camera-roll
 photos by date and place), then a native tab bar (Liquid Glass) and the Apple Watch.
+
+## Liquid Glass bars (iOS 26 or newer)
+`KeddieBars.swift` shows the tab bar and the floating switcher as Apple's own glass, over the web view. OFF until Settings > Features > "Liquid
+Glass bars" is switched on; off, on older phones and in the web app the screens draw their own bars. The mirror is the last block of
+`_build/src/dcapp.js`: it copies the open screen's bar, and takes the native one away as soon as anything lies over it. Test: flow183 (stand-in plugin).
+
+## Trial builds without going live
+The Xcode Cloud workflow "Default" builds `main` and, since 2026-12-28, the app thread's branch `claude/project-thread-mx2mcx`. A push to that branch
+goes to TestFlight only; the web app stays as it is. Replace the branch in App Store Connect (Start Conditions > Branch Changes) when a new app thread takes over.
