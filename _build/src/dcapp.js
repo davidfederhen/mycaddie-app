@@ -1242,6 +1242,17 @@
   setInterval(check, 250);
 })();
 
+// ==== PULLED DOWN AT THE TOP (David, 2026-12-28, W390) ===============================================================
+// iOS lets a screen be pulled down past its top. Behind the header the scroller paints 98px in the card colour (White or Light sand), below that the
+// page's sand showed between the header and the first card. While pulled (scrollTop < 0, only iOS does that) the card colour reaches down behind the first card.
+(function () {
+  document.addEventListener('scroll', function (ev) {
+    var el = ev.target; if (!el || el.nodeType !== 1 || !el.hasAttribute('data-ch-scroll')) return;
+    if (el.scrollTop < 0) { el.style.setProperty('--pull', Math.ceil(-el.scrollTop) + 'px'); el.setAttribute('data-pulled', ''); }
+    else if (el.hasAttribute('data-pulled')) { el.removeAttribute('data-pulled'); el.style.removeProperty('--pull'); }
+  }, { capture: true, passive: true });
+})();
+
 // ==== LOCK SCREEN SCORING (David, 2026-12-26, W319) ==================================================================
 // iPhone app only (plugin KeddieLock in native/, iOS 17 or newer): while a round is open, a card on the lock screen takes score and putts.
 // Switch: Settings > Features > "Lock screen scoring" (settings.features.lockCard, missing = on).
@@ -1733,7 +1744,7 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
   // changes during the animation in the wrong place until the animation ends (David's recording, 28c). The folded bar shows the same words, 13px.
   function build(p) {
     var d = p.dock.getBoundingClientRect(), folded = !!p.fold && p.fold.style.opacity === '1', wait = false, used = [];
-    var text = token(p.nav, '--k-text'), deep = rgbLight(text) ? '#FFA3C1' : token(p.nav, '--k-spark-deep'), spark = token(p.nav, '--k-spark'), accent = token(p.nav, '--k-accent'), flag = token(p.nav, '--k-on-accent');
+    var text = token(p.nav, '--k-text'), deep = token(p.nav, '--k-spark-deep'), spark = token(p.nav, '--k-spark'), accent = token(p.nav, '--k-accent'), flag = token(p.nav, '--k-on-accent');
     function pic(el, look, wide) { var m = picture(drawing(el, look), wide); if (!m) { wait = true; return ''; } used.push(m); return m.id; }
     function bar(el, id, frame, visible) {
       var items = $(el, '[data-scrub]'), wide = (frame.w - 4) / Math.max(1, items.length) - 8, box = el.getBoundingClientRect();
