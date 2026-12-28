@@ -49,9 +49,9 @@
   function writeProfile(fn) { var d = read(DATA) || {}; d.profile = d.profile || {}; fn(d.profile); localStorage.setItem(DATA, JSON.stringify(d)); redraw(); }
 
   // ---------------------------------------------------------------- signing in
-  var opening = false;
+  var opening = false, home = false;   // home = opened from Settings (the screen has a back arrow then), so the player goes back there
   async function signIn(who) {
-    if (opening) return; opening = true;
+    if (opening) return; opening = true; home = !!document.querySelector('[data-screen="SignIn"] a[aria-label="Back to settings"]');
     try {
       if (own) {
         var a = who === 'apple' ? await own.apple() : await own.google({ clientId: GOOGLE_IPHONE });
@@ -59,7 +59,7 @@
         arrived(store(await auth('token?grant_type=id_token', body)), a.name);
       } else if (native) toast('Update keddie first, this version can’t sign in yet', 'warn');
       else if (who === 'google') {
-        var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)); localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now() }));
+        var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)); localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now(), home: home }));
         location.assign(URL_ + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(new URL('./', location.href.split(/[?#]/)[0]).href) + '&code_challenge=' + b64(new Uint8Array(h)) + '&code_challenge_method=s256&prompt=select_account');
       }
     } catch (e) { failed(e); }
@@ -72,15 +72,16 @@
     var q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), code = q.get('code'), err = q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error'), p = read(PKCE);
     if (!code && !err) return; history.replaceState(null, '', location.pathname); localStorage.removeItem(PKCE);
     if (!p || Date.now() - p.at > 36e5) return;   // not started here
+    home = !!p.home; if (home) ready(function () { window.DCApp.go('Settings'); });
     if (err) { if (!/denied/i.test(err + q.get('error') + h.get('error'))) ready(function () { failed(new Error(err)); }); return; }   // denied = the player pressed Cancel at Google
-    if (window.DC_APP.start === 'SignIn') ready(function () { if (window.DCApp.activeName() === 'SignIn' && !session()) toast('Signing you in …', 'tip'); });
+    ready(function () { if (!session()) toast('Signing you in …', 'tip'); });
     auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v }).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { ready(function () { failed(e); }); });
   }
   function ready(fn) { if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) fn(); else setTimeout(function () { ready(fn); }, 100); }
   function arrived(s, name) {
     document.querySelectorAll('[data-account-toast]').forEach(function (e) { e.remove(); });
     writeProfile(function (p) { p.email = s.email; p.authProvider = s.via; if (name && !(p.name || p.firstName || p.lastName)) { var n = String(name).trim().split(/\s+/); p.lastName = n.length > 1 ? n.pop() : ''; p.firstName = n.join(' '); p.name = (p.firstName + ' ' + p.lastName).trim(); } });
-    if (window.DCApp.activeName() === 'SignIn') window.DCApp.go('Main');
+    if (window.DCApp.activeName() === 'SignIn') window.DCApp.go(home ? 'Settings' : 'Main');
     start(); var st = sync.status();
     if (!st.ok && !st.here) { sync.approve(); soon(0); }   // no rounds on this phone: nothing to ask, fetch what the account has
     setTimeout(open, 450);
@@ -194,9 +195,8 @@
   // Its buttons are stand-ins on the canvas. They are caught here before the screen sees the tap. Email starts before the beta (6-digit code)
   window.addEventListener('click', function (e) {
     var b = e.target && e.target.closest && e.target.closest('[data-screen="SignIn"] a, [data-screen="SignIn"] button'); if (!b) return;
-    var n = b.getAttribute('aria-label') || b.textContent.trim(), who = n === 'Continue with Apple' ? 'apple' : n === 'Continue with Google' ? 'google' : '', mail = n === 'Sign up with email' || n === 'Log in';
-    if (!who && !mail) return; e.preventDefault(); e.stopImmediatePropagation();
-    if (who) signIn(who); else toast('Email comes later. Use ' + (own ? 'Apple or Google' : 'Google') + ' for now', 'warn');
+    var n = b.getAttribute('aria-label') || b.textContent.trim(), who = n === 'Continue with Apple' ? 'apple' : n === 'Continue with Google' ? 'google' : '';
+    if (!who) return; e.preventDefault(); e.stopImmediatePropagation(); signIn(who);
   }, true);
   if (!own) { var css = document.createElement('style'); css.textContent = '[data-screen="SignIn"] a[aria-label="Continue with Apple"]{display:none!important}'; document.head.appendChild(css); }
 
