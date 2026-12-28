@@ -79,7 +79,7 @@
   function signOut() { var s = session(); drop(); close(); if (s) auth('logout?scope=local', {}, s.access).catch(function () {}); toast('Logged out. Your rounds stay on this phone'); }
 
   // ---------------------------------------------------------------- keeping rounds the same
-  var sync = null, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' };
+  var sync = null, running = false, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' };
   function start() {
     var s = session(); if (!s || !window.keddieCloud) return; stop();
     sync = new window.keddieCloud.Sync({ ls: localStorage, user: s.user, uuid: uuid, onApply: redraw, api: window.keddieCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }) });
@@ -94,9 +94,10 @@
   function look() { var now = localStorage.getItem(DATA); if (now === seen) return false; seen = now; sync.noticed(); return true; }
   function beat() { if (!sync || document.hidden) return; if (look()) soon(3000); if (next && Date.now() >= next && calm()) run(); }
   function run() {
-    if (!sync || !sync.status().ok) return Promise.resolve(); var mine = sync; next = Date.now() + 3e5;
-    return mine.run().then(function () { if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); }, function (e) {
-      if (sync !== mine) return; last.error = String(e && e.message || e).slice(0, 80); wait = Math.min(3e5, wait * 2 || 15000); next = Date.now() + wait; paint();
+    if (!sync || !sync.status().ok) return Promise.resolve(); var mine = sync; next = Date.now() + 3e5; running = true;
+    var showing = setInterval(paint, 500), done = function () { clearInterval(showing); running = false; }; paint();
+    return mine.run().then(function () { done(); if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); }, function (e) {
+      done(); if (sync !== mine) return; last.error = String(e && e.message || e).slice(0, 80); wait = Math.min(3e5, wait * 2 || 15000); next = Date.now() + wait; paint();
       if (e && e.status === 401) { var s = session(); if (s) { s.until = 0; localStorage.setItem(SESSION, JSON.stringify(s)); } }   // the server says too old: get a new one next time
     });
   }
@@ -116,14 +117,19 @@
     if (st.held) return ['Delete these rounds?', p(many(st.held.length) + (st.held.length === 1 ? ' is' : ' are') + ' gone from this phone but still in your account.') + btn('back', 'Bring them back', PINK) + btn('gone', 'Delete them from my account', RED)];
     var rv = sync.reviews()[0];
     if (rv) return ['Which one is right?', p(esc((rv.here.course || rv.here.club || 'This round') + ', ' + new Date(rv.here.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ' is different on this phone and in your account.') + btn('phone', 'This phone: ' + points(rv.here), PINK, rv.id) + btn('cloud', 'My account: ' + points(rv.there), P + 'background:#EFE7DC;color:#1C1714', rv.id)];
-    o = st.saved >= st.here ? (st.here ? (st.here === 1 ? 'Your round is saved.' : 'All ' + many(st.here) + ' are saved.') : last.at ? 'No rounds yet. New ones are saved by themselves.' : 'Looking for your rounds …') : st.saved + ' of ' + many(st.here) + ' saved. ' + (last.error ? 'The rest follows when you have signal.' : 'Saving …');
+    // while saving: a bar and a count, so it never looks stuck (David, 2026-12-28, W389)
+    if (running && (st.saved < st.here || !last.at)) return ['Your account', p(who) + p('<span data-count>' + (st.here ? st.saved + ' of ' + many(st.here) + ' saved' : 'Looking for your rounds …') + '</span>')
+      + '<div data-bar aria-hidden="true" style="position:relative;width:66.667%;height:6px;margin:2px auto 4px;border-radius:3px;overflow:hidden;background:#EFE7DC"><div data-fill style="height:100%;border-radius:3px;background:#F0457A;transition:width .5s ease;width:' + (st.here ? Math.max(4, 100 * st.saved / st.here) : 0) + '%"></div><div class="kacc-run"></div></div>' + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN), st.here ? 'saving' : 'looking'];
+    o = st.saved >= st.here ? (st.here ? (st.here === 1 ? 'Your round is saved.' : 'All ' + many(st.here) + ' are saved.') : 'No rounds yet. New ones are saved by themselves.') : st.saved + ' of ' + many(st.here) + ' saved. ' + (last.error ? 'The rest follows when you have signal.' : 'The rest follows by itself.');
     return ['Your account', p(who) + p(o) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN)];
   }
-  function paint() { if (!box) return; if (!sync) { close(); return; } var x = inside(); box.querySelector('[data-body]').innerHTML = '<h2 id="kacc-title" style="margin:0;text-align:center;font-size:20px;font-weight:700">' + x[0] + '</h2>' + x[1]; }
+  function paint() { if (!box) return; if (!sync) { close(); return; } var x = inside(), b = box.querySelector('[data-body]'), html = x[0] + x[1]; if (html === b._html) return; b._html = html;
+    if (x[2] && x[2] === b._view) { var n = document.createElement('div'); n.innerHTML = x[1]; ['[data-count]', '[data-fill]'].forEach(function (q) { var a = b.querySelector(q), z = n.querySelector(q); if (q === '[data-count]') a.textContent = z.textContent; else a.style.width = z.style.width; }); return; }   // only the count and the bar move, so the buttons stay tappable
+    b._view = x[2]; b.innerHTML = '<h2 id="kacc-title" style="margin:0;text-align:center;font-size:20px;font-weight:700">' + x[0] + '</h2>' + x[1]; }
   function open() {
     if (!session()) { window.DCApp.go('SignIn'); return; } if (!sync) start(); if (box) { paint(); return; }
     box = document.createElement('div'); box.setAttribute('data-account', ''); box.style.cssText = 'position:absolute;inset:0;z-index:4500;display:flex;flex-direction:column;justify-content:flex-end;font-family:Inter,system-ui,sans-serif;color:#1C1714';
-    box.innerHTML = '<style>@keyframes kaccUp{from{transform:translateY(100%)}to{transform:none}}@keyframes kaccIn{from{opacity:0}to{opacity:1}}</style><button type="button" data-act="close" aria-label="Close" style="flex:1;margin-bottom:-28px;border:0;padding:0;background:rgba(28,23,20,0.55);animation:kaccIn .25s ease-out"></button>'
+    box.innerHTML = '<style>@keyframes kaccUp{from{transform:translateY(100%)}to{transform:none}}@keyframes kaccIn{from{opacity:0}to{opacity:1}}@keyframes kaccRun{from{transform:translateX(-100%)}to{transform:translateX(250%)}}.kacc-run{position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.75),transparent);animation:kaccRun 1.2s linear infinite}[data-bar]:has([data-fill][style*="width: 0%"]) .kacc-run,[data-bar]:has([data-fill][style*="width:0%"]) .kacc-run{background:#F0457A;border-radius:3px}@media (prefers-reduced-motion:reduce){.kacc-run{animation:none;display:none}[data-fill]{transition:none!important}}</style><button type="button" data-act="close" aria-label="Close" style="flex:1;margin-bottom:-28px;border:0;padding:0;background:rgba(28,23,20,0.55);animation:kaccIn .25s ease-out"></button>'
       + '<div role="dialog" aria-modal="true" aria-labelledby="kacc-title" style="min-height:40%;box-sizing:border-box;background:#FFFFFF;border-radius:28px 28px 0 0;padding:8px 24px calc(20px + env(safe-area-inset-bottom, 14px));display:flex;flex-direction:column;gap:14px;animation:kaccUp .3s cubic-bezier(0.2,0.8,0.2,1)"><div data-grab style="margin:-8px -24px -14px;padding:8px 24px 24px;display:flex;justify-content:center;touch-action:none"><div aria-hidden="true" style="width:40px;height:5px;border-radius:3px;background:#E4DBCF"></div></div><div data-body style="display:flex;flex-direction:column;gap:14px"></div></div>';
     box.addEventListener('click', function (e) { var b = e.target.closest('[data-act]'); if (b) act(b.getAttribute('data-act'), b.getAttribute('data-id')); });
     var sheet = box.querySelector('[role=dialog]'), grab = box.querySelector('[data-grab]'), from = null, dy = 0;

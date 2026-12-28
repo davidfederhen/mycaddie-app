@@ -18,7 +18,7 @@ let bad = 0; const ok = (n, c, i) => { if (!c) bad++; console.log((c ? 'ok    ' 
     await x.route(/^https:\/\/(?!elldqz)/, (r) => r.abort());
     await x.route(/^https:\/\/elldqzwzjctpetytonwq\.supabase\.co\//, async (r) => {
       const q = r.request(), u = new URL(q.url()), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }; if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: cors });
-      log.push(q.method() + ' ' + u.pathname + u.search); if (g.dead) return r.abort();
+      log.push(q.method() + ' ' + u.pathname + u.search); if (g.dead) return r.abort(); if (g.slow) await new Promise((z) => setTimeout(z, g.slow));
       if (u.pathname === '/auth/v1/authorize') { g.asked = u.searchParams; return r.fulfill({ status: 302, headers: { location: u.searchParams.get('redirect_to') + (g.deny ? '?error=access_denied&error_description=The+user+denied' : '?code=one-time') } }); }
       if (u.pathname === '/auth/v1/logout') return r.fulfill({ status: 204, headers: cors });
       if (u.pathname === '/auth/v1/token') { const b = q.postDataJSON(), k = u.searchParams.get('grant_type'); g[k] = b;
@@ -36,6 +36,10 @@ let bad = 0; const ok = (n, c, i) => { if (!c) bad++; console.log((c ? 'ok    ' 
   }
   const until = async (fn, ms = 12000) => { const t = Date.now(); let v; while (Date.now() - t < ms) { v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 200)); } return v; };
   const T = [
+    async () => { const u = newUser(), a = await phone(u, data([1, 2, 3, 4, 5, 6].map((i) => round('l' + i))), {}, 'yes'); await a.signIn('Google'); await a.sheet.waitFor(); a.g.slow = 90; await a.tap('Save 6 rounds'); const seen = new Set(), wide = new Set(); let same = true; await a.sheet.locator('[data-bar]').waitFor(); await a.p.evaluate(() => { window.__b = document.querySelector('[data-account] [data-act=close][style*=height]'); });
+      for (let i = 0; i < 60 && await a.sheet.locator('[data-bar]').count(); i++) { const v = await a.p.evaluate(() => { const c = document.querySelector('[data-count]'), f = document.querySelector('[data-fill]'), run = document.querySelector('.kacc-run'); return c && f && [c.textContent, f.style.width, window.__b.isConnected, getComputedStyle(run).animationName]; }); if (v) { seen.add(v[0]); wide.add(v[1]); same = same && v[2] && v[3] === 'kaccRun'; } if (i === 8) await a.shot('10-saving'); await a.p.waitForTimeout(100); }
+      ok('saving shows a moving bar and a count, buttons stay', seen.size >= 3 && wide.size >= 3 && same, [...seen, ...wide, same]); await a.p.getByText('All 6 rounds are saved.').waitFor(); ok('and ends with "All saved"', !await a.sheet.locator('[data-bar]').count());
+      const c = await phone(u, null, { slow: 150 }, 'yes'); await c.p.emulateMedia({ reducedMotion: 'reduce' }); await c.signIn('Google'); await c.p.getByText('All 6 rounds are saved.').waitFor({ timeout: 15000 }); ok('reduced motion: works without the moving part', true); },
     async () => { const a = await phone(newUser(), data([round('l1')])); await a.p.waitForTimeout(2500); ok('not signed in: nothing talks to the cloud', !a.log.length && !await a.get('keddie.cloud'), a.log);
       await a.p.evaluate(() => window.DCApp.go('SignIn')); await a.p.waitForTimeout(700); ok('web app: Google yes, Apple not yet', await a.p.getByRole('link', { name: 'Continue with Google' }).isVisible() && !await a.p.getByRole('link', { name: 'Continue with Apple' }).isVisible()); await a.shot('1-signin-web');
       await a.p.getByRole('link', { name: 'Sign up with email' }).click(); await a.toast.waitFor(); ok('email says it comes later, the screen stays', /Email comes later/.test(await a.toast.innerText()) && await a.top() === 'SignIn'); await a.shot('2-email-later'); },
