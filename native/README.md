@@ -61,6 +61,8 @@ Swift files next to `CapacitorView.swift`, added in `KeddieBridgeViewController.
   `navigator.wakeLock` inside native apps, so `dcapp.js` uses this plugin when it exists and decides when (Settings › Keep screen on).
 - `KeddiePhotos.swift`: puts photos taken in the app into the phone's photo library. `Capacitor.Plugins.KeddiePhotos.save({ data })`
   with the JPEG as base64 answers `{ saved: true }`. `dcapp.js` sends camera shots only (round and profile photos), never picked ones.
+- `KeddieSignIn.swift`: Sign in with Apple and Google (Google in Apple's own sign-in window, no Google package). `apple()` and
+  `google({ clientId })` answer `{ idToken, nonce, … }` for Supabase, see `_build/src/account.js`. Needs `App.entitlements`.
 - `KeddieAerial.swift`: aerial pictures from Apple Maps. `Capacitor.Plugins.KeddieAerial.picture({ key, s, w, n, e, px, keep })` answers
   `{ data, s, w, n, e, at }`: a JPEG as base64 and the corners it really covers. `keep: 'round'` stores it for 12 hours at most, `end()`
   deletes the stored ones (Apple's terms allow short-term storage only). Screens call it through `window.keddieAerial` in `dcapp.js`.
