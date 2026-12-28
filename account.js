@@ -158,6 +158,9 @@
   }, true);
   if (!own) { var css = document.createElement('style'); css.textContent = '[data-screen="SignIn"] a[aria-label="Continue with Apple"]{display:none!important}'; document.head.appendChild(css); }
 
+  // the test tools lie above everything and covered the sheet's buttons (David's test 27a, 2026-12-28)
+  var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
+
   window.keddieAccount = { open: open, signedIn: function () { return !!session(); }, run: run,
     line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '')) + (why ? ' signin=' + why : ''); } };
   comingBack(); if (session()) ready(start);
