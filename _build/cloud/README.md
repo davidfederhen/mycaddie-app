@@ -16,3 +16,10 @@ iPhone app through native/ios/App/App/KeddieSignIn.swift), starts cloud.js and s
 `test/run-sync.sh` checks cloud.js with two phones and one account against a throwaway database behind the same web interface Supabase uses.
 With `TEST=app.test.cjs APP=<built app>` it checks sign-in and saving in the app itself, with Google and Apple played by the test. Copy the
 folder off /mnt/project-files first, that drive can't run scripts.
+
+## Photos (002_photos.sql, src/photos.js)
+
+Files lie in the private bucket "photos", one folder per account; the table `photos` says what each file is. photos.js runs after cloud.js and copies
+one photo at a time, so scores go first. `TEST=photos.test.cjs test/run-sync.sh` checks it with two phones; the table and its rules are real there, the
+file storage is played by `test/storage-play.cjs`. Deleting an account: the app has to delete the files in its folder first (the database can't), then
+call `delete_my_account()`, which refuses while files are left. Free plan: 1 GB of files in total, about 5,000 photos at 200 KB.

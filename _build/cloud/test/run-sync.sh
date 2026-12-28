@@ -1,5 +1,6 @@
 #!/bin/sh
 # Checks src/cloud.js (two phones, one account) against a throwaway Postgres and the real PostgREST. Usage: POSTGREST=/path/to/postgrest test/run-sync.sh [part of a check's name]
+# TEST=photos.test.cjs checks src/photos.js the same way.
 # TEST=app.test.cjs APP=/path/to/built/app checks sign-in and saving in the app itself, in a browser (NODE_PATH=$(npm root -g)).
 # PostgREST: one file inside the Docker image postgrest/postgrest (v18.0-linux-amd64).
 set -e
