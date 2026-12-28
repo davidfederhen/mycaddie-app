@@ -85,6 +85,7 @@ final class KeddieBarsLayer: UIView {
     var onPick: ((String, String, Bool) -> Void)?
     private var bars: [String: KeddieGlassBar] = [:]
     private var circles: [String: KeddieGlassCircle] = [:]
+    private var moving = 0  // animations still running
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let hit = super.hitTest(point, with: event)
@@ -93,7 +94,9 @@ final class KeddieBarsLayer: UIView {
 
     func show(_ state: KeddieBarsState) {
         // Coming back from a sheet or another screen: everything is in place at once. While it shows, folding is animated like the web bar's
-        let moves = !isHidden && !bars.isEmpty
+        // (not on the way to a tab with other words: those must be right at once)
+        let moves = !isHidden && !bars.isEmpty && !UIAccessibility.isReduceMotionEnabled
+            && state.bars.allSatisfy { part in bars[part.id].map { $0.has(part) } ?? true }
         isHidden = false
         overrideUserInterfaceStyle = state.dark ? .dark : .light
         for (id, bar) in bars where !state.bars.contains(where: { $0.id == id }) { bar.removeFromSuperview(); bars[id] = nil }
@@ -106,7 +109,7 @@ final class KeddieBarsLayer: UIView {
                 addSubview(bar)
                 bars[part.id] = bar
             }
-            bar.fill(part, images: images)
+            bar.fill(part, images: images, later: moves || moving > 0)
             let place = { bar.frame = part.frame; bar.setGlass(part.visible, dark: state.dark); bar.layoutIfNeeded() }
             if known == nil { UIView.performWithoutAnimation(place) } else { changes.append(place) }
         }
@@ -122,11 +125,19 @@ final class KeddieBarsLayer: UIView {
             if known == nil { UIView.performWithoutAnimation(place) } else { changes.append(place) }
         }
         let all = { changes.forEach { $0() } }
-        if moves && !UIAccessibility.isReduceMotionEnabled {
+        if moves {
+            moving += 1
             UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-                           options: [.allowUserInteraction, .beginFromCurrentState], animations: all)
+                           options: [.allowUserInteraction, .beginFromCurrentState], animations: all) { [weak self] _ in
+                guard let self = self else { return }
+                self.moving -= 1
+                if self.moving == 0 { self.bars.values.forEach { $0.settle() } }
+            }
         } else {
-            UIView.performWithoutAnimation(all)
+            UIView.performWithoutAnimation {
+                all()
+                bars.values.forEach { $0.settle() }
+            }
         }
     }
 }
@@ -161,7 +172,7 @@ class KeddieGlass: UIView {
         guard visible else { glass.effect = nil; return }
         let effect = UIGlassEffect(style: .regular)
         effect.isInteractive = true
-        if dark { effect.tintColor = UIColor(red: 28 / 255, green: 23 / 255, blue: 20 / 255, alpha: 0.6) }
+        if dark { effect.tintColor = UIColor(red: 28 / 255, green: 23 / 255, blue: 20 / 255, alpha: 0.7) }
         glass.effect = effect
     }
 }
@@ -171,6 +182,7 @@ final class KeddieGlassBar: KeddieGlass {
     var onPick: ((String, Bool) -> Void)?
     private let segments = KeddieSegments(frame: .zero)
     private var items: [KeddieBarsState.Item] = []
+    private var waiting: (() -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -189,17 +201,37 @@ final class KeddieGlassBar: KeddieGlass {
         segments.frame = bounds.insetBy(dx: 2, dy: 2)
     }
 
-    func fill(_ bar: KeddieBarsState.Bar, images: [String: UIImage]) {
+    /// The same parts as now, whatever they look like
+    func has(_ bar: KeddieBarsState.Bar) -> Bool { bar.items.map(\.id) == items.map(\.id) }
+
+    /// Apple's control puts a picture that changes while the bar changes its size in the wrong place, until the animation ends
+    /// (David's recording, 2026-12-28). So new pictures wait for that when `later`; what is selected doesn't.
+    func fill(_ bar: KeddieBarsState.Bar, images: [String: UIImage], later: Bool) {
+        waiting = nil
         if bar.items != items {
-            items = bar.items
-            segments.pictures = bar.items.map { item in
-                let off = images[item.off] ?? UIImage(), on = images[item.on] ?? UIImage()
-                off.accessibilityLabel = item.label
-                on.accessibilityLabel = item.label
-                return (off: off, on: on)
+            let change = { [weak self] in
+                guard let self = self else { return }
+                self.items = bar.items
+                self.segments.pictures = bar.items.map { item in
+                    let off = images[item.off] ?? UIImage(), on = images[item.on] ?? UIImage()
+                    off.accessibilityLabel = item.label
+                    on.accessibilityLabel = item.label
+                    return (off: off, on: on)
+                }
             }
+            if later && has(bar) { waiting = change } else { change() }
         }
         segments.select(bar.selected)
+    }
+
+    func settle() {
+        guard let change = waiting else { return }
+        waiting = nil
+        UIView.performWithoutAnimation {
+            change()
+            segments.setNeedsLayout()
+            segments.layoutIfNeeded()
+        }
     }
 }
 
@@ -251,7 +283,7 @@ final class KeddieSegments: UISegmentedControl {
     override init(frame: CGRect) {
         super.init(frame: frame)
         selectedSegmentTintColor = UIColor { $0.userInterfaceStyle == .dark
-            ? UIColor(white: 1, alpha: 0.16) : UIColor(red: 28 / 255, green: 23 / 255, blue: 20 / 255, alpha: 0.08) }
+            ? UIColor(white: 1, alpha: 0.1) : UIColor(red: 28 / 255, green: 23 / 255, blue: 20 / 255, alpha: 0.08) }
         addTarget(self, action: #selector(changedWithoutTouch), for: .valueChanged)
     }
 

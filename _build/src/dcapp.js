@@ -1624,7 +1624,7 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
   if (!own) return;
   var root = document.documentElement, FLAG = 'data-native-bars', SCALE = 3;
   var on = false, shown = false, last = '', seq = 0, until = 0, frame = 0, watch = null, lastPaint = 0, model = null, why = 'off', picks = 0;
-  var pics = new Map(), sources = new Map(), nextId = 1;   // pics: what a picture shows -> { id, data, sent }
+  var pics = new Map(), sources = new Map(), nextId = 1, atRest = new Map();   // pics: what a picture shows -> { id, data, sent }
   window.keddieBarsStatus = function () { return 'glass=' + (!on ? 'off' : shown ? 'on' : 'waiting(' + why + ')') + ' picks=' + picks; };
   var css = document.createElement('style');
   css.textContent = 'html[' + FLAG + '] [data-fold-dock],html[' + FLAG + '] nav[data-k-glass]{opacity:0!important}';
@@ -1729,15 +1729,22 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
     if (isNaN(w)) w = d.width - (l || 0) - (r || 0);
     return { x: r1(d.left + (isNaN(l) ? d.width - (r || 0) - w : l)), y: r1(d.top + d.height - b - h), w: r1(w), h: r1(h) };
   }
+  // Pictures are only made of a bar standing still and unfolded. While it folds, the native bar keeps those: Apple's control puts a picture that
+  // changes during the animation in the wrong place until the animation ends (David's recording, 28c). The folded bar shows the same words, 13px.
   function build(p) {
     var d = p.dock.getBoundingClientRect(), folded = !!p.fold && p.fold.style.opacity === '1', wait = false, used = [];
-    var text = token(p.nav, '--k-text'), deep = token(p.nav, '--k-spark-deep'), spark = token(p.nav, '--k-spark'), accent = token(p.nav, '--k-accent'), flag = token(p.nav, '--k-on-accent');
+    var text = token(p.nav, '--k-text'), deep = rgbLight(text) ? '#FFA3C1' : token(p.nav, '--k-spark-deep'), spark = token(p.nav, '--k-spark'), accent = token(p.nav, '--k-accent'), flag = token(p.nav, '--k-on-accent');
     function pic(el, look, wide) { var m = picture(drawing(el, look), wide); if (!m) { wait = true; return ''; } used.push(m); return m.id; }
     function bar(el, id, frame, visible) {
-      var items = $(el, '[data-scrub]'), wide = (frame.w - 4) / Math.max(1, items.length) - 8;
+      var items = $(el, '[data-scrub]'), wide = (frame.w - 4) / Math.max(1, items.length) - 8, box = el.getBoundingClientRect();
+      var still = !folded && Math.abs(box.width - frame.w) < 0.6 && Math.abs(box.height - frame.h) < 0.6;
       return { id: id, x: frame.x, y: frame.y, w: frame.w, h: frame.h, visible: visible, selected: items.findIndex(isOn), items: items.map(function (it) {
         var from = getComputedStyle(it).color, isNav = id === 'nav', side = function (sel) { return { fg: { from: from, to: sel ? deep : text }, ball: sel ? spark : accent, flag: sel ? '#FFFFFF' : flag, weight: isNav ? (sel ? '700' : '600') : '' }; };
-        return { id: idOf(it), label: nameOf(it), off: pic(it, side(false), wide), on: pic(it, side(true), wide) };
+        var key = [id, idOf(it), it.getAttribute('aria-label'), it.textContent, text, deep, $(it, 'img').map(function (n) { return n.src; })].join('|'), kept = atRest.get(key), sel = isOn(it);
+        if (kept && (!still || kept.sel === sel && kept.wide === wide)) { used.push(kept.off, kept.on); return { id: idOf(it), label: nameOf(it), off: kept.off.id, on: kept.on.id }; }
+        var made = { id: idOf(it), label: nameOf(it), off: pic(it, side(false), wide), on: pic(it, side(true), wide) };
+        if (still && made.off && made.on) { if (atRest.size > 40) atRest.clear(); atRest.set(key, { sel: sel, wide: wide, off: used[used.length - 2], on: used[used.length - 1] }); }
+        return made;
       }) };
     }
     function circle(el, id) { var f = place(el, d), c = getComputedStyle(el).color; return { id: id, label: el.getAttribute('aria-label') || '', x: f.x, y: f.y, w: f.w, h: f.h, visible: folded, pic: pic(el, { fg: { from: c, to: c } }, f.w) }; }
@@ -1798,7 +1805,7 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
   }
   function stop() {
     if (!on) return; hide('off'); on = false; watch.disconnect(); watch = null; css.remove(); window.removeEventListener('resize', kick);
-    pics.clear(); sources.clear(); own.remove({}).catch(function () {});
+    pics.clear(); atRest.clear(); sources.clear(); own.remove({}).catch(function () {});
   }
   function flag() { if (wanted()) start(); else stop(); }
   own.addListener('pick', function (e) {
