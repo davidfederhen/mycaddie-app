@@ -21,7 +21,7 @@ select yes('Tom''s card, without an owner', $$insert into cards(id,round_id,keep
 select no('He can''t write a card in Tom''s name', $$insert into cards(id,round_id,owner,keeper) values (gen_random_uuid(),'10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-00000000000a',auth.uid())$$);
 select yes('His private notes', $$insert into card_private(card_id,owner,data) values ('20000000-0000-0000-0000-00000000000d',auth.uid(),'{"note":"secret"}')$$);
 select no('Private notes on a card that isn''t his', $$insert into card_private(card_id,owner,data) values ('20000000-0000-0000-0000-00000000000a',auth.uid(),'{}')$$);
-select t('New cards start as Only me', $$(select bool_and(visibility='only_me') from cards)$$);
+select t('New cards start as visible to followers', $$(select bool_and(visibility='followers') from cards)$$);
 select yes('He corrects Tom''s card before it is claimed', $$update cards set data='{"s":6}' where id='20000000-0000-0000-0000-00000000000a' and rev=1$$);
 select no('A phone with an old version can''t overwrite', $$update cards set data='{"s":7}' where id='20000000-0000-0000-0000-00000000000a' and rev=1$$);
 select no('He can''t hand a card to someone', $$update cards set owner='00000000-0000-0000-0000-00000000000a' where id='20000000-0000-0000-0000-00000000000a'$$);
@@ -40,6 +40,7 @@ select no('Eve can''t use a reserved username', $$insert into profiles(id,handle
 select no('Eve can''t make a link for Tom''s card', $$select create_claim_link('20000000-0000-0000-0000-00000000000a')$$);
 select no('A guessed link doesn''t work', $$select claim_card('guess')$$);
 
+select be('d'); select yes('David keeps one of his cards private', $$update cards set visibility='only_me' where id='20000000-0000-0000-0000-00000000000d'$$);
 select be('a');
 select t('Tom claims his card', format('claim_card(%L) is not null', (select v from box where k='link')));
 select t('Tom sees the round and both cards', $$(select count(*) from rounds)=1 and (select count(*) from cards)=2$$);

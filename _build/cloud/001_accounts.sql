@@ -54,7 +54,7 @@ create table public.cards (
   player_name  text not null default '' check (length(player_name) <= 80),
   data         jsonb not null default '{}' check (octet_length(data::text) <= 200000),   -- holes, tee, handicap of the day, scoring
   signed_at    timestamptz,
-  visibility   text not null default 'only_me' check (visibility in ('only_me', 'followers', 'everyone')),
+  visibility   text not null default 'followers' check (visibility in ('only_me', 'followers', 'everyone'))   /* David, 2026-12-28: visible unless the player says otherwise (Private round, privacy settings). The app's 'me' = only_me */,
   kept_data    jsonb,          -- what the keeper had written when the card was claimed, to show "David wrote 5, Tom 4"
   claimed_at   timestamptz,
   rev          bigint not null default 1,
@@ -159,7 +159,7 @@ begin
   if not found then raise exception 'link_not_valid'; end if;
   if c.owner is not null then raise exception 'already_claimed'; end if;
   if c.keeper = me or exists (select 1 from public.cards o where o.round_id = c.round_id and o.owner = me) then raise exception 'already_in_round'; end if;
-  update public.cards set owner = me, claimed_at = now(), kept_data = data, visibility = 'only_me' where id = c.id;
+  update public.cards set owner = me, claimed_at = now(), kept_data = data where id = c.id;
   delete from public.claim_links where card_id = c.id;
   return c.id;
 end $$;
