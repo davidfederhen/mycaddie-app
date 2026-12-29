@@ -24,6 +24,7 @@ class KeddieBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(KeddieDatePickerPlugin())
         bridge?.registerPluginInstance(KeddieAwakePlugin())
+        bridge?.registerPluginInstance(KeddieHomeSwipePlugin())
         bridge?.registerPluginInstance(KeddiePhotosPlugin())
         bridge?.registerPluginInstance(KeddieAerialPlugin())
         bridge?.registerPluginInstance(KeddieSignInPlugin())
@@ -33,6 +34,11 @@ class KeddieBridgeViewController: CAPBridgeViewController {
         if #available(iOS 26.0, *) {
             bridge?.registerPluginInstance(KeddieBarsPlugin())
         }
+    }
+
+    /// The same wish as in App.swift, for the case that iOS asks this controller instead of SwiftUI's
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge {
+        KeddieHomeSwipe.shared.twice ? .bottom : []
     }
 
     override func viewDidLoad() {

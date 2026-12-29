@@ -25,6 +25,7 @@
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		9575E84B302683E1004C1ED7 /* KeddieDatePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84A302683E1004C1ED7 /* KeddieDatePicker.swift */; };
 		9575E84D302683E2004C1ED7 /* KeddieAwake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84C302683E2004C1ED7 /* KeddieAwake.swift */; };
+		9575E8F1302683F1004C1ED7 /* KeddieHomeSwipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E8F0302683F1004C1ED7 /* KeddieHomeSwipe.swift */; };
 		9575E84F302683E3004C1ED7 /* KeddiePhotos.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E84E302683E3004C1ED7 /* KeddiePhotos.swift */; };
 		9575E8513026B1D0004C1ED7 /* KeddieSignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E8503026B1D0004C1ED7 /* KeddieSignIn.swift */; };
 		9575E8713026B1D0004C1ED7 /* KeddieBars.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E8703026B1D0004C1ED7 /* KeddieBars.swift */; };
@@ -78,6 +79,7 @@
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		9575E84A302683E1004C1ED7 /* KeddieDatePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieDatePicker.swift; sourceTree = "<group>"; };
 		9575E84C302683E2004C1ED7 /* KeddieAwake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieAwake.swift; sourceTree = "<group>"; };
+		9575E8F0302683F1004C1ED7 /* KeddieHomeSwipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieHomeSwipe.swift; sourceTree = "<group>"; };
 		9575E84E302683E3004C1ED7 /* KeddiePhotos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddiePhotos.swift; sourceTree = "<group>"; };
 		9575E8503026B1D0004C1ED7 /* KeddieSignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieSignIn.swift; sourceTree = "<group>"; };
 		9575E8703026B1D0004C1ED7 /* KeddieBars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeddieBars.swift; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
 				9575E84A302683E1004C1ED7 /* KeddieDatePicker.swift */,
 				9575E84C302683E2004C1ED7 /* KeddieAwake.swift */,
+				9575E8F0302683F1004C1ED7 /* KeddieHomeSwipe.swift */,
 				9575E84E302683E3004C1ED7 /* KeddiePhotos.swift */,
 				9575E8503026B1D0004C1ED7 /* KeddieSignIn.swift */,
 				9575E8703026B1D0004C1ED7 /* KeddieBars.swift */,
@@ -299,6 +302,7 @@
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				9575E84B302683E1004C1ED7 /* KeddieDatePicker.swift in Sources */,
 				9575E84D302683E2004C1ED7 /* KeddieAwake.swift in Sources */,
+				9575E8F1302683F1004C1ED7 /* KeddieHomeSwipe.swift in Sources */,
 				9575E84F302683E3004C1ED7 /* KeddiePhotos.swift in Sources */,
 				9575E8513026B1D0004C1ED7 /* KeddieSignIn.swift in Sources */,
 				9575E8713026B1D0004C1ED7 /* KeddieBars.swift in Sources */,

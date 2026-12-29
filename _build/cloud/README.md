@@ -11,7 +11,7 @@ old one that has already run.
 Keys: the app only ever contains the project address and the publishable key, both are public by design. The secret key never goes into this repo.
 
 `src/cloud.js` (one level up) keeps phone and account the same. `src/account.js` signs in (Google in the web app; Apple and Google in the
-iPhone app through native/ios/App/App/KeddieSignIn.swift), starts cloud.js and shows the account sheet. Ways in: the first start, the account row in Settings, the test tools on Home.
+iPhone app through native/ios/App/App/KeddieSignIn.swift), starts cloud.js and asks questions in a sheet, only when there is one (`info().ask`). Ways in: the first start, the account row in Settings, the test tools on Home.
 
 `test/run-sync.sh` checks cloud.js with two phones and one account against a throwaway database behind the same web interface Supabase uses.
 With `TEST=app.test.cjs APP=<built app>` it checks sign-in and saving in the app itself, with Google and Apple played by the test. Copy the
@@ -34,7 +34,7 @@ Not handed out yet: photos of a round and trophies.
 
 ## Deleting the account (003_deleted_accounts.sql, account.js)
 
-Account sheet > Delete account > confirm. account.js remembers the yes (`keddie.leaving`), stops saving, empties the photo folder, then calls
+Settings > Delete account (`keddieAccount.askDelete()`) > confirm. account.js remembers the yes (`keddie.leaving`), stops saving, empties the photo folder, then calls
 `delete_my_account()`. Interrupted (no signal, app closed): it goes on at the next start or when the signal is back. Rounds and photos stay on
 every phone; other phones are logged out within an hour. 003 refuses new photo files from a phone that is still signed in after that.
 Open: for players who came with Apple, Apple also wants the sign-in revoked over its REST API. That needs a key on a server, before the App Store.

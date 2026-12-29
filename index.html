@@ -23,7 +23,7 @@
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="launch-375x667-2x.png">
 <meta name="apple-mobile-web-app-title" content="keddie">
 <meta name="robots" content="noindex">
-<meta name="mycaddie-build" content="2026-12-28 18:02 UTC / 48a592f939d5">
+<meta name="mycaddie-build" content="2026-12-29 04:24 UTC / 03124565c0b5">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -31,7 +31,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-html,body{margin:0;height:100%;background:var(--k-app-bg,#F5EFE6);overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--k-app-bg,#FFFFFF);overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 body{position:fixed;inset:0;overflow:hidden;font-family:Inter,system-ui,sans-serif}
 /* App-wide (2026-12-15): a long-press on any link never opens iOS's link preview / Open-Copy-Share menu or drags it
    (David found it on Club Info's course rows). The canvas sets this per row; this catches every link. */
@@ -48,8 +48,9 @@ input,textarea,[contenteditable=""],[contenteditable=true]{-webkit-user-select:t
 .dc-layer{position:absolute;inset:0;background:transparent;overflow:hidden;contain:layout paint}
 .dc-layer[data-kind=sheet]{background:transparent}
 .dc-mount,.dc-host{position:absolute;inset:0}
-/* pulled down past the top on iOS (W390, dcapp.js): 98px header + the pull + 60px that lie behind the first card, so no sand flashes on a quick pull */
-[data-ch-scroll][data-pulled]{background-image:linear-gradient(var(--k-card),var(--k-card))!important;background-repeat:no-repeat!important;background-size:100% calc(158px + var(--pull,0px))!important}
+/* pulled down past the top on iOS (W390, W392, dcapp.js): 98px header + 60px that lie behind the first card, both moving with the content; above them the screen behind shows */
+[data-ch-scroll][data-pulled]{background:linear-gradient(var(--k-card),var(--k-card)) 0 0/100% 158px no-repeat local,linear-gradient(transparent 158px,var(--pull-bg) 158px) 0 0/100% 100% no-repeat local!important}
+[data-pulled-behind]{background-color:var(--k-card)!important}
 .dc-dim{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none;z-index:1000}
 .dc-headfx{position:absolute;left:0;right:0;top:0;z-index:5000;pointer-events:none;overflow:hidden}
 @keyframes dcHdIn{from{transform:translateX(-100%)}to{transform:translateX(0)}}

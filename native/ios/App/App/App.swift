@@ -4,11 +4,13 @@ import Capacitor
 @main
 struct CapacitorApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @ObservedObject private var homeSwipe = KeddieHomeSwipe.shared
 
     var body: some Scene {
         WindowGroup {
             CapacitorView()
                 .ignoresSafeArea()
+                .defersSystemGestures(on: homeSwipe.twice ? .bottom : [])
                 .onOpenURL { url in
                     SceneDelegateProxy.shared.handle(openURL: url)
                 }

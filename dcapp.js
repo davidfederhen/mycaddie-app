@@ -1242,15 +1242,47 @@
   setInterval(check, 250);
 })();
 
-// ==== PULLED DOWN AT THE TOP (David, 2026-12-28, W390) ===============================================================
-// iOS lets a screen be pulled down past its top. Behind the header the scroller paints 98px in the card colour (White or Light sand), below that the
-// page's sand showed between the header and the first card. While pulled (scrollTop < 0, only iOS does that) the card colour reaches down behind the first card.
+// ==== PULLED DOWN AT THE TOP (David, 2026-12-28 W390, 2026-12-29 W392) ================================================
+// iOS lets a screen be pulled down past its top. The scroller's own background then moves down with the content (David's phone: the white strip came
+// down and the page's sand showed above it), so the colour has to come from three places at once while pulled, see [data-pulled] in index.html:
+// the strip behind the header moves with the content, sand starts below it, and whatever shows above is the screen behind the scroller in the card colour.
+// Set as soon as a finger starts to pull down at the top, before iOS moves anything, so no sand flashes.
 (function () {
+  var y0 = 0, at = null;
+  function set(el, on) {
+    var p = el.parentElement; if (!p || on === el.hasAttribute('data-pulled')) return;
+    if (on) { var own = getComputedStyle(el).backgroundColor; el.style.setProperty('--pull-bg', own === 'rgba(0, 0, 0, 0)' ? getComputedStyle(p).backgroundColor : own); }   // what the page has below its header
+    else el.style.removeProperty('--pull-bg');
+    el.toggleAttribute('data-pulled', on); p.toggleAttribute('data-pulled-behind', on);
+  }
+  window.addEventListener('touchstart', function (ev) {
+    at = ev.touches.length === 1 && ev.target.closest ? ev.target.closest('[data-ch-scroll]') : null; y0 = at ? ev.touches[0].clientY : 0;
+  }, { capture: true, passive: true });
+  window.addEventListener('touchmove', function (ev) {
+    if (at && at.scrollTop <= 0 && ev.touches[0].clientY > y0) set(at, true);
+  }, { capture: true, passive: true });
+  ['touchend', 'touchcancel'].forEach(function (t) { window.addEventListener(t, function () {
+    var el = at; at = null; if (el && el.scrollTop >= 0) set(el, false);   // still pulled: the scroll back to 0 clears it
+  }, { capture: true, passive: true }); });
   document.addEventListener('scroll', function (ev) {
     var el = ev.target; if (!el || el.nodeType !== 1 || !el.hasAttribute('data-ch-scroll')) return;
-    if (el.scrollTop < 0) { el.style.setProperty('--pull', Math.ceil(-el.scrollTop) + 'px'); el.setAttribute('data-pulled', ''); }
-    else if (el.hasAttribute('data-pulled')) { el.removeAttribute('data-pulled'); el.style.removeProperty('--pull'); }
+    if (el.scrollTop < 0) set(el, true); else if (el.scrollTop > 0 || el !== at) set(el, false);
   }, { capture: true, passive: true });
+})();
+
+// ==== HOME SWIPE IN ROUND MODE (David, 2026-12-29, W393) =============================================================
+// The score sheet is pulled up right above the iPhone's home bar, and that closed the app by accident. While round mode is on top, the iPhone app asks iOS
+// to give the first swipe from the bottom edge to the app (plugin KeddieHomeSwipe in native/); leaving the app then takes a second swipe.
+// Web app: iOS offers nothing like it to web pages.
+(function () {
+  var C = window.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieHomeSwipe') && C.Plugins && C.Plugins.KeddieHomeSwipe, now = null;
+  if (!own) return;
+  function check() {
+    var on = !!window.DCApp && window.DCApp.activeName() === 'RoundHole';
+    if (on === now) return;
+    now = on; own.set({ twice: on }).catch(function () { now = null; });
+  }
+  setInterval(check, 300); check();
 })();
 
 // ==== LOCK SCREEN SCORING (David, 2026-12-26, W319) ==================================================================
@@ -1744,14 +1776,14 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
   // changes during the animation in the wrong place until the animation ends (David's recording, 28c). The folded bar shows the same words, 13px.
   function build(p) {
     var d = p.dock.getBoundingClientRect(), folded = !!p.fold && p.fold.style.opacity === '1', wait = false, used = [];
-    var text = token(p.nav, '--k-text'), deep = token(p.nav, '--k-spark-deep'), spark = token(p.nav, '--k-spark'), accent = token(p.nav, '--k-accent'), flag = token(p.nav, '--k-on-accent');
+    var text = token(p.nav, '--k-text'), spark = token(p.nav, '--k-spark'), accent = token(p.nav, '--k-accent'), flag = token(p.nav, '--k-on-accent');
     function pic(el, look, wide) { var m = picture(drawing(el, look), wide); if (!m) { wait = true; return ''; } used.push(m); return m.id; }
     function bar(el, id, frame, visible) {
       var items = $(el, '[data-scrub]'), wide = (frame.w - 4) / Math.max(1, items.length) - 8, box = el.getBoundingClientRect();
       var still = !folded && Math.abs(box.width - frame.w) < 0.6 && Math.abs(box.height - frame.h) < 0.6;
       return { id: id, x: frame.x, y: frame.y, w: frame.w, h: frame.h, visible: visible, selected: items.findIndex(isOn), items: items.map(function (it) {
-        var from = getComputedStyle(it).color, isNav = id === 'nav', side = function (sel) { return { fg: { from: from, to: sel ? deep : text }, ball: sel ? spark : accent, flag: sel ? '#FFFFFF' : flag, weight: isNav ? (sel ? '700' : '600') : '' }; };
-        var key = [id, idOf(it), it.getAttribute('aria-label'), it.textContent, text, deep, $(it, 'img').map(function (n) { return n.src; })].join('|'), kept = atRest.get(key), sel = isOn(it);
+        var from = getComputedStyle(it).color, isNav = id === 'nav', side = function (sel) { return { fg: { from: from, to: sel ? spark : text }, ball: sel ? spark : accent, flag: sel ? '#FFFFFF' : flag, weight: isNav ? (sel ? '700' : '600') : '' }; };
+        var key = [id, idOf(it), it.getAttribute('aria-label'), it.textContent, text, spark, $(it, 'img').map(function (n) { return n.src; })].join('|'), kept = atRest.get(key), sel = isOn(it);
         if (kept && (!still || kept.sel === sel && kept.wide === wide)) { used.push(kept.off, kept.on); return { id: idOf(it), label: nameOf(it), off: kept.off.id, on: kept.on.id }; }
         var made = { id: idOf(it), label: nameOf(it), off: pic(it, side(false), wide), on: pic(it, side(true), wide) };
         if (still && made.off && made.on) { if (atRest.size > 40) atRest.clear(); atRest.set(key, { sel: sel, wide: wide, off: used[used.length - 2], on: used[used.length - 1] }); }
