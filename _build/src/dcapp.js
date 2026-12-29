@@ -1036,8 +1036,8 @@
     var h = sc.querySelector('h1'); if (h && o > 2 && h.getBoundingClientRect().top - o < 110) sc.setAttribute('data-kb-tight', '');
     return o;
   }
-  // App only: the Keyboard plugin's window events (see NATIVE above). Keep iOS's bar with Done over the keys (the plugin
-  // hides it by default; it is the only way to close the keyboard from a one-line field, as in the web app).
+  // App only: the Keyboard plugin's window events (see NATIVE above). iOS's bar with Done over the keys: only for
+  // number pads and notes since W395 (the plugin hides it by default).
   function kbNative() {
     window.addEventListener('keyboardWillShow', function (e) {
       nativeKb = Math.max(0, Math.round(+e.keyboardHeight || 0)); clearTimeout(kbT); kbUpdate(); setTimeout(kbUpdate, 80);
@@ -1046,7 +1046,19 @@
     window.addEventListener('keyboardWillHide', function () { nativeKb = 0; clearTimeout(kbT); kbUpdate(); });
     try {
       var C = window.Capacitor, K = (C.Plugins && C.Plugins.Keyboard) || (C.registerPlugin && C.registerPlugin('Keyboard'));
-      if (K && K.setAccessoryBarVisible) Promise.resolve(K.setAccessoryBarVisible({ isVisible: true })).catch(function () {});
+      if (K && K.setAccessoryBarVisible) {
+        var barOn = null, bar = function (on) { if (on === barOn) return; barOn = on; try { Promise.resolve(K.setAccessoryBarVisible({ isVisible: on })).catch(function () {}); } catch (e) {} };
+        // W395 (David's round, 2026-12-29): iOS 26 lets the bar float above the keys, where it covered "Add <name>" in "Who played?".
+        // One-line text fields go without it: their return key closes the keyboard. Number pads and notes keep it, they have no other way.
+        // Set at the first touch, because iOS reads it when the field gets the focus; focusin catches fields opened by a button.
+        var line = function (t) { return !!t && t.tagName === 'INPUT' && /^(text|search|email|url|)$/.test(t.getAttribute('type') || '') && !/^(numeric|decimal|tel)$/.test(t.getAttribute('inputmode') || ''); };
+        var typed = function (t) { return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
+        var opens = function (t) { var o = t && t.closest && t.closest('[data-kb-open],[data-with-add]'), f = null; try { f = o && document.querySelector(o.getAttribute('data-kb-open')); } catch (e) {} return f || t; };
+        bar(true);
+        document.addEventListener('touchstart', function (e) { var t = opens(e.target); if (typed(t)) bar(!line(t)); }, { capture: true, passive: true });
+        document.addEventListener('focusin', function (e) { if (typed(e.target)) bar(!line(e.target)); }, true);
+        document.addEventListener('keydown', function (e) { var t = e.target; if (e.key === 'Enter' && !e.isComposing && line(t)) setTimeout(function () { if (document.activeElement === t) t.blur(); }, 0); }, true);
+      }
     } catch (e) {}
   }
   function kbSoon() { kbLastEv = Date.now(); clearTimeout(kbT); kbT = setTimeout(kbTick, 160); }
