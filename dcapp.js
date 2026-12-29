@@ -1259,6 +1259,8 @@
 // down and the page's sand showed above it), so the colour has to come from three places at once while pulled, see [data-pulled] in index.html:
 // the strip behind the header moves with the content, sand starts below it, and whatever shows above is the screen behind the scroller in the card colour.
 // Set as soon as a finger starts to pull down at the top, before iOS moves anything, so no sand flashes.
+// Pull to refresh (ptrMount in the boards) moves the scroller itself and holds it down while its ring spins, after the finger is gone: the colours stay until
+// it is back in place (W399, David, 2026-12-30: a sand strip behind the clock during the spin).
 (function () {
   var y0 = 0, at = null;
   function set(el, on) {
@@ -1267,6 +1269,12 @@
     else el.style.removeProperty('--pull-bg');
     el.toggleAttribute('data-pulled', on); p.toggleAttribute('data-pulled-behind', on);
   }
+  function down(el) { var t = getComputedStyle(el).transform; return t && t !== 'none' && new DOMMatrixReadOnly(t).m42 > 0.5; }
+  function rest(el, until) {   // off once the scroller is back in place, at the latest after 4 s; a new pull on it takes over
+    if (el === at) return;
+    if (el.isConnected && down(el) && Date.now() < until) setTimeout(function () { rest(el, until); }, 50);
+    else if (el.scrollTop >= 0) set(el, false);
+  }
   window.addEventListener('touchstart', function (ev) {
     at = ev.touches.length === 1 && ev.target.closest ? ev.target.closest('[data-ch-scroll]') : null; y0 = at ? ev.touches[0].clientY : 0;
   }, { capture: true, passive: true });
@@ -1274,11 +1282,11 @@
     if (at && at.scrollTop <= 0 && ev.touches[0].clientY > y0) set(at, true);
   }, { capture: true, passive: true });
   ['touchend', 'touchcancel'].forEach(function (t) { window.addEventListener(t, function () {
-    var el = at; at = null; if (el && el.scrollTop >= 0) set(el, false);   // still pulled: the scroll back to 0 clears it
+    var el = at; at = null; if (el && el.scrollTop >= 0) rest(el, Date.now() + 4000);   // still pulled: the scroll back to 0 clears it
   }, { capture: true, passive: true }); });
   document.addEventListener('scroll', function (ev) {
     var el = ev.target; if (!el || el.nodeType !== 1 || !el.hasAttribute('data-ch-scroll')) return;
-    if (el.scrollTop < 0) set(el, true); else if (el.scrollTop > 0 || el !== at) set(el, false);
+    if (el.scrollTop < 0) set(el, true); else if (el.scrollTop > 0 || (el !== at && !down(el))) set(el, false);
   }, { capture: true, passive: true });
 })();
 
