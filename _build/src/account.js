@@ -85,7 +85,7 @@
     start(); if (goodbye(s)) { sure = true; setTimeout(open, 450); return; }   // deleting was interrupted and the sign-in ran out: ask again
     var st = sync.status();
     if (!st.ok && !st.here) { sync.approve(); soon(0); }   // no rounds on this phone: nothing to ask, fetch what the account has
-    setTimeout(open, 450);
+    if (st.ok || !st.here) { first = true; toast('Signed in'); } else setTimeout(open, 450);
   }
   function signOut() { var s = session(); drop(); close(); if (s) auth('logout?scope=local', {}, s.access).catch(function () {}); toast('Logged out. Your rounds stay on this phone'); }
 
@@ -112,11 +112,11 @@
   function gone() { [LEAVING, 'keddie.cloud', 'keddie.cloud.photos'].forEach(function (k) { localStorage.removeItem(k); }); leaveErr = false; drop(); close(); toast('Account deleted. Your rounds stay on this phone'); }
 
   // ---------------------------------------------------------------- keeping rounds the same
-  var sync = null, pics = null, picsOn = false, picsNext = 0, picsWait = 0, picsErr = '', picsFrom = 0, stale = false, running = false, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' }, work = [];   // work = what is being sent right now
+  var sync = null, pics = null, picsOn = false, picsNext = 0, picsWait = 0, picsErr = '', picsFrom = 0, stale = false, running = false, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' }, work = [], first = false;   // work = what is being sent right now, first = the first save after a sign-in
   function start() {
     var s = session(); if (!s || !window.keddieCloud) return; stop();
     sync = new window.keddieCloud.Sync({ ls: localStorage, user: s.user, uuid: uuid, onApply: redraw, api: window.keddieCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }) });
-    var me = sync; picsNext = 0; picsWait = 0; picsErr = '';
+    var me = sync; last = { at: 0, error: '' }; picsNext = 0; picsWait = 0; picsErr = '';
     pics = window.keddiePhotos && new window.keddiePhotos.Photos({ ls: localStorage, user: s.user, uuid: uuid, ready: window.keddiePics ? window.keddiePics.whenReady : null, api: window.keddiePhotos.rest({ url: URL_, key: KEY, user: s.user, token: token }),
       go: function () { return sync === me && !running && !document.hidden; },   // scores first: pauses after the current photo
       calm: function () { return !keeps() || calm(); }, onApply: function () { if (keeps()) redraw(); else stale = true; } });
@@ -144,7 +144,8 @@
   function run() {
     if (!sync || !sync.status().ok || goodbye(session())) return Promise.resolve(); var mine = sync; next = Date.now() + 3e5; running = true;
     var showing = setInterval(paint, 500), done = function () { clearInterval(showing); running = false; }; paint();
-    return track(mine.run()).then(function () { done(); if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); if (Date.now() > picsFrom + 60000 || picsLeft()) runPics(); }, function (e) {
+    return track(mine.run()).then(function () { done(); if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); if (first) { first = false; if (asks() && calm() && window.DCApp.activeName() !== 'RoundHole') open(); }   // a question right after signing in or the first save comes up by itself
+      if (Date.now() > picsFrom + 60000 || picsLeft()) runPics(); }, function (e) {
       done(); if (sync !== mine) return; last.error = String(e && e.message || e).slice(0, 80); wait = Math.min(3e5, wait * 2 || 15000); next = Date.now() + wait; paint();
       if (e && (e.status === 401 || e.code === '23503')) { var s = session(); if (s) { s.until = 0; localStorage.setItem(SESSION, JSON.stringify(s)); } }   // too old, or the account is gone (23503, deleted on another phone): ask for a new one next time, which then says so
     });
@@ -154,44 +155,37 @@
   document.addEventListener('visibilitychange', function () { if (!sync || goodbye(session())) return; if (document.hidden) { if (pics) pics.look(); if (look() || sync.status().saved < sync.status().here) run(); } else { picsFrom = 0; soon(500); } });
 
   // ---------------------------------------------------------------- the sheet (first version, the design thread draws the final one)
-  var box = null, asked = false;   // asked = the player opened it, it didn't come up by itself after the sign-in
+  var box = null;
   var P = 'display:block;width:66.667%;margin:0 auto;height:52px;border:0;border-radius:26px;font:700 16px Inter,system-ui,sans-serif;cursor:pointer;', PINK = P + 'background:#F0457A;color:#FFFFFF', PLAIN = 'display:block;margin:0 auto;height:44px;padding:0 16px;border:0;background:transparent;color:#1C1714;font:600 15px Inter,system-ui,sans-serif;cursor:pointer', RED = PLAIN + ';color:#B42318', REDP = P + 'background:#B42318;color:#FFFFFF';
   function btn(act, text, look, id) { return '<button type="button" data-act="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + ' style="' + look + '">' + esc(text) + '</button>'; }
   function p(t) { return '<p style="margin:0;font-size:15px;line-height:1.45;text-align:center;text-wrap:balance;color:#3A2E28">' + t + '</p>'; }
   function many(n) { return n + (n === 1 ? ' round' : ' rounds'); }
   function points(r) { var t = 0; (r.holes || []).forEach(function (h) { if (h && h.score > 0) t += +h.score; }); return t || r.total || '–'; }
-  function bar(part) { return '<div data-bar aria-hidden="true" style="position:relative;width:66.667%;height:6px;margin:2px auto 4px;border-radius:3px;overflow:hidden;background:#EFE7DC"><div data-fill style="height:100%;border-radius:3px;background:#F0457A;transition:width .5s ease;width:' + (part < 0 ? 0 : Math.max(4, 100 * part)) + '%"></div><div class="kacc-run"></div></div>'; }
+  function bar() { return '<div data-bar aria-hidden="true" style="position:relative;width:66.667%;height:6px;margin:2px auto 4px;border-radius:3px;overflow:hidden;background:#EFE7DC"><div data-fill style="height:100%;border-radius:3px;background:#F0457A;transition:width .5s ease;width:0%"></div><div class="kacc-run"></div></div>'; }
   function inside() {
-    var s = session() || {}, st = sync ? sync.status() : {}, who = '<strong style="color:#1C1714;overflow-wrap:anywhere">' + esc(s.email) + '</strong>', o = '';
-    if (leaving) return ['Deleting your account', p(who) + p('<span data-count>This takes a moment …</span>') + bar(-1), 'leaving'];
+    var s = session() || {}, st = sync ? sync.status() : {}, who = '<strong style="color:#1C1714;overflow-wrap:anywhere">' + esc(s.email) + '</strong>';
+    if (leaving) return ['Deleting your account', p(who) + p('<span data-count>This takes a moment …</span>') + bar()];
     if (leaveErr) return ['Not deleted yet', p('Your account couldn’t be deleted completely. keddie tries again as soon as you have signal.') + btn('leave', 'Try again', REDP) + btn('close', 'Close', PLAIN)];
-    if (sure || goodbye(s)) return ['Delete your account?', p('This deletes ' + who + ' and all rounds and photos saved in it. It can’t be undone.') + p('Rounds and photos on this phone stay here.') + btn('leave', 'Delete account', REDP) + btn(goodbye(s) ? 'close' : 'stay', goodbye(s) ? 'Not now' : 'Cancel', PLAIN)];
-    if (!st.ok) return ['Save your rounds?', p('You have ' + many(st.here) + ' on this phone. Save ' + (st.here === 1 ? 'it' : 'them') + ' to ' + who + ', so nothing is lost if you lose your phone.') + p('Your photos, profile, bags and settings are saved too.') + btn('yes', 'Save ' + many(st.here), PINK) + btn('close', 'Not now', PLAIN) + (asked ? btn('out', 'Log out', PLAIN) + btn('ask', 'Delete account', RED) : '')];
+    if (sure || goodbye(s)) return ['Delete your account?', p('This deletes ' + who + ' and all rounds and photos saved in it. It can’t be undone.') + p('Rounds and photos on this phone stay here.') + btn('leave', 'Delete account', REDP) + btn('close', goodbye(s) ? 'Not now' : 'Cancel', PLAIN)];
+    if (!st.ok) return ['Save your rounds?', p('You have ' + many(st.here) + ' on this phone. Save ' + (st.here === 1 ? 'it' : 'them') + ' to ' + who + ', so nothing is lost if you lose your phone.') + p('Your photos, profile, bags and settings are saved too.') + btn('yes', 'Save ' + many(st.here), PINK) + btn('close', 'Not now', PLAIN)];
     if (st.held) return ['Delete these rounds?', p(many(st.held.length) + (st.held.length === 1 ? ' is' : ' are') + ' gone from this phone but still in your account.') + btn('back', 'Bring them back', PINK) + btn('gone', 'Delete them from my account', RED)];
     var rv = sync.reviews()[0];
     if (rv) return ['Which one is right?', p(esc((rv.here.course || rv.here.club || 'This round') + ', ' + new Date(rv.here.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ' is different on this phone and in your account.') + btn('phone', 'This phone: ' + points(rv.here), PINK, rv.id) + btn('cloud', 'My account: ' + points(rv.there), P + 'background:#EFE7DC;color:#1C1714', rv.id)];
-    // while saving: a bar and a count, so it never looks stuck (David, 2026-12-28, W389)
-    if (running && (st.saved < st.here || !last.at)) return ['Your account', p(who) + p('<span data-count>' + (st.here ? st.saved + ' of ' + many(st.here) + ' saved' : 'Looking for your rounds …') + '</span>')
-      + bar(st.here ? st.saved / st.here : -1) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN) + btn('ask', 'Delete account', RED), st.here ? 'saving' : 'looking'];
-    var ph = pics ? pics.status() : { here: 0, saved: 0, bad: 0 }, pt = ph.here + (ph.here === 1 ? ' photo' : ' photos');
-    if (picsOn && ph.saved < ph.here && st.saved >= st.here) return ['Your account', p(who) + p('<span data-count>' + ph.saved + ' of ' + pt + ' saved</span>') + bar(ph.saved / ph.here) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN) + btn('ask', 'Delete account', RED), 'photos'];
-    if (ph.here && ph.saved >= ph.here && st.here && st.saved >= st.here) return ['Your account', p(who) + p((st.here === 1 ? 'Your round' : 'All ' + many(st.here)) + ' and ' + pt + ' are saved.') + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN) + btn('ask', 'Delete account', RED)];
-    o = st.saved >= st.here ? (st.here ? (st.here === 1 ? 'Your round is saved.' : 'All ' + many(st.here) + ' are saved.') : 'No rounds yet. New ones are saved by themselves.') : st.saved + ' of ' + many(st.here) + ' saved. ' + (last.error ? 'The rest follows when you have signal.' : 'The rest follows by itself.');
-    if (ph.saved < ph.here) o += ' ' + ph.saved + ' of ' + pt + ' saved' + (ph.bad ? ', ' + ph.bad + ' couldn’t be saved.' : picsErr ? ', the rest follows when you have signal.' : '.');
-    return ['Your account', p(who) + p(o) + btn('close', 'Done', PINK) + btn('out', 'Log out', PLAIN) + btn('ask', 'Delete account', RED)];
+    return ['', ''];
   }
-  // for the account row in Settings: null = signed out. "keddie-account" tells the screen that the line changed
+  // something to answer or to watch. Otherwise there is no sheet: Settings shows the account and has Log out and Delete account (David, 2026-12-29)
+  function asks() { var st = sync && sync.status(); return leaving || leaveErr || sure || !!goodbye(session()) || !!st && (!st.ok || !!st.held || !!sync.reviews().length); }
+  // for the account row in Settings: null = signed out, ask = a tap on the row has something to show (open). "keddie-account" tells the screen that the line changed
   function info() {
     var s = session(); if (!s) return null; var st = sync && sync.status(), ph = pics ? pics.status() : { here: 0, saved: 0 }, open = st ? st.here - st.saved : 0, left = ph.here - ph.saved;
-    return { email: s.email, via: s.via, line: leaving ? 'Deleting your account …' : goodbye(s) ? 'Not deleted yet' : !st ? '' : !st.ok ? 'Your rounds aren’t saved yet' : st.held || st.review.length ? 'Needs your answer' : open > 0 ? st.saved + ' of ' + many(st.here) + ' saved' : left > 0 ? ph.saved + ' of ' + ph.here + ' photos saved' : st.here ? (st.here === 1 ? 'Your round is saved' : 'All ' + many(st.here) + ' are saved') : 'New rounds are saved by themselves' };
+    return { email: s.email, via: s.via, ask: asks(), line: leaving ? 'Deleting your account …' : goodbye(s) ? 'Not deleted yet' : !st ? '' : !st.ok ? 'Your rounds aren’t saved yet' : st.held || st.review.length ? 'Needs your answer' : running && !last.at && !st.here ? 'Looking for your rounds …' : open > 0 ? st.saved + ' of ' + many(st.here) + ' saved' : left > 0 ? ph.saved + ' of ' + ph.here + ' photos saved' : st.here ? (st.here === 1 ? 'Your round is saved' : 'All ' + many(st.here) + ' are saved') : 'New rounds are saved by themselves' };
   }
   var told = '';
   function tell() { var t = JSON.stringify(info()); if (t !== told) { told = t; window.dispatchEvent(new CustomEvent('keddie-account')); } }
-  function paint() { tell(); if (!box) return; if (!sync && !leaving && !leaveErr) { close(); return; } var x = inside(), b = box.querySelector('[data-body]'), html = x[0] + x[1]; if (html === b._html) return; b._html = html;
-    if (x[2] && x[2] === b._view) { var n = document.createElement('div'); n.innerHTML = x[1]; ['[data-count]', '[data-fill]'].forEach(function (q) { var a = b.querySelector(q), z = n.querySelector(q); if (q === '[data-count]') a.textContent = z.textContent; else a.style.width = z.style.width; }); return; }   // only the count and the bar move, so the buttons stay tappable
-    b._view = x[2]; b.innerHTML = '<h2 id="kacc-title" style="margin:0;text-align:center;font-size:20px;font-weight:700">' + x[0] + '</h2>' + x[1]; }
+  function paint() { tell(); if (!box) return; if (!asks()) { close(); return; } var x = inside(), b = box.querySelector('[data-body]'), html = x[0] + x[1]; if (html === b._html) return; b._html = html;
+    b.innerHTML = '<h2 id="kacc-title" style="margin:0;text-align:center;font-size:20px;font-weight:700">' + x[0] + '</h2>' + x[1]; }
   function open() {
-    if (!session()) { window.DCApp.go('SignIn'); return; } if (!sync && !leaving) start(); if (box) { paint(); return; }
+    if (!session()) { window.DCApp.go('SignIn'); return; } if (!sync && !leaving) start(); if (box) { paint(); return; } if (!asks()) { if (window.DCApp.activeName() !== 'Settings') window.DCApp.go('Settings'); return; }
     box = document.createElement('div'); box.setAttribute('data-account', ''); box.style.cssText = 'position:absolute;inset:0;z-index:4500;display:flex;flex-direction:column;justify-content:flex-end;font-family:Inter,system-ui,sans-serif;color:#1C1714';
     box.innerHTML = '<style>@keyframes kaccUp{from{transform:translateY(100%)}to{transform:none}}@keyframes kaccIn{from{opacity:0}to{opacity:1}}@keyframes kaccRun{from{transform:translateX(-100%)}to{transform:translateX(250%)}}.kacc-run{position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.75),transparent);animation:kaccRun 1.2s linear infinite}[data-bar]:has([data-fill][style*="width: 0%"]) .kacc-run,[data-bar]:has([data-fill][style*="width:0%"]) .kacc-run{background:#F0457A;border-radius:3px}@media (prefers-reduced-motion:reduce){.kacc-run{animation:none;display:none}[data-fill]{transition:none!important}}</style><button type="button" data-act="close" aria-label="Close" style="flex:1;margin-bottom:-28px;border:0;padding:0;background:rgba(28,23,20,0.55);animation:kaccIn .25s ease-out"></button>'
       + '<div role="dialog" aria-modal="true" aria-labelledby="kacc-title" style="min-height:40%;box-sizing:border-box;background:#FFFFFF;border-radius:28px 28px 0 0;padding:8px 24px calc(20px + env(safe-area-inset-bottom, 14px));display:flex;flex-direction:column;gap:14px;animation:kaccUp .3s cubic-bezier(0.2,0.8,0.2,1)"><div data-grab style="margin:-8px -24px -14px;padding:8px 24px 24px;display:flex;justify-content:center;touch-action:none"><div aria-hidden="true" style="width:40px;height:5px;border-radius:3px;background:#E4DBCF"></div></div><div data-body style="display:flex;flex-direction:column;gap:14px"></div></div>';
@@ -202,12 +196,12 @@
     ['pointerup', 'pointercancel'].forEach(function (t) { grab.addEventListener(t, function () { if (from == null) return; from = null; sheet.style.transition = 'transform .25s ease'; if (dy > 90) close(); else sheet.style.transform = ''; }); });
     document.getElementById('stage').appendChild(box); paint();
   }
-  function close() { sure = asked = false; if (!box) return; var b = box, s = b.querySelector('[role=dialog]'); box = null; b.style.pointerEvents = 'none'; s.style.animation = 'none'; s.style.transition = 'transform .25s ease'; b.firstElementChild.nextElementSibling.style.cssText += ';transition:opacity .25s;opacity:0'; requestAnimationFrame(function () { s.style.transform = 'translateY(100%)'; }); setTimeout(function () { b.remove(); }, 260); }
+  function close() { sure = false; tell(); if (!box) return; var b = box, s = b.querySelector('[role=dialog]'); box = null; b.style.pointerEvents = 'none'; b.removeAttribute('data-account'); b.setAttribute('aria-hidden', 'true'); b.querySelector('h2').removeAttribute('id');   // the next question can come up while this one still slides out
+    s.style.animation = 'none'; s.style.transition = 'transform .25s ease'; b.firstElementChild.nextElementSibling.style.cssText += ';transition:opacity .25s;opacity:0'; requestAnimationFrame(function () { s.style.transform = 'translateY(100%)'; }); setTimeout(function () { b.remove(); }, 260); }
   function act(a, id) {
-    if (a === 'close') close(); else if (a === 'out') signOut();
-    else if (a === 'ask' || a === 'stay') { sure = a === 'ask'; paint(); }
+    if (a === 'close') close();
     else if (a === 'leave') leave();
-    else if (a === 'yes') { sync.approve(); sync.noticed(); paint(); run(); }
+    else if (a === 'yes') { sync.approve(); sync.noticed(); first = true; toast('Saving ' + many(sync.status().here) + ' …', 'tip'); paint(); run(); }
     else if (a === 'back' || a === 'gone') { sync.release(a === 'gone'); paint(); run(); }
     else if (a === 'phone' || a === 'cloud') { sync.choose(id, a); redraw(); paint(); run(); }
   }
@@ -233,7 +227,7 @@
   // the test tools lie above everything and covered the sheet's buttons (David's test 27a, 2026-12-28)
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
-  window.keddieAccount = { open: function () { asked = true; open(); }, info: info, skip: skip, signedIn: function () { return !!session(); }, run: run,
+  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; sure = true; open(); }, info: info, skip: skip, signedIn: function () { return !!session(); }, run: run,
     line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '') + picsLine()) + (why ? ' signin=' + why : ''); } };
   function picsLine() { var s = pics && pics.status(); return s ? ' photos=' + s.saved + '/' + s.here + (s.bad ? ' bad=' + s.bad : '') + (picsErr ? ' err=' + picsErr : '') : ''; }
   comingBack(); if (session()) ready(goodbye(session()) ? leave : start);
