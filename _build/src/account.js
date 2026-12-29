@@ -70,14 +70,14 @@
 
   // By email: a 6-digit code, no password ever. The same address always leads to the same account, also after Google (checked against the real server: cloud/test/email.test.cjs).
   // The Sign in screen draws the steps and calls these; they never throw. MAIL remembers the address, because fetching the code from the mail app can restart the web app: pending() brings the code step back.
-  // Answers: { ok: true } or { ok: false, why }. why = address (not an address), wait (too soon, with seconds), wrong (wrong or too old), offline, failed
+  // Answers: { ok: true } or { ok: false, why }. why = address (not an address), wait (too soon, with wait = seconds left), wrong (wrong or too old), offline, failed
   var GAP = 60, VALID = 36e5;   // as set in Supabase: a minute between two mails, a code works for an hour
   function clean(a) { return String(a || '').trim().toLowerCase(); }
   function pending() { var m = read(MAIL); if (!m) return null; if (session() || !(Date.now() - m.at < VALID)) { localStorage.removeItem(MAIL); return null; } return { email: m.email, wait: Math.max(0, Math.min(GAP, Math.ceil(GAP - (Date.now() - m.at) / 1000))), fromSettings: !!m.home }; }
   function no(e, wrong) {
     console.warn('sign in by email', e); why = String((e && (e.kind || e.message)) || e).slice(0, 80);
     if (navigator.onLine === false || e instanceof TypeError) return { ok: false, why: 'offline' };
-    if (e.status === 429) return { ok: false, why: 'wait', seconds: Math.max(1, +(/after (\d+) sec/.exec(e.message) || [])[1] || GAP) };
+    if (e.status === 429) return { ok: false, why: 'wait', wait: Math.max(1, +(/after (\d+) sec/.exec(e.message) || [])[1] || GAP) };
     if (wrong && e.kind === 'otp_expired') return { ok: false, why: 'wrong' };
     return { ok: false, why: e.status === 400 && /validation_failed|email_address_invalid/.test(e.kind) ? 'address' : 'failed' };
   }
