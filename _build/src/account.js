@@ -174,11 +174,12 @@
     return ['', ''];
   }
   // something to answer or to watch. Otherwise there is no sheet: Settings shows the account and has Log out and Delete account (David, 2026-12-29)
-  function asks() { var st = sync && sync.status(); return leaving || leaveErr || sure || !!goodbye(session()) || !!st && (!st.ok || !!st.held || !!sync.reviews().length); }
+  function asks() { return sure || waits(); }
+  function waits() { var st = sync && sync.status(); return leaving || leaveErr || !!goodbye(session()) || !!st && (!st.ok || !!st.held || !!sync.reviews().length); }
   // for the account row in Settings: null = signed out, ask = a tap on the row has something to show (open). "keddie-account" tells the screen that the line changed
   function info() {
     var s = session(); if (!s) return null; var st = sync && sync.status(), ph = pics ? pics.status() : { here: 0, saved: 0 }, open = st ? st.here - st.saved : 0, left = ph.here - ph.saved;
-    return { email: s.email, via: s.via, ask: asks(), line: leaving ? 'Deleting your account …' : goodbye(s) ? 'Not deleted yet' : !st ? '' : !st.ok ? 'Your rounds aren’t saved yet' : st.held || st.review.length ? 'Needs your answer' : running && !last.at && !st.here ? 'Looking for your rounds …' : open > 0 ? st.saved + ' of ' + many(st.here) + ' saved' : left > 0 ? ph.saved + ' of ' + ph.here + ' photos saved' : st.here ? (st.here === 1 ? 'Your round is saved' : 'All ' + many(st.here) + ' are saved') : 'New rounds are saved by themselves' };
+    return { email: s.email, via: s.via, ask: waits(), line: leaving ? 'Deleting your account …' : goodbye(s) ? 'Not deleted yet' : !st ? '' : !st.ok ? 'Your rounds aren’t saved yet' : st.held || st.review.length ? 'Needs your answer' : running && !last.at && !st.here ? 'Looking for your rounds …' : open > 0 ? st.saved + ' of ' + many(st.here) + ' saved' : left > 0 ? ph.saved + ' of ' + ph.here + ' photos saved' : st.here ? (st.here === 1 ? 'Your round is saved' : 'All ' + many(st.here) + ' are saved') : 'New rounds are saved by themselves' };
   }
   var told = '';
   function tell() { var t = JSON.stringify(info()); if (t !== told) { told = t; window.dispatchEvent(new CustomEvent('keddie-account')); } }
