@@ -7,7 +7,7 @@ func check(_ name: String, _ ok: Bool) {
 }
 
 /// 18 holes of par 4 with the given scores.
-func app(_ scores: [Int: Int] = [:], first: Int = 1, holes: ClosedRange<Int> = 1...18, taken: [Double] = []) -> LockRound.FromApp {
+func app(_ scores: [Int: Int] = [:], first: Int = 1, holes: [Int] = Array(1...18), taken: [Double] = []) -> LockRound.FromApp {
     .init(id: "l1", first: first, holes: holes.map { .init(n: $0, par: 4, score: scores[$0]) }, taken: taken)
 }
 
@@ -50,13 +50,20 @@ play(&r, 1, 4, 2, at: 2)
 check("and the hole can be scored again on the card", r.holesDone == 1 && r.toParText == "E" && r.saves.count == 2 && r.hole == 2)
 
 check("round started on hole 10", LockRound(app(first: 10)).hole == 10)
-check("back nine only", LockRound(app(first: 10, holes: 10...18)).hole == 10)
+check("back nine only", LockRound(app(first: 10, holes: Array(10...18))).hole == 10)
 check("skipped hole comes last", LockRound(app([1: 4, 3: 4])).hole == 4)
 var last = LockRound(app(Dictionary(uniqueKeysWithValues: (2...17).map { ($0, 4) })))
 play(&last, 18, 3, 1)
 check("after 18 the skipped hole 1", last.hole == 1 && last.toParText == "\u{2212}1")
 play(&last, 1, 4, 2, at: 2)
 check("every hole scored: no hole left", last.hole == nil && last.holesDone == 18)
+var turned = LockRound(app(first: 10, holes: Array(10...18) + Array(1...9)))
+for n in 10...17 { play(&turned, n, 4, 2, at: Double(n)) }
+check("started on 10: 18 comes after 17", turned.hole == 18)
+play(&turned, 18, 4, 2, at: 18)
+check("started on 10: 1 comes after 18", turned.hole == 1)
+play(&turned, 1, 4, 2, at: 19)
+check("started on 10: 2 comes after 1", turned.hole == 2)
 let copy = try! JSONDecoder().decode(LockRound.self, from: JSONEncoder().encode(last))
 check("survives storing", copy == last)
 let sent = #"{"id":"l1","first":1,"holes":[{"n":1,"par":3,"score":null},{"n":2,"par":4,"score":5}],"taken":[]}"#

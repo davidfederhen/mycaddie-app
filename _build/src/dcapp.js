@@ -1313,13 +1313,20 @@
   window.keddieLockStatus = function () { return 'lock=' + state + (err ? '(' + err + ')' : ''); };
   function get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function scored(h) { return h && h.score != null; }
-  // The hole after the last one with a score; at the end the ones that were skipped. null = every hole has a score
+  // Hole numbers F to L in the order played: from = the first hole played, if the round didn't start on F (W398)
+  function playOrder(F, L, from) {
+    var a = [], n; from = from > F && from <= L ? from : F;
+    for (n = from; n <= L; n++) a.push(n);
+    for (n = F; n < from; n++) a.push(n);
+    return a;
+  }
+  // The hole after the last one with a score, holes in the order played; at the end the ones that were skipped. null = every hole has a score
   function nextHole(holes, first) {
-    var open = holes.filter(function (h) { return h.score == null; }), last = 0;
-    holes.forEach(function (h) { if (h.score != null) last = h.n; });
+    var open = holes.filter(function (h) { return h.score == null; }), last = -1;
+    holes.forEach(function (h, i) { if (h.score != null) last = i; });
     if (!open.length) return null;
-    if (!last) return open.some(function (h) { return h.n === first; }) ? first : open[0].n;
-    return (open.filter(function (h) { return h.n > last; })[0] || open[0]).n;
+    if (last < 0) return open.some(function (h) { return h.n === first; }) ? first : open[0].n;
+    return (holes[last + 1] || open[0]).n;   // everything after the last score is open
   }
   // The open round, by the same rules as "Continue" on Play (liveRound), or null when there should be no card
   function openRound() {
@@ -1329,9 +1336,9 @@
     if (lh.id !== id || (rec && rec.complete) || (!rec && (lh.had || Date.now() - t > 2 * 36e5))) return null;
     if (rec && rec.pars && window.DCApp && window.DCApp.activeName() !== 'RoundHole') return null;   // "Save round" was tapped (it writes pars); only signing is left
     var F = (Number(nr.start) || 0) + 1, L = Math.min(18, F - 1 + (Number(nr.holes) || 18)), pars = Array.isArray(c.pars) && c.pars.length ? c.pars : [4], holes = [];
-    for (var n = F; n <= L; n++) { var h = rec && rec.holes && rec.holes[n - F]; holes.push({ n: n, par: pars[(n - 1) % pars.length] || 4, score: scored(h) ? h.score : null }); }
+    playOrder(F, L, Number(nr.from)).forEach(function (n) { var h = rec && rec.holes && rec.holes[n - F]; holes.push({ n: n, par: pars[(n - 1) % pars.length] || 4, score: scored(h) ? h.score : null }); });
     var done = get(DONE);
-    return { id: id, first: lh.hole || F, holes: holes, taken: done && done.id === id ? done.taken : [] };
+    return { id: id, first: lh.hole || holes[0].n, holes: holes, taken: done && done.id === id ? done.taken : [] };
   }
   // Puts the card's holes into the round. Returns false only if they could not be stored, so the card keeps them
   function merge(saves) {
@@ -1353,8 +1360,8 @@
     });
     if (put.length) {
       var was = rec && rec.lastAt || 0, holes = [];
-      for (var n = round.F; n <= round.L; n++) holes.push({ n: n, score: scores[n] == null ? null : scores[n] });
-      round.state.hole = nextHole(holes, round.F) || round.state.hole;
+      playOrder(round.F, round.L, Number(nr.from)).forEach(function (n) { holes.push({ n: n, score: scores[n] == null ? null : scores[n] }); });
+      round.state.hole = nextHole(holes, holes[0].n) || round.state.hole;
       round.persist(scores, det);
       if (round._full) { err = 'storage full'; return false; }
       if (at) round.upRec(function (r) { r.lastAt = Math.max(was, at); });   // when it was scored, not when keddie was opened (time played)
