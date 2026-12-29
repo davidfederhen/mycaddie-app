@@ -62,7 +62,7 @@ struct LockControls: View {
             HStack(spacing: 6) {
                 rowLabel("Score")
                 ForEach(LockRound.scoreChoices(par: state.par), id: \.self) { score in
-                    tile("Score \(score)", .score, score, picked: state.score == score)
+                    tile("Score \(score)", .score, score, picked: state.score == score, suggested: state.score == nil && score == state.par)
                 }
             }
             HStack(spacing: 6) {
@@ -95,12 +95,12 @@ struct LockControls: View {
 
     /// A plain button on purpose (David, 2026-12-24): it turns dark only once the app has counted the tap. A toggle turns dark
     /// at once, but also on a locked phone, where the tap is lost.
-    private func tile(_ spoken: String, _ field: LockRound.Field, _ value: Int, picked: Bool) -> some View {
+    private func tile(_ spoken: String, _ field: LockRound.Field, _ value: Int, picked: Bool, suggested: Bool = false) -> some View {
         Button(intent: PickIntent(field, value, hole: hole)) {
-            TileFace(value: value, picked: picked, colors: colors)
+            TileFace(value: value, picked: picked, colors: colors, suggested: suggested)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(picked ? "\(spoken), picked" : spoken)
+        .accessibilityLabel(picked ? "\(spoken), picked" : suggested ? "\(spoken), par" : spoken)
     }
 }
 
@@ -108,6 +108,8 @@ struct TileFace: View {
     let value: Int
     let picked: Bool
     let colors: CardColors
+    /// Par, until a score is picked: the dashed frame of the app's score sheet (David, 2026-12-29).
+    var suggested = false
 
     var body: some View {
         Text("\(value)")
@@ -116,5 +118,11 @@ struct TileFace: View {
             .frame(maxWidth: .infinity)
             .frame(height: 46)
             .background(picked ? colors.pickedTile : colors.tile, in: RoundedRectangle(cornerRadius: 14))
+            .overlay {
+                if suggested {
+                    RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(colors.text.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                }
+            }
     }
 }

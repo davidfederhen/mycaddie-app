@@ -53,14 +53,16 @@ struct LockRound: Codable, Hashable, Sendable {
         hole.score ?? saves.last { $0.hole == hole.n && !app.taken.contains($0.at) }?.score
     }
 
+    /// The holes come in the order played (18 is followed by 1 in a round that started on 10).
     /// The hole after the last one with a score; at the end the ones that were skipped. nil = every hole has a score.
     /// The same rule as nextHole() in dcapp.js.
     var hole: Int? {
         let open = app.holes.filter { score(of: $0) == nil }.map(\.n)
-        guard let last = app.holes.last(where: { score(of: $0) != nil })?.n else {
+        guard let last = app.holes.lastIndex(where: { score(of: $0) != nil }) else {
             return open.contains(app.first) ? app.first : open.first
         }
-        return open.first { $0 > last } ?? open.first
+        let next = app.holes.index(after: last)
+        return next < app.holes.endIndex ? app.holes[next].n : open.first
     }
 
     var par: Int { app.holes.first { $0.n == hole }?.par ?? 0 }
