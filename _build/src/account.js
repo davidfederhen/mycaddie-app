@@ -97,8 +97,8 @@
     if (!p || Date.now() - p.at > 36e5) return;   // not started here
     home = !!p.home; if (home) ready(function () { window.DCApp.go('Settings'); });
     if (err) { if (!/denied/i.test(err + q.get('error') + h.get('error'))) ready(function () { failed(new Error(err)); }); return; }   // denied = the player pressed Cancel at Google
-    ready(function () { if (!session()) toast('Signing you in …', 'tip'); });
-    auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v }).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { ready(function () { failed(e); }); });
+    var over = false; ready(function () { if (!over && !session()) toast('Signing you in …', 'tip'); });   // over: a quick refusal can be there before the app is, and this would cover its message
+    auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v }).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { over = true; ready(function () { failed(e); }); });
   }
   function ready(fn) { if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) fn(); else setTimeout(function () { ready(fn); }, 100); }
   function arrived(s, name) {
