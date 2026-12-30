@@ -163,7 +163,8 @@
     this.release = function (del) { var m = mem(); if (!m.held) return; if (!del) { m.held.forEach(function (id) { delete m.rounds[id]; }); m.since = null; } else m.sure = m.held; m.held = null; keep(m); };
 
     async function once() {
-      var m = live = mem(); if (m.ok && cleared(m)) startOver(m); if (!m.ok || m.held) return;
+      var m = live = mem(); if (m.ok && cleared(m)) startOver(m); if (!m.ok) return;
+      if (m.held) { var now_ = mine().map(function (x) { return String(x.id); }), still = m.held.filter(function (id) { return now_.indexOf(id) < 0; }); m.held = still.length ? still : null; keep(m); if (m.held) return; }   // the rounds are back (Open file): nothing to ask any more
       await pull(m); if (cleared(m)) { startOver(m); again = true; return; }   // cleared during the pull
       var rs = mine(), here = {}, r, b; rs.forEach(function (x) { here[String(x.id)] = 1; });
       var gone = Object.keys(m.rounds).filter(function (id) { return !here[id] && m.rounds[id].rev; }), known = Object.keys(m.rounds).length, sure = m.sure || [];
