@@ -108,7 +108,8 @@
     start(); if (goodbye(s)) { sure = true; setTimeout(open, 450); return; }   // deleting was interrupted and the sign-in ran out: ask again
     var st = sync.status();
     if (!st.ok && !st.here) { sync.approve(); soon(0); }   // no rounds on this phone: nothing to ask, fetch what the account has
-    if (st.ok || !st.here) { first = true; toast('Signed in'); } else setTimeout(open, 450);
+    if (st.ok || !st.here) { first = true; toast('Signed in'); return; }
+    var me = sync; Promise.race([Promise.all([checking, new Promise(function (ok) { setTimeout(ok, 450); })]), new Promise(function (ok) { setTimeout(ok, 4000); })]).then(function () { if (sync !== me) return; if (sync.status().ok) { first = true; toast('Signed in'); } else open(); });
   }
   function signOut() { var s = session(); drop(); close(); if (s) auth('logout?scope=local', {}, s.access).catch(function () {}); toast('Logged out. Your rounds stay on this phone'); }
 
@@ -146,7 +147,11 @@
       calm: function () { return !keeps() || calm(); }, onApply: function () { if (keeps()) redraw(); else stale = true; } });
     seen = localStorage.getItem(DATA); if (goodbye(s)) return;   // the account is being deleted: nothing is saved any more
     sync.noticed(); next = 1; wait = 0; tick = setInterval(beat, 2000); beat();
+    // rounds on the phone, no yes yet: look at what the account has. All of them in there already = nothing to ask (David, 2026-12-31). Otherwise nothing goes up before the player taps Sync:
+    // it may be somebody else's account
+    checking = me.status().ok || !me.status().here ? null : me.compare().then(function (x) { if (sync !== me || goodbye(session())) return; if (x.same && !me.status().ok) { me.approve(); me.noticed(); soon(0); } paint(); }, function () {});
   }
+  var checking = null;
   function stop() { clearInterval(tick); tick = null; sync = null; pics = null; picsOn = false; }
   // these screens hold on to the photos they read when they opened, so they are rebuilt at once
   function keeps() { return /^(RoundRecord|Profile)$/.test(window.DCApp.activeName() || ''); }
@@ -191,7 +196,7 @@
     if (leaving) return ['Deleting your account', p(who) + p('<span data-count>This takes a moment …</span>') + bar()];
     if (leaveErr) return ['Not deleted yet', p('Your account couldn’t be deleted completely. keddie tries again as soon as you have signal.') + btn('leave', 'Try again', REDP) + btn('close', 'Close', PLAIN)];
     if (sure || goodbye(s)) return ['Delete your account?', p('This deletes ' + who + ' and all rounds and photos saved in it. It can’t be undone.') + p('Rounds and photos on this phone stay here.') + btn('leave', 'Delete account', REDP) + btn('close', goodbye(s) ? 'Not now' : 'Cancel', PLAIN)];
-    if (!st.ok) return ['Save your rounds?', p('You have ' + many(st.here) + ' on this phone. Save ' + (st.here === 1 ? 'it' : 'them') + ' to ' + who + ', so nothing is lost if you lose your phone.') + p('Your photos, profile, bags and settings are saved too.') + btn('yes', 'Save ' + many(st.here), PINK) + btn('close', 'Not now', PLAIN)];
+    if (!st.ok) return ['Sync with your account?', p('keddie syncs your rounds, photos and all account information (profile, bags, settings) between this phone and your account ' + who + '. Anything new is added on both sides, nothing is saved twice.') + btn('yes', 'Sync now', PINK) + btn('close', 'Not now', PLAIN)];   // names everything (David, 2026-12-31)
     if (st.held) return ['Delete these rounds?', p(many(st.held.length) + (st.held.length === 1 ? ' is' : ' are') + ' gone from this phone but still in your account.') + btn('back', 'Bring them back', PINK) + btn('gone', 'Delete them from my account', RED)];
     var rv = sync.reviews()[0];
     if (rv) return ['Which one is right?', p(esc((rv.here.course || rv.here.club || 'This round') + ', ' + new Date(rv.here.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ' is different on this phone and in your account.') + btn('phone', 'This phone: ' + points(rv.here), PINK, rv.id) + btn('cloud', 'My account: ' + points(rv.there), P + 'background:#EFE7DC;color:#1C1714', rv.id)];
@@ -226,7 +231,7 @@
   function act(a, id) {
     if (a === 'close') close();
     else if (a === 'leave') leave();
-    else if (a === 'yes') { sync.approve(); sync.noticed(); first = true; toast('Saving ' + many(sync.status().here) + ' …', 'tip'); paint(); run(); }
+    else if (a === 'yes') { sync.approve(); sync.noticed(); first = true; toast('Syncing ' + many(sync.status().here) + ' …', 'tip'); paint(); run(); }
     else if (a === 'back' || a === 'gone') { sync.release(a === 'gone'); picsFrom = 0; paint(); run(); }
     else if (a === 'phone' || a === 'cloud') { sync.choose(id, a); redraw(); paint(); run(); }
   }
