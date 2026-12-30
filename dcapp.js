@@ -747,7 +747,7 @@
     var plain = !onHome && ['SignIn', 'CreateAccount', 'Legal'].indexOf(stack[stack.length - 1].name) >= 0;
     [dbg, document.getElementById('dcrt'), document.getElementById('dcfx')].forEach(function (b) { if (b) b.style.display = plain ? 'none' : ''; });
     var st = document.getElementById('stage'), meta = document.querySelector('meta[name=mycaddie-build]');
-    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddiePhotoStatus ? ' ' + window.keddiePhotoStatus() : '') + (window.keddieAerialStatus ? ' ' + window.keddieAerialStatus() : '') + (window.keddieBarsStatus ? ' ' + window.keddieBarsStatus() : '') + (window.keddieAccount ? ' ' + window.keddieAccount.line() : '') + '\n' + window.keddiePics.status() + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
+    dbg.textContent = [(meta ? meta.content.split('/ ')[1] : '') + ' inset=' + insetNow + '/' + insetBest + ' stTop=' + Math.round(st.getBoundingClientRect().top) + ' vvTop=' + (window.visualViewport ? Math.round(visualViewport.offsetTop) : '-') + ' sy=' + Math.round(window.scrollY) + ' mode=' + orientMode + ' win=' + innerWidth + 'x' + innerHeight + ' stage=' + st.clientWidth + 'x' + st.clientHeight + ' ang=' + devAngle() + ' top=' + (stack.length ? stack[stack.length - 1].name : '') + '\nscr=' + screen.width + 'x' + screen.height + ' o=' + ((screen.orientation && screen.orientation.type) || '-') + ' wo=' + window.orientation + ' vv=' + (window.visualViewport ? Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + '@' + visualViewport.scale.toFixed(2) : '-') + ' dpr=' + devicePixelRatio + ' sa=' + (navigator.standalone ? 1 : 0) + ' fix=' + (rotFixOn() ? 'on' : 'off') + ' rb=' + rebuilds + (window.keddieScanStatus ? ' ' + window.keddieScanStatus() : '') + (window.keddieMapStatus ? ' ' + window.keddieMapStatus() : '') + (window.keddieHolesStatus ? ' ' + window.keddieHolesStatus() : '') + (window.keddieWakeStatus ? '\n' + window.keddieWakeStatus() : '') + (window.keddieLockStatus ? ' ' + window.keddieLockStatus() : '') + (window.keddieTrackStatus ? ' ' + window.keddieTrackStatus() : '') + (window.keddiePhotoStatus ? ' ' + window.keddiePhotoStatus() : '') + (window.keddieAerialStatus ? ' ' + window.keddieAerialStatus() : '') + (window.keddieBarsStatus ? ' ' + window.keddieBarsStatus() : '') + (window.keddieAccount ? ' ' + window.keddieAccount.line() : '') + '\n' + window.keddiePics.status() + (window.keddieCardErr ? ' card=' + String(window.keddieCardErr).slice(0, 120) : '') + '\nrr ' + dbgCdb + ' cid=' + rrCid].concat(btnProbe()).concat(dbgLog).join('\n');
   }
   function fp(el) {
     if (!el || !el.getBoundingClientRect) return String(el && el.nodeName);
@@ -993,6 +993,7 @@
     var gap = kbGuess(el), keysTop = window.innerHeight - gap, r = el.getBoundingClientRect();
     if (r.bottom + 16 <= keysTop) return false;                                   // already clear of the keys: iOS won't pan
     var shift = Math.round(r.bottom + 24 - keysTop), dlg = el.closest('[aria-modal="true"]'), moved = false, revealSc = null;
+    if (dlg && dlg.hasAttribute('data-pp-tall')) { kbPreUntil = Date.now() + 1800; kbPreGap = gap; kbFocusAt = Date.now(); kbOpen = true; s.classList.add('kb'); return false; }   // W468: "Who played?" grows upward instead (index.html), nothing to lift
     if (dlg) {
       var isc = kbSheetScroller(el, dlg);                                    // sheet with its own scrolling body: it shrinks (as kbUpdate)
       if (isc) { kbFootHide(isc, dlg); s.classList.add('kb'); }             // footer goes before we measure
@@ -1036,8 +1037,8 @@
     var h = sc.querySelector('h1'); if (h && o > 2 && h.getBoundingClientRect().top - o < 110) sc.setAttribute('data-kb-tight', '');
     return o;
   }
-  // App only: the Keyboard plugin's window events (see NATIVE above). iOS's bar with Done over the keys: only for
-  // number pads and notes since W395 (the plugin hides it by default).
+  // App only: the Keyboard plugin's window events (see NATIVE above). iOS's bar with arrows and tick over the keys: off
+  // everywhere since W400.
   function kbNative() {
     window.addEventListener('keyboardWillShow', function (e) {
       nativeKb = Math.max(0, Math.round(+e.keyboardHeight || 0)); clearTimeout(kbT); kbUpdate(); setTimeout(kbUpdate, 80);
@@ -1047,16 +1048,10 @@
     try {
       var C = window.Capacitor, K = (C.Plugins && C.Plugins.Keyboard) || (C.registerPlugin && C.registerPlugin('Keyboard'));
       if (K && K.setAccessoryBarVisible) {
-        var barOn = null, bar = function (on) { if (on === barOn) return; barOn = on; try { Promise.resolve(K.setAccessoryBarVisible({ isVisible: on })).catch(function () {}); } catch (e) {} };
-        // W395 (David's round, 2026-12-29): iOS 26 lets the bar float above the keys, where it covered "Add <name>" in "Who played?".
-        // One-line text fields go without it: their return key closes the keyboard. Number pads and notes keep it, they have no other way.
-        // Set at the first touch, because iOS reads it when the field gets the focus; focusin catches fields opened by a button.
-        var line = function (t) { return !!t && t.tagName === 'INPUT' && /^(text|search|email|url|)$/.test(t.getAttribute('type') || '') && !/^(numeric|decimal|tel)$/.test(t.getAttribute('inputmode') || ''); };
-        var typed = function (t) { return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); };
-        var opens = function (t) { var o = t && t.closest && t.closest('[data-kb-open],[data-with-add]'), f = null; try { f = o && document.querySelector(o.getAttribute('data-kb-open')); } catch (e) {} return f || t; };
-        bar(true);
-        document.addEventListener('touchstart', function (e) { var t = opens(e.target); if (typed(t)) bar(!line(t)); }, { capture: true, passive: true });
-        document.addEventListener('focusin', function (e) { if (typed(e.target)) bar(!line(e.target)); }, true);
+        // W400 (David, 2026-12-30: "treat this the same everywhere"; replaces W395's on and off per field): no bar over any keyboard.
+        // One-line fields: the return key closes the keyboard. Notes: return is a new line; one swipe down closes sheet and keyboard and saves (David's card pick, 2026-12-30).
+        var line = function (t) { return !!t && t.tagName === 'INPUT' && !/^(checkbox|radio|file|range|button|submit)$/i.test(t.type || ''); };
+        try { Promise.resolve(K.setAccessoryBarVisible({ isVisible: false })).catch(function () {}); } catch (e) {}
         document.addEventListener('keydown', function (e) { var t = e.target; if (e.key === 'Enter' && !e.isComposing && line(t)) setTimeout(function () { if (document.activeElement === t) t.blur(); }, 0); }, true);
       }
     } catch (e) {}
@@ -1339,7 +1334,7 @@
   // The open round, by the same rules as "Continue" on Play (liveRound), or null when there should be no card
   function openRound() {
     var data = get('mycaddie.data') || {}, f = (data.settings || {}).features || {}, nr = get('mycaddie.nextRound'), c = nr && nr.course, t = c ? Date.parse(nr.at || '') : NaN;
-    if (f.lockCard === false || f.roundMode === false || isNaN(t) || Date.now() - t > 16 * 36e5) return null;
+    if (f.lockCard === false || f.roundMode === false || isNaN(t) || Date.now() - t > 16 * 36e5) return null;   // same rules in LOCATION WHILE LOCKED below
     var id = 'l' + t, lh = get('mycaddie.liveHole') || {}, rec = (data.rounds || []).find(function (r) { return r && r.id === id; });
     if (lh.id !== id || (rec && rec.complete) || (!rec && (lh.had || Date.now() - t > 2 * 36e5))) return null;
     if (rec && rec.pars && window.DCApp && window.DCApp.activeName() !== 'RoundHole') return null;   // "Save round" was tapped (it writes pars); only signing is left
@@ -1600,6 +1595,99 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
     try { localStorage.setItem('mycaddie.courseOrigin', JSON.stringify({ lat: p.coords.latitude, lng: p.coords.longitude })); } catch (e) {}
     if (onPlay()) window.DCApp.refresh();
   }, function () {}, { timeout: 10000, maximumAge: 300000 });
+})();
+
+// ==== LOCATION WHILE LOCKED (David, 2026-12-30, W402) ================================================================
+// iPhone app only (plugin KeddieTrack in native/): while a round is open keddie goes on locating with the phone locked, so the distances are right
+// at once after unlocking, and the way the player took is kept on the phone (for the route on the round card, thread "Show the round's route on cards").
+// Switch: settings.features.lockGps, missing = on. Round mode knows nothing about it: its watchPosition is answered by the plugin instead of WebKit.
+//   - Starts with round mode's own location watch, so only in the foreground (iOS asks for that) and only on courses with hole maps.
+//   - After unlocking: first the points walked meanwhile go into "walked" and the cart detection, then the newest position is handed over.
+//   - Ends when the round is saved, signed or discarded. The plugin also ends it by itself: a drive, an hour without moving, 8 hours.
+//   - A discarded round takes its points with it. The points never go to the cloud; "Save as file" can carry them (window.keddieTracks()).
+//   - If the plugin can't (no permission, error), WebKit answers as before.
+(function () {
+  var C = window.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieTrack') && C.Plugins && C.Plugins.KeddieTrack, geo = navigator.geolocation;
+  if (!own || !geo || !geo.watchPosition) return;
+  var realWatch = geo.watchPosition.bind(geo), realClear = geo.clearWatch.bind(geo), KEYS = ['mycaddie.data', 'mycaddie.nextRound', 'mycaddie.liveHole'];
+  var watches = {}, nextId = 1e6, on = '', hole = 0, seen = 0, timer = 0, shownAt = 0, waited = [], err = '', copy = null, copying = false;
+  window.keddieTrackStatus = function () { return 'track=' + (on ? 'on' : 'off') + (waited.length ? ' unlock=' + waited.slice(-5).join('/') + 'ms' : '') + (err ? '(' + err + ')' : ''); };
+  window.keddieTracks = function () { return copy; };
+  function get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function screen() { return window.DCApp ? window.DCApp.activeName() : ''; }
+  function logic() { return screen() === 'RoundHole' ? window.DCApp.logic('RoundHole') : null; }
+  function wanted() { var f = ((get('mycaddie.data') || {}).settings || {}).features || {}; return f.lockGps !== false && f.roundMode !== false; }
+  // { id } of the open round ('' = none) and whether its round is stored
+  function openRound() {
+    var data = get('mycaddie.data') || {}, nr = get('mycaddie.nextRound'), t = nr && nr.course ? Date.parse(nr.at || '') : NaN, lh = get('mycaddie.liveHole') || {};
+    if (isNaN(t) || Date.now() - t > 16 * 36e5) return '';
+    var id = 'l' + t, rec = (data.rounds || []).find(function (r) { return r && r.id === id; });
+    if (lh.id !== id || (rec && rec.complete) || (!rec && (lh.had || Date.now() - t > 2 * 36e5))) return '';
+    if (rec && rec.pars && screen() !== 'RoundHole') return '';
+    return id;
+  }
+  function stored(id) { return ((get('mycaddie.data') || {}).rounds || []).some(function (r) { return r && r.id === id; }); }
+  function give(w, p) {
+    if (!p || !watches[w.id]) return;
+    seen = Math.max(seen, p.t); w.got = true;
+    if (shownAt) { waited.push(Date.now() - shownAt); shownAt = 0; }
+    w.ok({ timestamp: p.t, coords: { latitude: p.lat, longitude: p.lng, accuracy: p.acc, altitude: null, altitudeAccuracy: null, heading: null, speed: p.v >= 0 ? p.v : null } });
+  }
+  // What was walked or ridden while the screens slept
+  function catchUp(list) {
+    var L = logic(); if (!L) return;
+    (list || []).forEach(function (p) {
+      if (p.t <= seen) return; seen = p.t; var g = { lat: p.lat, lng: p.lng, acc: p.acc, t: p.t };
+      if (g.acc > 35) return; try { L.rideAdd(g); L.walkAdd(g); } catch (e) { err = 'walked'; }
+    });
+  }
+  function web(w, why) { if (why) err = String(why).slice(0, 40); if (watches[w.id] && w.real == null) w.real = realWatch(w.ok, w.no, w.opts); }
+  function begin(w, id) {
+    var L = logic(); hole = L ? L.state.hole : 0;
+    own.start({ round: id, hole: hole }).then(function (a) {
+      if (!a || !a.on) { on = ''; web(w, a && a.why); return; }
+      on = id; err = ''; if (!watches[w.id]) return;   // already locked again: the points wait in the plugin
+      if (id === openRound()) catchUp(a.missed);
+      own.seen({}).catch(function () {});
+      // older than 20 s: no signal lately, the next position comes by itself
+      if (a.last && Date.now() - a.last.t < 20000) give(w, a.last);
+    }, function (e) { on = ''; web(w, e && e.message || 'refused'); });
+  }
+  geo.watchPosition = function (ok, no, opts) {
+    var id = screen() === 'RoundHole' && wanted() ? openRound() : '';
+    if (!id) return realWatch(ok, no, opts);
+    var w = { id: nextId++, ok: ok, no: no || function () {}, opts: opts, real: null }; watches[w.id] = w; begin(w, id); return w.id;
+  };
+  geo.clearWatch = function (n) { var w = watches[n]; if (!w) return realClear(n); delete watches[n]; if (w.real != null) realClear(w.real); };
+  own.addListener('fix', function (p) { Object.keys(watches).forEach(function (k) { var w = watches[k]; if (w.real == null) give(w, p); }); });
+  own.addListener('ended', function (e) { on = ''; err = e && e.why || 'ended'; Object.keys(watches).forEach(function (k) { web(watches[k]); }); });
+  function check() {
+    var id = openRound(), L = logic();
+    if (on && (id !== on || !wanted())) {
+      var was = on, gone = id !== was && !stored(was); on = '';
+      own.stop({ why: gone ? 'discarded' : 'finished' }).then(function () { if (gone) return own.remove({ round: was }); }).catch(function () {});
+      Object.keys(watches).forEach(function (k) { web(watches[k]); });
+    }
+    if (on && L && L.state.hole !== hole) { hole = L.state.hole; own.hole({ hole: hole }).catch(function () {}); }
+    if (screen() === 'Settings') { if (!copying && !copy) { copying = true; own.read({}).then(function (a) { copy = a && a.tracks && Object.keys(a.tracks).length ? a.tracks : null; }).catch(function () {}).then(function () { copying = false; }); } } else copy = null;
+  }
+  function soon(ms) { clearTimeout(timer); timer = setTimeout(check, ms); }
+  ['setItem', 'removeItem'].forEach(function (m) {
+    var real = Storage.prototype[m];
+    Storage.prototype[m] = function (k) { var out = real.apply(this, arguments); if (this === window.localStorage && KEYS.indexOf(String(k)) >= 0) soon(200); return out; };
+  });
+  window.addEventListener('click', function () { soon(500); }, { capture: true, passive: true });
+  // capture phase on window: runs before round mode starts its watch again
+  window.addEventListener('visibilitychange', function () { shownAt = document.hidden ? 0 : Date.now(); }, true);
+  // Screens reloaded, or keddie opened again after the round was closed elsewhere: end what is no longer wanted, and drop points without a round after 30 days
+  function first() {
+    own.state({}).then(function (a) {
+      if (a && a.on) { on = a.round; check(); }
+      var known = ((get('mycaddie.data') || {}).rounds || []).map(function (r) { return r && r.id; });
+      (a && a.kept || []).forEach(function (id) { if (known.indexOf(id) < 0 && id !== openRound() && Date.now() - Number(id.slice(1)) > 30 * 864e5) own.remove({ round: id }).catch(function () {}); });
+    }).catch(function () {});
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(first, 1500); }); else setTimeout(first, 1500);
 })();
 
 // ==== PHOTOS TAKEN IN THE APP ALSO GO TO THE PHONE'S GALLERY (David, 2026-12-27, W381) ===============================
