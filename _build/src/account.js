@@ -139,9 +139,10 @@
   function start() {
     var s = session(); if (!s || !window.keddieCloud) return; stop();
     sync = new window.keddieCloud.Sync({ ls: localStorage, user: s.user, uuid: uuid, onApply: redraw, api: window.keddieCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }) });
-    var me = sync; last = { at: 0, error: '' }; picsNext = 0; picsWait = 0; picsErr = '';
+    var me = sync; last = { at: 0, error: '' }; picsFrom = 0; picsNext = 0; picsWait = 0; picsErr = '';
     pics = window.keddiePhotos && new window.keddiePhotos.Photos({ ls: localStorage, user: s.user, uuid: uuid, ready: window.keddiePics ? window.keddiePics.whenReady : null, api: window.keddiePhotos.rest({ url: URL_, key: KEY, user: s.user, token: token }),
       go: function () { return sync === me && !running && !document.hidden; },   // scores first: pauses after the current photo
+      wiped: function () { return sync === me && me.cleared(); },
       calm: function () { return !keeps() || calm(); }, onApply: function () { if (keeps()) redraw(); else stale = true; } });
     seen = localStorage.getItem(DATA); if (goodbye(s)) return;   // the account is being deleted: nothing is saved any more
     sync.noticed(); next = 1; wait = 0; tick = setInterval(beat, 2000); beat();
@@ -226,7 +227,7 @@
     if (a === 'close') close();
     else if (a === 'leave') leave();
     else if (a === 'yes') { sync.approve(); sync.noticed(); first = true; toast('Saving ' + many(sync.status().here) + ' …', 'tip'); paint(); run(); }
-    else if (a === 'back' || a === 'gone') { sync.release(a === 'gone'); paint(); run(); }
+    else if (a === 'back' || a === 'gone') { sync.release(a === 'gone'); picsFrom = 0; paint(); run(); }
     else if (a === 'phone' || a === 'cloud') { sync.choose(id, a); redraw(); paint(); run(); }
   }
   // look and place of the app's toasts (list-toast-rules): top, over the header title

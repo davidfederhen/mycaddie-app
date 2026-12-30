@@ -10,6 +10,8 @@
      - Sample rounds (ids r0, r1, ...) never go up.
      - If many rounds are suddenly gone at once (reset, test data, a cleared phone), nothing is deleted in the cloud: state "held", the player decides.
      - Changed in both places: hole by hole, the newer change wins where both touched the same hole, and the losing version stays in "lost" (last 10).
+     - A phone that was cleared (reset in Settings, storage lost) but still remembers what it saved starts over as if it were new: everything comes back from the
+       account, nothing is deleted or saved over (David's phone, 2026-12-31: the empty profile had replaced the real one).
      - The first time an account meets a phone, a round that exists on both sides but differs is not touched: it waits in "review".
    After rounds came in, onApply() must redraw the open screens at once: a screen that still holds the old list would save it over the new one. */
 (function (root) {
@@ -62,6 +64,16 @@
     function mine() { return (read(DATA, {}).rounds || []).filter(function (r) { return r && r.id != null && r.date && !isSample(r.id); }); }
     function parts() { var d = read(DATA, {}), p = {}; Object.keys(d).forEach(function (k) { if (!LOCAL_ONLY[k] && d[k] != null && /^[a-zA-Z]{1,40}$/.test(k)) p[k] = d[k]; });
       var s = read(SIGNED, null), j = ls.getItem(JOINED); if (s) p.signedOn = s; if (j) p.joined = j; return p; }
+    // empty here although the account has it. The profile gets its email back at sign-in, that alone is no profile
+    function bare(k, v) { return v == null || (typeof v === 'object' && !Object.keys(v).some(function (x) { return k !== 'profile' || (x !== 'email' && x !== 'authProvider' && v[x] !== '' && v[x] != null); })); }
+    function cleared(m) {
+      var p = parts(), known = Object.keys(m.parts).filter(function (k) { return k !== 'signedOn' && k !== 'joined'; }), had = Object.keys(m.rounds).some(function (id) { return m.rounds[id].rev; });
+      if (!known.length && !had) return false; if (ls.getItem(DATA) == null) return true;
+      var lost = known.filter(function (k) { return bare(k, p[k]) && m.parts[k].mark !== (p[k] === undefined ? null : print(p[k])); });
+      return (lost.length > 1 && lost.length * 2 >= known.length) || (had && !mine().length && lost.indexOf('profile') >= 0);
+    }
+    // photos.js sees "clears" go up and forgets too
+    function startOver(m) { Object.assign(m, { since: null, met: false, rounds: {}, parts: {}, dirty: {}, review: {}, held: null, clears: (m.clears || 0) + 1 }); delete m.sure; keep(m); }
     function lose(m, id, r, why) { m.lost.unshift({ id: id, at: now(), why: why, round: r }); m.lost.length = Math.min(m.lost.length, 10); }
 
     // write rounds that came in. Reads the phone again right before, so a score typed meanwhile is never lost: such a round waits for the next turn
@@ -124,6 +136,7 @@
       for (k of Object.keys(Object.assign({}, here, there))) {
         var h = here[k], t = there[k], b = m.parts[k], hp = h === undefined ? null : print(h), tp = t ? print(t.data) : null;
         if (hp === tp) { m.parts[k] = { rev: t.rev, mark: hp }; delete m.dirty['part ' + k]; continue; }
+        if (t && k === 'profile' && bare(k, h) && !bare(k, t.data)) b = null;   // never an empty profile over a real one
         var chHere = hp !== null && (!b || b.mark !== hp), chThere = t && (!b || b.rev < t.rev);
         if (t && chThere && (!chHere || !b || (m.dirty['part ' + k] || 0) < Date.parse(t.changed_at))) {
           if (chHere) lose(m, 'part ' + k, h, 'both');
@@ -137,6 +150,7 @@
     // remembers WHEN something changed here; call it after every save on the phone
     this.noticed = function () { var m = mem(), n = 0, p = parts(); if (!m.ok) return; mine().forEach(function (r) { var b = m.rounds[r.id]; if ((!b || b.mark !== mark(r)) && !m.dirty[r.id]) { m.dirty[r.id] = now(); n++; } });
       Object.keys(p).forEach(function (k) { var b = m.parts[k], d = 'part ' + k; if ((!b || b.mark !== print(p[k])) && !m.dirty[d]) { m.dirty[d] = now(); n++; } }); if (n) keep(m); };
+    this.cleared = function () { var m = mem(); return m.ok && cleared(m); };
     this.approve = function () { var m = mem(); m.ok = true; m.user = o.user; keep(m); };
     // for "12 rounds on this phone, 3 waiting"
     this.status = function () { var m = mem(), rs = mine(); return { ok: m.ok, here: rs.length, saved: rs.filter(function (r) { var b = m.rounds[r.id]; return b && b.mark === mark(r); }).length, review: Object.keys(m.review), held: m.held, lost: m.lost.length }; };
@@ -149,8 +163,8 @@
     this.release = function (del) { var m = mem(); if (!m.held) return; if (!del) { m.held.forEach(function (id) { delete m.rounds[id]; }); m.since = null; } else m.sure = m.held; m.held = null; keep(m); };
 
     async function once() {
-      var m = live = mem(); if (!m.ok || m.held) return;
-      await pull(m);
+      var m = live = mem(); if (m.ok && cleared(m)) startOver(m); if (!m.ok || m.held) return;
+      await pull(m); if (cleared(m)) { startOver(m); again = true; return; }   // cleared during the pull
       var rs = mine(), here = {}, r, b; rs.forEach(function (x) { here[String(x.id)] = 1; });
       var gone = Object.keys(m.rounds).filter(function (id) { return !here[id] && m.rounds[id].rev; }), known = Object.keys(m.rounds).length, sure = m.sure || [];
       if (gone.length > 2 && gone.length * 3 > known && !gone.every(function (id) { return sure.indexOf(id) >= 0; })) { m.held = gone; keep(m); return; }

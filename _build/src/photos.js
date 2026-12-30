@@ -22,7 +22,7 @@
   function bytes(u) { var s = atob(u.slice(u.indexOf(',') + 1)), n = s.length, b = new Uint8Array(n), i; for (i = 0; i < n; i++) b[i] = s.charCodeAt(i); return { type: u.slice(5, u.indexOf(';')), body: b }; }
   function toUrl(b, type) { var s = '', i; for (i = 0; i < b.length; i += 24573) s += btoa(String.fromCharCode.apply(null, b.subarray(i, i + 24573))); return 'data:' + type + ';base64,' + s; }   // 24573 is divisible by 3, so the pieces fit together
 
-  // o: ls, api (see rest below), user, uuid(), now(), ready (promise: the photo store has loaded), go() = may go on, calm() = may photos be put into the open screen now, onApply()
+  // o: ls, api (see rest below), user, uuid(), now(), ready (promise: the photo store has loaded), go() = may go on, calm() = may photos be put into the open screen now, onApply(), wiped() = the phone was just cleared and cloud.js hasn't started over yet
   function Photos(o) {
     var ls = o.ls, api = o.api, now = o.now || Date.now, busy = null, again = false, self = this, seen = null, cache = {}, bad = {}, loaded = false, m = null, ids = { raw: null, list: [] };
     function read(k, d) { try { var v = JSON.parse(ls.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
@@ -59,11 +59,13 @@
       if (seen) { if (data) seen[k] = 1; else delete seen[k]; } if (o.onApply) o.onApply(s[0]);
     }
 
+    // cloud.js started over because the phone was cleared: forget what was here, so nothing counts as deleted and everything is fetched again
+    function follow(c) { var x = mem(), n = c.clears || 0; if ((x.clears || 0) === n) return; Object.keys(x.items).forEach(function (k) { if (x.items[k].next) x.trash.push(x.items[k].next.file); delete x.items[k]; }); x.since = null; x.clears = n; seen = null; keep(); }
     function ready(c, rid) { return rid === 'me' || !!(c.rounds[rid] && c.rounds[rid].rev && !c.review[rid]); }   // its round is in the account
 
     // call it every few seconds while the app is open: notices deleted photos. True = something is different from what the account has
     this.look = function () {
-      var c = loaded && cloud(); if (!c) return false; var x = all(), it = mem().items, n = {}, gone = [], back = false, diff = false, rs = rounds(), was = Object.keys(it).some(function (k) { return k.slice(0, 3) !== 'me/'; });
+      var c = loaded && cloud(); if (!c || (o.wiped && o.wiped())) return false; follow(c); var x = all(), it = mem().items, n = {}, gone = [], back = false, diff = false, rs = rounds(), was = Object.keys(it).some(function (k) { return k.slice(0, 3) !== 'me/'; });
       Object.keys(x).forEach(function (k) { n[k] = 1; var i = it[k]; if (i && i.del) { delete i.del; back = true; } if (!bad[k] && ready(c, split(k)[0]) && (!i || !i.rev || i.mark !== x[k].mark || !same(i.data, x[k].data))) diff = true; });
       var told = read(GONE, []), meant = 0; if (told.length) { told.forEach(function (k) { if (!n[k] && it[k] && !it[k].del) { it[k].del = now(); meant++; back = true; } if (seen) delete seen[k]; }); ls.removeItem(GONE); }
       if (seen) Object.keys(seen).forEach(function (k) { if (!n[k] && it[k]) gone.push(k); });
@@ -99,7 +101,7 @@
     }
 
     async function once() {
-      var c = cloud(), it = mem().items, x, by = {}, want = [], k; if (!c) { self.left = false; return; }
+      var c = cloud(), it = mem().items, x, by = {}, want = [], k; if (!c || (o.wiped && o.wiped())) { self.left = false; return; } follow(c);
       Object.keys(c.rounds).forEach(function (rid) { by[c.rounds[rid].card] = rid; });
       // 1. what is new in the account
       var rows = await api.pull(m.since), last = m.since, hold = null; self.look(); x = all();
