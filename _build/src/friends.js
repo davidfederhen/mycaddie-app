@@ -5,12 +5,14 @@
      list()            { requests, followers, following, asked: [id], back: [{ id, at }], news: [{ id, kind: 'yes', who, at }] }, or null = signed out
      person(id)        { id, handle, name, home (course id), hcp, photo, at }. home and hcp are missing if the player hides them
      feed()            the newest signed rounds of the players you follow, shaped like the own rounds, plus player and friend: true
-     follow(id), unfollow(id), answer(id, yes)      promises
+     follow(id, person) true = asked, null = no username yet; unfollow(id), answer(id, yes). Failures show their own message
+     stamp()           a number that changes with every change
      search(text)      promise of [person + follow: 'none' | 'asked' | 'following']
      page(id)          promise of a player's page as the server hands it out (see_player), or null
      username()        { state: 'none' | 'wait' | 'ok' | 'taken' | 'form', handle }: whether others can find you
      check(handle)     promise of 'free' | 'mine' | 'taken' | 'form'
      face(id)          address of the profile picture or ''. The event comes once it is loaded
+     picture(file)     the same for the photo of a search result or page
      refresh()         looks for news now (at most every 10 s)
    Event "keddie-friends" on window = something changed. */
 (function (root) {
@@ -73,18 +75,23 @@
 
   // ---- in the app: follows the sign-in of account.js ----
   var A = root.keddieAccount, F = null, user = null, faces = {}, SOON = 12e4;
-  function tell() { root.dispatchEvent(new CustomEvent('keddie-friends')); }
+  var stamp = 1; function tell() { stamp++; root.dispatchEvent(new CustomEvent('keddie-friends')); }
   function follow_() {
     var u = A.user(); if (u === user) return; user = u; Object.keys(faces).forEach(function (k) { if (faces[k]) URL.revokeObjectURL(faces[k]); }); faces = {};
     if (!u) { F = null; localStorage.removeItem(MEM); tell(); return; }
     F = new Friends({ ls: localStorage, user: u, rpc: A.rpc, ready: A.settled, changed: tell }); tell(); look();
   }
   function look() { if (F && !document.hidden) F.refresh().catch(function () {}); }
-  var none = function () { return Promise.reject(new Error('signed out')); }, api = { refresh: function () { return F ? F.refresh() : Promise.resolve(); }, list: function () { return F && F.list(); }, person: function (id) { return F && F.person(id); }, feed: function () { return F ? F.feed() : []; }, username: function () { return F ? F.username() : { state: 'none', handle: '' }; },
+  var none = function () { return Promise.reject(new Error('signed out')); }, api = { refresh: function () { look(); }, list: function () { return F && F.list(); }, person: function (id) { return F && F.person(id); }, feed: function () { return F ? F.feed() : []; }, username: function () { return F ? F.username() : { state: 'none', handle: '' }; },
     face: function (id) { var p = F && F.person(id); return p && p.photo ? api.picture(p.photo) : ''; },
     // any picture address from a search result or a page
     picture: function (file) { if (!F || !file) return ''; if (faces[file] === undefined) { faces[file] = ''; var mine = F; A.file(file).then(function (b) { if (F !== mine) return; faces[file] = URL.createObjectURL(b); tell(); }, function () { setTimeout(function () { if (!faces[file]) delete faces[file]; }, 60000); }); } return faces[file]; } };
-  ['follow', 'unfollow', 'answer', 'search', 'page', 'check'].forEach(function (k) { api[k] = function () { return F ? F[k].apply(F, arguments) : none(); }; });
+  // the player's own taps. A failure shows as a message here, the lists are back to what they were; follow answers at once: true = asked, null = not possible yet
+  function failed(e) { var m = String(e && e.message || ''); console.warn('friends', e); A.toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : /profile_first/.test(m) ? 'Choose a username first, under You' : /too_many/.test(m) ? 'Too many open requests. Wait for some answers first' : 'That didn’t work. Please try again', /profile_first|too_many/.test(m) ? 'warn' : 'bad'); }
+  api.stamp = function () { return stamp; };
+  api.follow = function (id, person) { if (!F) return null; if (F.username().state !== 'ok') { if (F.username().state === 'wait') look(); else { failed(new Error('profile_first')); return null; } } F.follow(id, person).catch(failed); return true; };
+  api.unfollow = function (id) { if (F) F.unfollow(id).catch(failed); }; api.answer = function (id, yes) { if (F) F.answer(id, yes).catch(failed); };
+  ['search', 'page', 'check'].forEach(function (k) { api[k] = function () { return F ? F[k].apply(F, arguments) : none(); }; });
   root.keddieFriends = api;
   root.addEventListener('keddie-account', follow_); root.addEventListener('online', look);
   document.addEventListener('visibilitychange', look); setInterval(look, SOON); follow_();
