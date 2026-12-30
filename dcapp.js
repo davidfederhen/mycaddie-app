@@ -1604,7 +1604,7 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
 //   - Starts with round mode's own location watch, so only in the foreground (iOS asks for that) and only on courses with hole maps.
 //   - After unlocking: first the points walked meanwhile go into "walked" and the cart detection, then the newest position is handed over.
 //   - Ends when the round is saved, signed or discarded. The plugin also ends it by itself: a drive, an hour without moving, 8 hours.
-//   - A discarded round takes its points with it. The points never go to the cloud; "Save as file" can carry them (window.keddieTracks()).
+//   - A discarded round takes its points with it. The points go into the player's own account only (tracks.js), nobody else can read them; "Save as file" can carry them (window.keddieTracks()).
 //   - If the plugin can't (no permission, error), WebKit answers as before.
 (function () {
   var C = window.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieTrack') && C.Plugins && C.Plugins.KeddieTrack, geo = navigator.geolocation;
@@ -1771,8 +1771,8 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
 })();
 
 // ==== APPLE'S OWN GLASS BARS (David, 2026-12-28, W435) ================================================================
-// iPhone app on iOS 26 or newer only (plugin KeddieBars in native/), and only while Settings > Features > "Liquid Glass bars" is on.
-// Off, on older phones and in the web app nothing here runs: the screens' own tab bar and switcher show, exactly as before.
+// iPhone app on iOS 26 or newer only (plugin KeddieBars in native/). Always on there since W403 (David, 2026-12-31: "keep liquid glass"); its switch is gone.
+// On older phones and in the web app nothing here runs: the screens' own tab bar and switcher show, exactly as before.
 // The screens stay the only source: this mirrors the open screen's [data-fold-dock] (place, words, icons, what is selected, folded or not) into
 // native bars lying over the web view, and a native pick clicks the matching web button. The web bar is only made see-through (opacity) while the
 // native one shows, so a point test still tells whether something lies over it. As soon as anything does (a sheet, question or screen sliding in),
@@ -1787,7 +1787,6 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
   var css = document.createElement('style');
   css.textContent = 'html[' + FLAG + '] [data-fold-dock],html[' + FLAG + '] nav[data-k-glass]{opacity:0!important}';
 
-  function wanted() { try { return ((JSON.parse(localStorage.getItem('mycaddie.data') || '{}').settings || {}).features || {}).liquidGlass === true; } catch (e) { return false; } }
   function $(el, q) { return Array.prototype.slice.call(el.querySelectorAll(q)); }
   function r1(n) { return Math.round(n * 2) / 2; }
 
@@ -1961,11 +1960,6 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
     watch = new MutationObserver(changed); watch.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true, attributeFilter: ['style', 'class', 'aria-selected', 'aria-current', 'data-on-photo'] });
     window.addEventListener('resize', kick); kick();
   }
-  function stop() {
-    if (!on) return; hide('off'); on = false; watch.disconnect(); watch = null; css.remove(); window.removeEventListener('resize', kick);
-    pics.clear(); atRest.clear(); sources.clear(); own.remove({}).catch(function () {});
-  }
-  function flag() { if (wanted()) start(); else stop(); }
   own.addListener('pick', function (e) {
     var p = on && parts(); if (!p) return; picks++;
     var el = e.bar === 'fold' ? p.fold : e.bar === 'play' ? p.play : $(e.bar === 'nav' ? p.nav : p.tabs || p.nav, '[data-scrub]').filter(function (x) { return idOf(x) === e.id; })[0];
@@ -1974,7 +1968,5 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
     kick();
   });
   own.remove({}).catch(function () {});   // screens reloaded while it was showing
-  document.addEventListener('click', function () { setTimeout(flag, 60); }, true);   // the switch sits in Settings
-  window.addEventListener('storage', flag);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', flag); else flag();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
