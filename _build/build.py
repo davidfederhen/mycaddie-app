@@ -219,7 +219,7 @@ def hole_map_canaries():
     Runs that the public OpenStreetMap maps hold too (same renderer: line widths, colours) say nothing and are left out."""
     data = os.path.join(HERE, '..', 'data')
     read = lambda d: [open(os.path.join(d, f), encoding='utf-8').read() for f in sorted(os.listdir(d)) if f.endswith('.json')] if os.path.isdir(d) else []
-    mine = set().union(*[grams(t) for t in read(os.path.join(data, 'private', 'hole-maps'))])
+    mine = set().union(*[grams(t) for k in ('hole-maps', 'course-maps') for t in read(os.path.join(data, 'private', k))])
     if not mine:
         print('  ! private hole maps per course not found, so they are NOT part of this leak check')
     mine -= set().union(*[grams(t) for t in read(os.path.join(data, 'app', 'hole-maps'))])
