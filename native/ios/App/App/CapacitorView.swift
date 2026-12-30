@@ -24,6 +24,7 @@ class KeddieBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(KeddieDatePickerPlugin())
         bridge?.registerPluginInstance(KeddieAwakePlugin())
+        bridge?.registerPluginInstance(KeddieTrackPlugin())
         bridge?.registerPluginInstance(KeddieHomeSwipePlugin())
         bridge?.registerPluginInstance(KeddiePhotosPlugin())
         bridge?.registerPluginInstance(KeddieAerialPlugin())

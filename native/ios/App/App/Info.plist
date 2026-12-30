@@ -25,7 +25,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>keddie uses the camera to photograph scorecards and moments from your round.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>keddie uses your location to find courses near you and show distances on the course.</string>
+	<string>keddie uses your location to find courses near you and show distances on the course. During a round it goes on while your phone is locked, so the distances are ready when you look.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>keddie listens when you tell your caddie your score or shots.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
@@ -34,6 +34,10 @@
 	<string>keddie adds the photos you take in the app to your photo library, so you have them there too.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
