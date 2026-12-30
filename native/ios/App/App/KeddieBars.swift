@@ -104,7 +104,6 @@ final class KeddieBarsLayer: UIView {
         var changes: [() -> Void] = []
         // W401 (David, 2026-12-30: "the folding away animation is gone"): a bar that folds away shrinks into the round button, like the web bar
         let button = state.circles.first { $0.id == "fold" }?.frame
-        let unfolds = state.bars.contains { part in part.visible && bars[part.id]?.folded == true }
         for part in state.bars {
             let known = bars[part.id], bar = known ?? KeddieGlassBar(frame: part.frame)
             if known == nil {
@@ -135,19 +134,11 @@ final class KeddieBarsLayer: UIView {
         let all = { changes.forEach { $0() } }
         if moves {
             moving += 1
-            let done: (Bool) -> Void = { [weak self] _ in
+            UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
+                           options: [.allowUserInteraction, .beginFromCurrentState], animations: all) { [weak self] _ in
                 guard let self = self else { return }
                 self.moving -= 1
                 if self.moving == 0 { self.bars.values.forEach { $0.settle() } }
-            }
-            // W403 (David, 2026-12-31: "the expanding feels still quite immediate"): a spring covers most of the way in its first moment, which suits
-            // folding away. Unfolding starts and ends gently instead
-            if unfolds {
-                UIView.animate(withDuration: 0.42, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseInOut],
-                               animations: all, completion: done)
-            } else {
-                UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.9, initialSpringVelocity: 0,
-                               options: [.allowUserInteraction, .beginFromCurrentState], animations: all, completion: done)
             }
         } else {
             UIView.performWithoutAnimation {
@@ -186,7 +177,7 @@ class KeddieGlass: UIView {
         accessibilityElementsHidden = !visible
         let words = { for view in self.glass.contentView.subviews { view.alpha = visible ? 1 : 0 } }
         if folding {
-            UIView.animate(withDuration: visible ? 0.2 : 0.16, delay: visible ? 0.2 : 0, options: KeddieGlass.apart, animations: words, completion: nil)
+            UIView.animate(withDuration: 0.16, delay: visible ? 0.14 : 0, options: KeddieGlass.apart, animations: words, completion: nil)
         } else {
             words()
         }
@@ -205,8 +196,7 @@ class KeddieGlass: UIView {
         let effect = UIGlassEffect(style: .regular)
         effect.isInteractive = true
         if dark { effect.tintColor = UIColor(red: 28 / 255, green: 23 / 255, blue: 20 / 255, alpha: 0.7) }
-        // Growing out of the round button: the glass is there from the start. Fading in meanwhile, it was only seen at nearly full width (W403)
-        if folding { UIView.performWithoutAnimation { glass.effect = effect } } else { glass.effect = effect }
+        glass.effect = effect
     }
 }
 
