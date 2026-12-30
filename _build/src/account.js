@@ -150,9 +150,9 @@
     sync.noticed(); next = 1; wait = 0; tick = setInterval(beat, 2000); beat();
     // rounds on the phone, no yes yet: look at what the account has. All of them in there already = nothing to ask (David, 2026-12-31). Otherwise nothing goes up before the player taps Sync:
     // it may be somebody else's account
-    known = null; checking = me.status().ok || !me.status().here ? null : me.compare().then(function (x) { if (sync !== me || goodbye(session())) return; known = x.there; if (x.same && !me.status().ok) { me.approve(); me.noticed(); soon(0); } paint(); }, function () {});
+    checking = me.status().ok || !me.status().here ? null : me.compare().then(function (x) { if (sync !== me || goodbye(session())) return; if (x.same && !me.status().ok) { me.approve(); me.noticed(); soon(0); } paint(); }, function () {});
   }
-  var checking = null, known = null;   // known = how many rounds the account has, null = not heard yet
+  var checking = null;
   function stop() { clearInterval(tick); tick = null; sync = null; pics = null; ways = null; picsOn = false; }
   // these screens hold on to the photos they read when they opened, so they are rebuilt at once
   function keeps() { return /^(RoundRecord|Profile)$/.test(window.DCApp.activeName() || ''); }
@@ -199,8 +199,7 @@
     if (leaving) return ['Deleting your account', p(who) + p('<span data-count>This takes a moment …</span>') + bar()];
     if (leaveErr) return ['Not deleted yet', p('Your account couldn’t be deleted completely. keddie tries again as soon as you have signal.') + btn('leave', 'Try again', REDP) + btn('close', 'Close', PLAIN)];
     if (sure || goodbye(s)) return ['Delete your account?', p('This deletes ' + who + ' and all rounds and photos saved in it. It can’t be undone.') + p('Rounds and photos on this phone stay here.') + btn('leave', 'Delete account', REDP) + btn('close', goodbye(s) ? 'Not now' : 'Cancel', PLAIN)];
-    if (!st.ok) return ['Sync your rounds?', p(known === 0 ? 'keddie adds the ' + many(st.here).replace(/^1 /, '') + ' on this phone to your account ' + who + ' and keeps both the same, so nothing is lost if you lose your phone.'
-      : 'keddie compares the ' + many(st.here).replace(/^1 /, '') + ' on this phone with your account ' + who + '. New ones are added on both sides, nothing is saved twice. From then on, both stay the same.') + p('Your photos, profile, bags and settings are synced too.') + btn('yes', 'Sync ' + many(st.here), PINK) + btn('close', 'Not now', PLAIN)];
+    if (!st.ok) return ['Sync with your account?', p('keddie syncs your rounds, photos and all account information (profile, bags, settings) between this phone and your account ' + who + '. Anything new is added on both sides, nothing is saved twice.') + btn('yes', 'Sync now', PINK) + btn('close', 'Not now', PLAIN)];   // names everything (David, 2026-12-31)
     if (st.held) return ['Delete these rounds?', p(many(st.held.length) + (st.held.length === 1 ? ' is' : ' are') + ' gone from this phone but still in your account.') + btn('back', 'Bring them back', PINK) + btn('gone', 'Delete them from my account', RED)];
     var rv = sync.reviews()[0];
     if (rv) return ['Which one is right?', p(esc((rv.here.course || rv.here.club || 'This round') + ', ' + new Date(rv.here.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ' is different on this phone and in your account.') + btn('phone', 'This phone: ' + points(rv.here), PINK, rv.id) + btn('cloud', 'My account: ' + points(rv.there), P + 'background:#EFE7DC;color:#1C1714', rv.id)];
