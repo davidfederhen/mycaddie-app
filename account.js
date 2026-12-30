@@ -1,4 +1,4 @@
-/* Keddie accounts (step 1, 2026-12-28): sign in with Apple or Google, then keep the rounds and photos in the account the same as on this phone (cloud.js, photos.js).
+/* Keddie accounts (step 1, 2026-12-28): sign in with Apple or Google, then keep the rounds and photos in the account the same as on this phone (cloud.js, photos.js, tracks.js).
    Plan: https://claude.ai/artifact/XoifqbPNfS5eWwiAobyVdN. Ways in: the first start on a new phone, the account row in Settings, and the test tools on Home.
    Without a sign-in nothing here talks to the internet and nothing changes for the player.
 
@@ -108,7 +108,8 @@
     start(); if (goodbye(s)) { sure = true; setTimeout(open, 450); return; }   // deleting was interrupted and the sign-in ran out: ask again
     var st = sync.status();
     if (!st.ok && !st.here) { sync.approve(); soon(0); }   // no rounds on this phone: nothing to ask, fetch what the account has
-    if (st.ok || !st.here) { first = true; toast('Signed in'); } else setTimeout(open, 450);
+    if (st.ok || !st.here) { first = true; toast('Signed in'); return; }
+    var me = sync; Promise.race([Promise.all([checking, new Promise(function (ok) { setTimeout(ok, 450); })]), new Promise(function (ok) { setTimeout(ok, 4000); })]).then(function () { if (sync !== me) return; if (sync.status().ok) { first = true; toast('Signed in'); } else open(); });
   }
   function signOut() { var s = session(); drop(); close(); if (s) auth('logout?scope=local', {}, s.access).catch(function () {}); toast('Logged out. Your rounds stay on this phone'); }
 
@@ -132,21 +133,27 @@
       leaving = false; gone();
     } catch (e) { leaving = false; if (!session()) { close(); return; } leaveErr = true; console.warn('delete account', e); why = String(e && e.message || e).slice(0, 80); paint(); tell(); }
   }
-  function gone() { [LEAVING, 'keddie.cloud', 'keddie.cloud.photos'].forEach(function (k) { localStorage.removeItem(k); }); leaveErr = false; drop(); close(); toast('Account deleted. Your rounds stay on this phone'); }
+  function gone() { [LEAVING, 'keddie.cloud', 'keddie.cloud.photos', 'keddie.cloud.tracks'].forEach(function (k) { localStorage.removeItem(k); }); leaveErr = false; drop(); close(); toast('Account deleted. Your rounds stay on this phone'); }
 
   // ---------------------------------------------------------------- keeping rounds the same
-  var sync = null, pics = null, picsOn = false, picsNext = 0, picsWait = 0, picsErr = '', picsFrom = 0, stale = false, running = false, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' }, work = [], first = false;   // work = what is being sent right now, first = the first save after a sign-in
+  var sync = null, pics = null, ways = null, waysErr = '', picsOn = false, picsNext = 0, picsWait = 0, picsErr = '', picsFrom = 0, stale = false, running = false, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' }, work = [], first = false;   // work = what is being sent right now, first = the first save after a sign-in
   function start() {
     var s = session(); if (!s || !window.keddieCloud) return; stop();
     sync = new window.keddieCloud.Sync({ ls: localStorage, user: s.user, uuid: uuid, onApply: redraw, api: window.keddieCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }) });
-    var me = sync; last = { at: 0, error: '' }; picsNext = 0; picsWait = 0; picsErr = '';
+    var me = sync; last = { at: 0, error: '' }; picsFrom = 0; picsNext = 0; picsWait = 0; picsErr = '';
     pics = window.keddiePhotos && new window.keddiePhotos.Photos({ ls: localStorage, user: s.user, uuid: uuid, ready: window.keddiePics ? window.keddiePics.whenReady : null, api: window.keddiePhotos.rest({ url: URL_, key: KEY, user: s.user, token: token }),
       go: function () { return sync === me && !running && !document.hidden; },   // scores first: pauses after the current photo
+      wiped: function () { return sync === me && me.cleared(); },
       calm: function () { return !keeps() || calm(); }, onApply: function () { if (keeps()) redraw(); else stale = true; } });
+    ways = window.keddieTracksCloud && new window.keddieTracksCloud.Tracks({ ls: localStorage, user: s.user, phone: window.keddieTracksCloud.phone(), api: window.keddieTracksCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }), go: function () { return sync === me && !document.hidden && !goodbye(session()); } }); waysErr = '';
     seen = localStorage.getItem(DATA); if (goodbye(s)) return;   // the account is being deleted: nothing is saved any more
     sync.noticed(); next = 1; wait = 0; tick = setInterval(beat, 2000); beat();
+    // rounds on the phone, no yes yet: look at what the account has. All of them in there already = nothing to ask (David, 2026-12-31). Otherwise nothing goes up before the player taps Sync:
+    // it may be somebody else's account
+    checking = me.status().ok || !me.status().here ? null : me.compare().then(function (x) { if (sync !== me || goodbye(session())) return; if (x.same && !me.status().ok) { me.approve(); me.noticed(); soon(0); } paint(); }, function () {});
   }
-  function stop() { clearInterval(tick); tick = null; sync = null; pics = null; picsOn = false; }
+  var checking = null;
+  function stop() { clearInterval(tick); tick = null; sync = null; pics = null; ways = null; picsOn = false; }
   // these screens hold on to the photos they read when they opened, so they are rebuilt at once
   function keeps() { return /^(RoundRecord|Profile)$/.test(window.DCApp.activeName() || ''); }
   function track(p) { var q = p.then(function () {}, function () {}).then(function () { work.splice(work.indexOf(q), 1); }); work.push(q); return p; }
@@ -155,6 +162,8 @@
     var showing = setInterval(paint, 500), done = function () { clearInterval(showing); if (pics !== mine) return false; picsOn = false; return true; };
     track(mine.run()).then(function () { if (!done()) return; picsWait = 0; picsErr = ''; if (mine.left) picsNext = 0; paint(); }, function (e) { if (!done()) return; picsErr = String(e && e.message || e).slice(0, 80); picsWait = Math.min(3e5, picsWait * 2 || 15000); picsNext = Date.now() + picsWait; paint(); });
   }
+  // the recorder's points, after the rounds. No signal: the next save tries again
+  function runWays() { if (!ways) return; var mine = ways; track(mine.run()).then(function () { waysErr = ''; }, function (e) { if (ways === mine) waysErr = String(e && e.message || e).slice(0, 80); }); }
   function soon(ms) { next = next ? Math.min(next, Date.now() + ms) : Date.now() + ms; }
   function redraw() { seen = localStorage.getItem(DATA); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) window.DCApp.refresh(); }
   // incoming rounds redraw the open screen, so wait while the player types or has a sheet open
@@ -167,7 +176,7 @@
   function run() {
     if (!sync || !sync.status().ok || goodbye(session())) return Promise.resolve(); var mine = sync; next = Date.now() + 3e5; running = true;
     var showing = setInterval(paint, 500), done = function () { clearInterval(showing); running = false; }; paint();
-    return track(mine.run()).then(function () { done(); if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); if (first) { first = false; if (asks() && calm() && window.DCApp.activeName() !== 'RoundHole') open(); }   // a question right after signing in or the first save comes up by itself
+    return track(mine.run()).then(function () { done(); if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); runWays(); if (first) { first = false; if (asks() && calm() && window.DCApp.activeName() !== 'RoundHole') open(); }   // a question right after signing in or the first save comes up by itself
       if (Date.now() > picsFrom + 60000 || picsLeft()) runPics(); }, function (e) {
       done(); if (sync !== mine) return; last.error = String(e && e.message || e).slice(0, 80); wait = Math.min(3e5, wait * 2 || 15000); next = Date.now() + wait; paint();
       if (e && (e.status === 401 || e.code === '23503')) { var s = session(); if (s) { s.until = 0; localStorage.setItem(SESSION, JSON.stringify(s)); } }   // too old, or the account is gone (23503, deleted on another phone): ask for a new one next time, which then says so
@@ -190,7 +199,7 @@
     if (leaving) return ['Deleting your account', p(who) + p('<span data-count>This takes a moment …</span>') + bar()];
     if (leaveErr) return ['Not deleted yet', p('Your account couldn’t be deleted completely. keddie tries again as soon as you have signal.') + btn('leave', 'Try again', REDP) + btn('close', 'Close', PLAIN)];
     if (sure || goodbye(s)) return ['Delete your account?', p('This deletes ' + who + ' and all rounds and photos saved in it. It can’t be undone.') + p('Rounds and photos on this phone stay here.') + btn('leave', 'Delete account', REDP) + btn('close', goodbye(s) ? 'Not now' : 'Cancel', PLAIN)];
-    if (!st.ok) return ['Save your rounds?', p('You have ' + many(st.here) + ' on this phone. Save ' + (st.here === 1 ? 'it' : 'them') + ' to ' + who + ', so nothing is lost if you lose your phone.') + p('Your photos, profile, bags and settings are saved too.') + btn('yes', 'Save ' + many(st.here), PINK) + btn('close', 'Not now', PLAIN)];
+    if (!st.ok) return ['Sync with your account?', p('keddie syncs your rounds, photos and all account information (profile, bags, settings) between this phone and your account ' + who + '. Anything new is added on both sides, nothing is saved twice.') + btn('yes', 'Sync now', PINK) + btn('close', 'Not now', PLAIN)];   // names everything (David, 2026-12-31)
     if (st.held) return ['Delete these rounds?', p(many(st.held.length) + (st.held.length === 1 ? ' is' : ' are') + ' gone from this phone but still in your account.') + btn('back', 'Bring them back', PINK) + btn('gone', 'Delete them from my account', RED)];
     var rv = sync.reviews()[0];
     if (rv) return ['Which one is right?', p(esc((rv.here.course || rv.here.club || 'This round') + ', ' + new Date(rv.here.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ' is different on this phone and in your account.') + btn('phone', 'This phone: ' + points(rv.here), PINK, rv.id) + btn('cloud', 'My account: ' + points(rv.there), P + 'background:#EFE7DC;color:#1C1714', rv.id)];
@@ -225,8 +234,8 @@
   function act(a, id) {
     if (a === 'close') close();
     else if (a === 'leave') leave();
-    else if (a === 'yes') { sync.approve(); sync.noticed(); first = true; toast('Saving ' + many(sync.status().here) + ' …', 'tip'); paint(); run(); }
-    else if (a === 'back' || a === 'gone') { sync.release(a === 'gone'); paint(); run(); }
+    else if (a === 'yes') { sync.approve(); sync.noticed(); first = true; toast('Syncing ' + many(sync.status().here) + ' …', 'tip'); paint(); run(); }
+    else if (a === 'back' || a === 'gone') { sync.release(a === 'gone'); picsFrom = 0; paint(); run(); }
     else if (a === 'phone' || a === 'cloud') { sync.choose(id, a); redraw(); paint(); run(); }
   }
   // look and place of the app's toasts (list-toast-rules): top, over the header title
@@ -252,7 +261,10 @@
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
   window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; sure = true; open(); }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run,
-    line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '') + picsLine()) + (why ? ' signin=' + why : ''); } };
+    line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '') + picsLine() + waysLine()) + (why ? ' signin=' + why : ''); } };
+  function waysLine() { var s = ways && ways.status(); return s && (s.saved || s.bad || waysErr) ? ' tracks=' + s.saved + (s.bad ? ' bad=' + s.bad + '(' + s.why + ')' : '') + (waysErr ? ' err=' + waysErr : '') : ''; }
+  // the raw points of one round, for screens: a promise of the text or null. Only the player's own rounds
+  window.keddieCloudTracks = { get: function (id) { if (ways) return ways.get(String(id)); var p = window.keddieTracksCloud && window.keddieTracksCloud.phone(); return p ? p.read(String(id)) : Promise.resolve(null); } };
   function picsLine() { var s = pics && pics.status(); return s ? ' photos=' + s.saved + '/' + s.here + (s.bad ? ' bad=' + s.bad : '') + (picsErr ? ' err=' + picsErr : '') : ''; }
   comingBack(); if (session()) ready(goodbye(session()) ? leave : start);
 })();

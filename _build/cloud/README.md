@@ -24,6 +24,14 @@ one photo at a time, so scores go first. `TEST=photos.test.cjs test/run-sync.sh`
 file storage is played by `test/storage-play.cjs`. Deleting an account: the app has to delete the files in its folder first (the database can't), then
 call `delete_my_account()`, which refuses while files are left. Free plan: 1 GB of files in total, about 5,000 photos at 200 KB.
 
+## Routes (005_routes.sql, src/tracks.js)
+
+Two things. The raw points of the recorder (iPhone app) go into the table `tracks`, one text per round, readable only by the player; they hold the time of day and maybe the way
+to the car. tracks.js sends them once the round is over and saved; `window.keddieCloudTracks.get('<round id>')` fetches one (phone first, then account, else null). A deleted
+round takes its points along at once, in the database. The line others see is `round.route`, `{ v, s: [encoded polylines], h: [[hole, segment, point]] }`, first tee to last green, without times:
+it travels in the card, and `see_card()` gives it to whoever may see the signed round unless the player chose "only me" (`route` in the privacy list).
+`TEST=tracks.test.cjs test/run-sync.sh` checks both.
+
 ## Who sees what (004_privacy.sql)
 
 Other players never read a table. `see_card()`, `see_player()` and `find_player()` hand out single, named things after checking the player's choices
