@@ -15,9 +15,9 @@
      - The first time an account meets a phone, a round that exists on both sides but differs is not touched: it waits in "review".
    After rounds came in, onApply() must redraw the open screens at once: a screen that still holds the old list would save it over the new one. */
 (function (root) {
-  var DATA = 'mycaddie.data', MEM = 'keddie.cloud', SIGNED = 'mycaddie.signedOn', JOINED = 'mycaddie.joined';
+  var DATA = 'mycaddie.data', MEM = 'keddie.cloud', SIGNED = 'mycaddie.signedOn', JOINED = 'mycaddie.joined', SEEN = 'mycaddie.notesSeen';   // SEEN = notifications the player has looked at, so the red dot goes away on every phone
   var HOLE = ['score', 'putts', 'fw', 'tee', 'pickup', 'src', 'saved'];   // what partners may see of a hole; everything else is private until it is named here
-  var CARD = ['start', 'par', 'total', 'hcp', 'kind', 'scoring', 'track', 'tee', 'name', 'complete', 'live', 'manual', 'verified', 'pars', 'seenBy', 'route'];   // seenBy = who may see this round, if the player chose; it travels with the card, so the server never has scores without it. route = the line from the first tee to the last green, without times (005_routes.sql); the raw points go through tracks.js
+  var CARD = ['start', 'from', 'par', 'total', 'hcp', 'kind', 'scoring', 'track', 'tee', 'name', 'complete', 'live', 'manual', 'verified', 'pars', 'seenBy', 'route'];   // seenBy = who may see this round, if the player chose; it travels with the card, so the server never has scores without it. route = the line from the first tee to the last green, without times (005_routes.sql); the raw points go through tracks.js
   // not in CARD on purpose: lastAt, importedAt. They tell the time of day, and that stays private
   var COURSE = ['course', 'courseId', 'club', 'layout'], OWN = ['id', 'date', 'teeTime', 'visibility', 'holes'];
   var LOCAL_ONLY = { rounds: 1, openBag: 1 };
@@ -65,11 +65,11 @@
     function keep(m) { ls.setItem(MEM, JSON.stringify(m)); }
     function mine() { return (read(DATA, {}).rounds || []).filter(function (r) { return r && r.id != null && r.date && !isSample(r.id); }); }
     function parts() { var d = read(DATA, {}), p = {}; Object.keys(d).forEach(function (k) { if (!LOCAL_ONLY[k] && d[k] != null && /^[a-zA-Z]{1,40}$/.test(k)) p[k] = d[k]; });
-      var s = read(SIGNED, null), j = ls.getItem(JOINED); if (s) p.signedOn = s; if (j) p.joined = j; return p; }
+      var s = read(SIGNED, null), j = ls.getItem(JOINED); if (s) p.signedOn = s; if (j) p.joined = j; s = read(SEEN, null); if (s) p.notesSeen = s; return p; }
     // empty here although the account has it. The profile gets its email back at sign-in, that alone is no profile
     function bare(k, v) { return v == null || (typeof v === 'object' && !Object.keys(v).some(function (x) { return k !== 'profile' || (x !== 'email' && x !== 'authProvider' && v[x] !== '' && v[x] != null); })); }
     function cleared(m) {
-      var p = parts(), known = Object.keys(m.parts).filter(function (k) { return k !== 'signedOn' && k !== 'joined'; }), had = Object.keys(m.rounds).some(function (id) { return m.rounds[id].rev; });
+      var p = parts(), known = Object.keys(m.parts).filter(function (k) { return k !== 'signedOn' && k !== 'joined' && k !== 'notesSeen'; }), had = Object.keys(m.rounds).some(function (id) { return m.rounds[id].rev; });
       if (!known.length && !had) return false; if (ls.getItem(DATA) == null) return true;
       var lost = known.filter(function (k) { return bare(k, p[k]) && m.parts[k].mark !== (p[k] === undefined ? null : print(p[k])); });
       return (lost.length > 1 && lost.length * 2 >= known.length) || (had && !mine().length && lost.indexOf('profile') >= 0);
@@ -90,7 +90,7 @@
       });
       if (did) { d.rounds = rs; ls.setItem(DATA, JSON.stringify(d)); m.changed = true; }
     }
-    function applyPart(k, v) { if (k === 'signedOn') ls.setItem(SIGNED, JSON.stringify(v)); else if (k === 'joined') ls.setItem(JOINED, v); else { var d = read(DATA, {}); d[k] = v; ls.setItem(DATA, JSON.stringify(d)); } }
+    function applyPart(k, v) { if (k === 'signedOn') ls.setItem(SIGNED, JSON.stringify(v)); else if (k === 'joined') ls.setItem(JOINED, v); else if (k === 'notesSeen') ls.setItem(SEEN, JSON.stringify(v)); else { var d = read(DATA, {}); d[k] = v; ls.setItem(DATA, JSON.stringify(d)); } }
 
     // send one round. Every half-finished send can simply be repeated: the ids are remembered before the first byte leaves
     async function push(m, id, r, base) {

@@ -146,7 +146,7 @@
       wiped: function () { return sync === me && me.cleared(); },
       calm: function () { return !keeps() || calm(); }, onApply: function () { if (keeps()) redraw(); else stale = true; } });
     ways = window.keddieTracksCloud && new window.keddieTracksCloud.Tracks({ ls: localStorage, user: s.user, phone: window.keddieTracksCloud.phone(), api: window.keddieTracksCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }), go: function () { return sync === me && !document.hidden && !goodbye(session()); } }); waysErr = '';
-    seen = localStorage.getItem(DATA); if (goodbye(s)) return;   // the account is being deleted: nothing is saved any more
+    seen = snap(); if (goodbye(s)) return;   // the account is being deleted: nothing is saved any more
     sync.noticed(); next = 1; wait = 0; tick = setInterval(beat, 2000); beat();
     // rounds on the phone, no yes yet: look at what the account has. All of them in there already = nothing to ask (David, 2026-12-31). Otherwise nothing goes up before the player taps Sync:
     // it may be somebody else's account
@@ -165,11 +165,12 @@
   // the recorder's points, after the rounds. No signal: the next save tries again
   function runWays() { if (!ways) return; var mine = ways; track(mine.run()).then(function () { waysErr = ''; }, function (e) { if (ways === mine) waysErr = String(e && e.message || e).slice(0, 80); }); }
   function soon(ms) { next = next ? Math.min(next, Date.now() + ms) : Date.now() + ms; }
-  function redraw() { seen = localStorage.getItem(DATA); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) window.DCApp.refresh(); }
+  function redraw() { seen = snap(); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) window.DCApp.refresh(); }
   // incoming rounds redraw the open screen, so wait while the player types or has a sheet open
   function calm() { var a = document.activeElement, n = window.DCApp && window.DCApp.activeName && window.DCApp.activeName(), el = n && window.DCApp.layerOf(n); return !!el && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !el.querySelector('[aria-modal="true"]'); }
   // screens save straight to localStorage, so look for a difference instead of asking each of them to report it
-  function look() { var now = localStorage.getItem(DATA); if (now === seen) return false; seen = now; sync.noticed(); return true; }
+  function snap() { return localStorage.getItem(DATA) + '|' + localStorage.getItem('mycaddie.notesSeen'); }   // the second one: notifications looked at, for the red dot on the other phone
+  function look() { var now = snap(); if (now === seen) return false; seen = now; sync.noticed(); return true; }
   function beat() { if (!sync || document.hidden) return; if (look()) soon(3000); if (next && Date.now() >= next && calm()) run();
     if (stale && !picsOn && calm() && window.DCApp.activeName() !== 'RoundHole') { stale = false; redraw(); }   // photos came in: show them, but never in the middle of a round
     if (pics && last.at) { if (pics.look() && !picsWait) picsNext = Math.min(picsNext, picsFrom + 10000); if (!picsOn && Date.now() >= picsNext) runPics(); } }
@@ -261,6 +262,10 @@
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
   window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; sure = true; open(); }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run,
+    // for friends.js: who is signed in (null while the account is being deleted), whether the account's own data is here already, and calls to the server
+    user: function () { var s = session(); return s && !goodbye(s) ? s.user : null; }, settled: function () { return !!sync && sync.status().ok && !!last.at; },
+    rpc: async function (name, args) { var r = await fetch(URL_ + '/rest/v1/rpc/' + name, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) }), j = null; try { j = JSON.parse(await r.text()); } catch (e) {} if (!r.ok) throw Object.assign(new Error((j && j.message) || 'http ' + r.status), { status: r.status }); return j; },
+    file: async function (path) { var r = await fetch(URL_ + '/storage/v1/object/authenticated/photos/' + path, { headers: { apikey: KEY, Authorization: 'Bearer ' + await token() } }); if (!r.ok) throw new Error('http ' + r.status); return r.blob(); },
     line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '') + picsLine() + waysLine()) + (why ? ' signin=' + why : ''); } };
   function waysLine() { var s = ways && ways.status(); return s && (s.saved || s.bad || waysErr) ? ' tracks=' + s.saved + (s.bad ? ' bad=' + s.bad + '(' + s.why + ')' : '') + (waysErr ? ' err=' + waysErr : '') : ''; }
   // the raw points of one round, for screens: a promise of the text or null. Only the player's own rounds
