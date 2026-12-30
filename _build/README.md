@@ -31,3 +31,8 @@ GET /holes, dcapp.js (end of the file) keeps each course on the phone. The 5-tap
   while it's on top. Coming back to a screen rebuilds it from localStorage (keeps scroll position).
 - The canvas' simulated status bar is hidden; the stage starts 50px above the safe area so headers sit under the clock.
 - Canvas bug patched in build: finger swipe-back cancelled itself (synthetic pointercancel); fix it on the canvas too.
+
+## After a merge to main
+Two builds start by themselves: GitHub Pages (web app, about 30 s) and Xcode Cloud (TestFlight, status "App | Default" on the commit, starts within a minute).
+A commit or merge message with the skip marker (ci skip in square brackets) stops Apple's build. If the status doesn't appear within 5 minutes, Xcode Cloud missed the push:
+the next real commit on main starts it, or App Store Connect > Xcode Cloud > Start Build.

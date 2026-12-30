@@ -31,6 +31,11 @@ scheme `App` and sends the build to TestFlight. No keys or secrets. It counts it
 - Status bar: the web view runs full screen, so `env(safe-area-inset-top)` is the real inset (the Home Screen app
   sees 0). `#stage` already uses it; check headers on the first build.
 
+## Location while the phone is locked (W402)
+`KeddieTrack.swift` + background mode "location" in Info.plist. Only during an open round, started from round mode, "While Using" permission is enough; iOS shows
+its location sign meanwhile. The points stay on the phone (Application Support/tracks, not in the backup). The App Store review will ask why it is needed: distances
+ready at unlock, and the player's route.
+
 ## Keddie Live (dev variant, free Apple ID)
 A second copy of the same shell that loads the screens from the live GitHub Pages address
 (`https://davidfederhen.github.io/mycaddie-app/`) instead of packed files. Every web ship shows up on the phone the next
