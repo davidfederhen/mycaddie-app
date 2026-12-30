@@ -91,6 +91,25 @@ select t('and can''t be confirmed any more', $$jsonb_array_length(my_follows()->
 select answer_follow(pid('a'), false); select be('a'); select t('David removes Anna: she sees less again', $$seen()='4'$$);
 select be('d'); select answer_follow(pid('a'), true); select be('a'); select unfollow(pid('d')); select t('Anna stops following', $$seen()='4' and my_follows()->'following'='[]'$$);
 
+-- the route of a round and the raw points (005_routes.sql)
+select be('d'); update private_parts set data='{"units":"meters"}' where part='settings';
+update cards set data=data || '{"route":{"v":1,"s":["abc",{"secret":1}],"h":[[1,0,5],"secret"],"secrettime":1798}}' where id in (cid(4),cid(5));
+select t('David sees his route, also before the round is signed', $$see_card(cid(4))->'route'='{"v":1,"s":["abc",""],"h":[[1,0,5]]}' and see_card(cid(5)) ? 'route'$$);
+select yes('David saves the points of a round', $$insert into tracks(card_id,owner,mark,data) values (cid(4),pid('d'),'m1','p 1 secret')$$);
+select no('but not twice, not empty, not for another card', $$insert into tracks(card_id,owner,mark,data) values (cid(51),pid('d'),'m1','p')$$);
+select no('no empty track', $$insert into tracks(card_id,owner,mark,data) values (cid(3),pid('d'),'m1','')$$);
+select be('e'); select t('Eve sees the route of a round she may see, without anything else', $$see_card(cid(4))->'route'='{"v":1,"s":["abc",""],"h":[[1,0,5]]}' and see_card(cid(4))::text !~* 'secret'$$);
+select t('Eve never sees the points', $$(select count(*) from tracks)=0$$);
+select no('nor takes them', $$update tracks set owner=pid('e')$$); select no('nor deletes them', $$delete from tracks$$); select no('nor puts some on David''s round', $$insert into tracks(card_id,owner,mark,data) values (cid(3),pid('e'),'m','p')$$);
+select be('c'); select t('A playing partner gets the route once the round is signed, never the points', $$see_card(cid(5)) is not null and not see_card(cid(5)) ? 'route' and (select count(*) from tracks)=0$$);
+select be('d'); update private_parts set data='{"privacy":{"route":"me"}}' where part='settings'; select t('Route "only me": David still sees it', $$see_card(cid(4)) ? 'route'$$);
+select be('e'); select t('others see the round without it', $$see_card(cid(4)) is not null and not see_card(cid(4)) ? 'route'$$);
+select be('d'); update private_parts set data='{"units":"meters"}' where part='settings'; update cards set data=data || '{"route":"broken"}' where id=cid(4); select be('e'); select t('A broken route breaks nothing', $$see_card(cid(4)) is not null and not see_card(cid(4)) ? 'route'$$);
+select be('d'); update cards set data=data || jsonb_build_object('route',jsonb_build_object('v',1,'s',jsonb_build_array(repeat('x',21000)))) where id=cid(4); select t('A huge one is left out', $$not see_card(cid(4)) ? 'route'$$); update cards set data=data-'route' where id in (cid(4),cid(5));
+insert into tracks(card_id,owner,mark,data) values (cid(8),pid('d'),'m8','p 8'); update cards set deleted_at=now() where id=cid(8);
+select t('A deleted round takes its points along, others stay', $$(select string_agg(mark,',') from tracks)='m1'$$);
+select no('and gets no new ones', $$insert into tracks(card_id,owner,mark,data) values (cid(8),pid('d'),'m8','p 8')$$); update cards set deleted_at=null where id=cid(8);
+
 -- what David changes in Settings
 select be('d'); update private_parts set data='{"privacy":{"rounds":"me","hcp":"me","places":"me","scores":"me","home":"me","bag":"everyone","person":"me"}}' where part='settings';
 select be('b');
@@ -104,11 +123,11 @@ select be('e'); select t('Rounds for everyone: also the ones that follow the set
 select be('d'); update private_parts set data='{"privacy":{"rounds":"partners"}}' where part='settings'; select be('e'); select t('A choice that isn''t offered falls back to the start value', $$seen()='4'$$);
 select be('d'); update private_parts set data='"broken"' where part='settings'; update cards set data='{"holes":"x","total":5,"seenBy":"everyone"}' where id=cid(4); select be('e'); select t('Broken data breaks nothing', $$see_player(pid('d')) is not null and see_card(cid(4)) is not null$$);
 select be('d'); update cards set deleted_at=now() where id=cid(4); select be('e'); select t('A deleted round is gone', $$see_card(cid(4)) is null and listed() is null$$);
-reset role; delete from auth.users where id=pid('d'); set role authenticated;
+reset role; select t('The deleted round 4 took its points along', $$(select count(*) from tracks)=0$$); delete from auth.users where id=pid('d'); set role authenticated;
 select be('a'); select t('David''s account deleted: nothing left to see', $$see_player(pid('d')) is null and find_player('david') is null and seen() is null$$);
 
 reset role; select be(''); set role anon;
-select no('Signed out: no player', $$select see_player(pid('a'))$$); select no('Signed out: no card', $$select see_card(cid(1))$$); select no('Signed out: no search', $$select find_player('anna')$$); select no('Signed out: no requests', $$select my_follows()$$);
+select no('Signed out: no player', $$select see_player(pid('a'))$$); select no('Signed out: no card', $$select see_card(cid(1))$$); select no('Signed out: no search', $$select find_player('anna')$$); select no('Signed out: no requests', $$select my_follows()$$); select no('Signed out: no points', $$select * from tracks$$);
 reset role; set role authenticated; select be('e');
 select no('The helpers are out of reach', $$select inside.choice(pid('d'),'hcp')$$); select no('and the list of rules can''t be changed', $$update inside.privacy set at_start='everyone'$$);
 reset role;

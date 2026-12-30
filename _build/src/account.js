@@ -1,4 +1,4 @@
-/* Keddie accounts (step 1, 2026-12-28): sign in with Apple or Google, then keep the rounds and photos in the account the same as on this phone (cloud.js, photos.js).
+/* Keddie accounts (step 1, 2026-12-28): sign in with Apple or Google, then keep the rounds and photos in the account the same as on this phone (cloud.js, photos.js, tracks.js).
    Plan: https://claude.ai/artifact/XoifqbPNfS5eWwiAobyVdN. Ways in: the first start on a new phone, the account row in Settings, and the test tools on Home.
    Without a sign-in nothing here talks to the internet and nothing changes for the player.
 
@@ -132,10 +132,10 @@
       leaving = false; gone();
     } catch (e) { leaving = false; if (!session()) { close(); return; } leaveErr = true; console.warn('delete account', e); why = String(e && e.message || e).slice(0, 80); paint(); tell(); }
   }
-  function gone() { [LEAVING, 'keddie.cloud', 'keddie.cloud.photos'].forEach(function (k) { localStorage.removeItem(k); }); leaveErr = false; drop(); close(); toast('Account deleted. Your rounds stay on this phone'); }
+  function gone() { [LEAVING, 'keddie.cloud', 'keddie.cloud.photos', 'keddie.cloud.tracks'].forEach(function (k) { localStorage.removeItem(k); }); leaveErr = false; drop(); close(); toast('Account deleted. Your rounds stay on this phone'); }
 
   // ---------------------------------------------------------------- keeping rounds the same
-  var sync = null, pics = null, picsOn = false, picsNext = 0, picsWait = 0, picsErr = '', picsFrom = 0, stale = false, running = false, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' }, work = [], first = false;   // work = what is being sent right now, first = the first save after a sign-in
+  var sync = null, pics = null, ways = null, waysErr = '', picsOn = false, picsNext = 0, picsWait = 0, picsErr = '', picsFrom = 0, stale = false, running = false, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' }, work = [], first = false;   // work = what is being sent right now, first = the first save after a sign-in
   function start() {
     var s = session(); if (!s || !window.keddieCloud) return; stop();
     sync = new window.keddieCloud.Sync({ ls: localStorage, user: s.user, uuid: uuid, onApply: redraw, api: window.keddieCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }) });
@@ -144,10 +144,11 @@
       go: function () { return sync === me && !running && !document.hidden; },   // scores first: pauses after the current photo
       wiped: function () { return sync === me && me.cleared(); },
       calm: function () { return !keeps() || calm(); }, onApply: function () { if (keeps()) redraw(); else stale = true; } });
+    ways = window.keddieTracksCloud && new window.keddieTracksCloud.Tracks({ ls: localStorage, user: s.user, phone: window.keddieTracksCloud.phone(), api: window.keddieTracksCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }), go: function () { return sync === me && !document.hidden && !goodbye(session()); } }); waysErr = '';
     seen = localStorage.getItem(DATA); if (goodbye(s)) return;   // the account is being deleted: nothing is saved any more
     sync.noticed(); next = 1; wait = 0; tick = setInterval(beat, 2000); beat();
   }
-  function stop() { clearInterval(tick); tick = null; sync = null; pics = null; picsOn = false; }
+  function stop() { clearInterval(tick); tick = null; sync = null; pics = null; ways = null; picsOn = false; }
   // these screens hold on to the photos they read when they opened, so they are rebuilt at once
   function keeps() { return /^(RoundRecord|Profile)$/.test(window.DCApp.activeName() || ''); }
   function track(p) { var q = p.then(function () {}, function () {}).then(function () { work.splice(work.indexOf(q), 1); }); work.push(q); return p; }
@@ -156,6 +157,8 @@
     var showing = setInterval(paint, 500), done = function () { clearInterval(showing); if (pics !== mine) return false; picsOn = false; return true; };
     track(mine.run()).then(function () { if (!done()) return; picsWait = 0; picsErr = ''; if (mine.left) picsNext = 0; paint(); }, function (e) { if (!done()) return; picsErr = String(e && e.message || e).slice(0, 80); picsWait = Math.min(3e5, picsWait * 2 || 15000); picsNext = Date.now() + picsWait; paint(); });
   }
+  // the recorder's points, after the rounds. No signal: the next save tries again
+  function runWays() { if (!ways) return; var mine = ways; track(mine.run()).then(function () { waysErr = ''; }, function (e) { if (ways === mine) waysErr = String(e && e.message || e).slice(0, 80); }); }
   function soon(ms) { next = next ? Math.min(next, Date.now() + ms) : Date.now() + ms; }
   function redraw() { seen = localStorage.getItem(DATA); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) window.DCApp.refresh(); }
   // incoming rounds redraw the open screen, so wait while the player types or has a sheet open
@@ -168,7 +171,7 @@
   function run() {
     if (!sync || !sync.status().ok || goodbye(session())) return Promise.resolve(); var mine = sync; next = Date.now() + 3e5; running = true;
     var showing = setInterval(paint, 500), done = function () { clearInterval(showing); running = false; }; paint();
-    return track(mine.run()).then(function () { done(); if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); if (first) { first = false; if (asks() && calm() && window.DCApp.activeName() !== 'RoundHole') open(); }   // a question right after signing in or the first save comes up by itself
+    return track(mine.run()).then(function () { done(); if (sync !== mine) return; wait = 0; last = { at: Date.now(), error: '' }; paint(); runWays(); if (first) { first = false; if (asks() && calm() && window.DCApp.activeName() !== 'RoundHole') open(); }   // a question right after signing in or the first save comes up by itself
       if (Date.now() > picsFrom + 60000 || picsLeft()) runPics(); }, function (e) {
       done(); if (sync !== mine) return; last.error = String(e && e.message || e).slice(0, 80); wait = Math.min(3e5, wait * 2 || 15000); next = Date.now() + wait; paint();
       if (e && (e.status === 401 || e.code === '23503')) { var s = session(); if (s) { s.until = 0; localStorage.setItem(SESSION, JSON.stringify(s)); } }   // too old, or the account is gone (23503, deleted on another phone): ask for a new one next time, which then says so
@@ -253,7 +256,10 @@
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
   window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; sure = true; open(); }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run,
-    line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '') + picsLine()) + (why ? ' signin=' + why : ''); } };
+    line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '') + picsLine() + waysLine()) + (why ? ' signin=' + why : ''); } };
+  function waysLine() { var s = ways && ways.status(); return s && (s.saved || s.bad || waysErr) ? ' tracks=' + s.saved + (s.bad ? ' bad=' + s.bad + '(' + s.why + ')' : '') + (waysErr ? ' err=' + waysErr : '') : ''; }
+  // the raw points of one round, for screens: a promise of the text or null. Only the player's own rounds
+  window.keddieCloudTracks = { get: function (id) { if (ways) return ways.get(String(id)); var p = window.keddieTracksCloud && window.keddieTracksCloud.phone(); return p ? p.read(String(id)) : Promise.resolve(null); } };
   function picsLine() { var s = pics && pics.status(); return s ? ' photos=' + s.saved + '/' + s.here + (s.bad ? ' bad=' + s.bad : '') + (picsErr ? ' err=' + picsErr : '') : ''; }
   comingBack(); if (session()) ready(goodbye(session()) ? leave : start);
 })();

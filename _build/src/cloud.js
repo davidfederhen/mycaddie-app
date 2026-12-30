@@ -17,7 +17,7 @@
 (function (root) {
   var DATA = 'mycaddie.data', MEM = 'keddie.cloud', SIGNED = 'mycaddie.signedOn', JOINED = 'mycaddie.joined';
   var HOLE = ['score', 'putts', 'fw', 'tee', 'pickup', 'src', 'saved'];   // what partners may see of a hole; everything else is private until it is named here
-  var CARD = ['start', 'par', 'total', 'hcp', 'kind', 'scoring', 'track', 'tee', 'name', 'complete', 'live', 'manual', 'verified', 'pars', 'seenBy'];   // seenBy = who may see this round, if the player chose; it travels with the card, so the server never has scores without it
+  var CARD = ['start', 'par', 'total', 'hcp', 'kind', 'scoring', 'track', 'tee', 'name', 'complete', 'live', 'manual', 'verified', 'pars', 'seenBy', 'route'];   // seenBy = who may see this round, if the player chose; it travels with the card, so the server never has scores without it. route = the line from the first tee to the last green, without times (005_routes.sql); the raw points go through tracks.js
   // not in CARD on purpose: lastAt, importedAt. They tell the time of day, and that stays private
   var COURSE = ['course', 'courseId', 'club', 'layout'], OWN = ['id', 'date', 'teeTime', 'visibility', 'holes'];
   var LOCAL_ONLY = { rounds: 1, openBag: 1 };
@@ -42,12 +42,14 @@
     var d = row.data || {}, p = row.priv || {}, r = Object.assign({ id: id, date: row.round.played_on, teeTime: row.round.tee_time || '' }, row.round.course, rest(d, ['holes']), p.round, { visibility: SIV[row.visibility] || 'followers' });
     r.holes = (d.holes || []).map(function (h, i) { return h && Object.assign({}, h, (p.holes || [])[i]); }); return r;
   }
+  // saved by an older app that didn't know one of CARD's names yet: that thing lies in the private part, so this phone sends the round once more
+  function odd(row) { var p = (row.priv || {}).round || {}; return CARD.some(function (k) { return p[k] !== undefined; }); }
   // fingerprint of what would be sent, so an old round without "visibility" or "teeTime" isn't seen as changed after a trip through the cloud
   function mark(r) { return print(toCloud(r)); }
   function marks(r) { return (r.holes || []).map(function (h) { return h ? print([take(h, HOLE), rest(h, HOLE)]) : ''; }); }
   // was = fingerprints of the holes both sides last agreed on: a hole only one side touched is taken from that side
   function join(win, lose, was) { var r = copy(win), a = marks(win), b = marks(lose); r.holes = (win.holes || []).map(function (h, i) { var o = (lose.holes || [])[i]; if (o === undefined) return h;
-    if (was && was.length > i) return a[i] === was[i] && b[i] !== was[i] ? copy(o) : h; return (!h || (h.score == null && !h.pickup)) && o && (o.score != null || o.pickup) ? copy(o) : h; }); return r; }
+    if (was && was.length > i) return a[i] === was[i] && b[i] !== was[i] ? copy(o) : h; return (!h || (h.score == null && !h.pickup)) && o && (o.score != null || o.pickup) ? copy(o) : h; }); if (r.route === undefined && lose.route !== undefined) r.route = copy(lose.route); return r; }
   // what is remembered after a round is equal on both sides (send = the phone still has to send its version)
   function seal(base, r, send) { return Object.assign({}, base, { mark: send ? 'send' : mark(r), holes: marks(r), sending: undefined }); }
 
@@ -120,13 +122,13 @@
           if (base && base.mark === here) { list.push({ id: id, was: here, round: null }); return; }
           m.rounds[id] = Object.assign(nb, { mark: null }); return;   // deleted there, changed here: the change wins and brings it back
         }
-        var there = toPhone(row, id), tm = mark(there);
-        if (!r) { list.push({ id: id, was: null, round: there, base: seal(nb, there) }); return; }   // new, or deleted here and changed there since: the change wins
-        if (here === tm) { m.rounds[id] = seal(nb, there); delete m.review[id]; return; }
+        var there = toPhone(row, id), tm = mark(there), old = odd(row);
+        if (!r) { list.push({ id: id, was: null, round: there, base: seal(nb, there, old) }); return; }   // new, or deleted here and changed there since: the change wins
+        if (here === tm) { m.rounds[id] = seal(nb, there, old); delete m.review[id]; return; }
         if (!base) { m.review[id] = { base: nb, there: there }; return; }
-        if (base.mark === here) { list.push({ id: id, was: here, round: there, base: seal(nb, there) }); return; }
+        if (base.mark === here) { list.push({ id: id, was: here, round: there, base: seal(nb, there, old) }); return; }
         var newer = (m.dirty[id] || 0) > Date.parse(row.changed_at), out = newer ? join(r, there, base.holes) : join(there, r, base.holes); lose(m, id, newer ? there : r, 'both');
-        list.push({ id: id, was: here, round: out, base: seal(nb, there, mark(out) !== tm) });
+        list.push({ id: id, was: here, round: out, base: seal(nb, there, old || mark(out) !== tm) });
       });
       apply(m, list); m.since = seen; keep(m); shown(m);
     }

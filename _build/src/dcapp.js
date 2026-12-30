@@ -1604,7 +1604,7 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
 //   - Starts with round mode's own location watch, so only in the foreground (iOS asks for that) and only on courses with hole maps.
 //   - After unlocking: first the points walked meanwhile go into "walked" and the cart detection, then the newest position is handed over.
 //   - Ends when the round is saved, signed or discarded. The plugin also ends it by itself: a drive, an hour without moving, 8 hours.
-//   - A discarded round takes its points with it. The points never go to the cloud; "Save as file" can carry them (window.keddieTracks()).
+//   - A discarded round takes its points with it. The points go into the player's own account only (tracks.js), nobody else can read them; "Save as file" can carry them (window.keddieTracks()).
 //   - If the plugin can't (no permission, error), WebKit answers as before.
 (function () {
   var C = window.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieTrack') && C.Plugins && C.Plugins.KeddieTrack, geo = navigator.geolocation;
