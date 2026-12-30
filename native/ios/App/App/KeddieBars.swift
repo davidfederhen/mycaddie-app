@@ -102,6 +102,8 @@ final class KeddieBarsLayer: UIView {
         for (id, bar) in bars where !state.bars.contains(where: { $0.id == id }) { bar.removeFromSuperview(); bars[id] = nil }
         for (id, circle) in circles where !state.circles.contains(where: { $0.id == id }) { circle.removeFromSuperview(); circles[id] = nil }
         var changes: [() -> Void] = []
+        // W401 (David, 2026-12-30: "the folding away animation is gone"): a bar that folds away shrinks into the round button, like the web bar
+        let button = state.circles.first { $0.id == "fold" }?.frame
         for part in state.bars {
             let known = bars[part.id], bar = known ?? KeddieGlassBar(frame: part.frame)
             if known == nil {
@@ -110,7 +112,12 @@ final class KeddieBarsLayer: UIView {
                 bars[part.id] = bar
             }
             bar.fill(part, images: images, later: moves || moving > 0)
-            let place = { bar.frame = part.frame; bar.setGlass(part.visible, dark: state.dark); bar.layoutIfNeeded() }
+            let place = {
+                bar.folded = !part.visible
+                bar.frame = part.visible ? part.frame : button ?? part.frame
+                bar.setGlass(part.visible, dark: state.dark, folding: moves)
+                bar.layoutIfNeeded()
+            }
             if known == nil { UIView.performWithoutAnimation(place) } else { changes.append(place) }
         }
         for part in state.circles {
@@ -145,6 +152,8 @@ final class KeddieBarsLayer: UIView {
 /// A capsule of glass. It comes and goes by its effect: Apple's glass doesn't draw properly while it is half see-through.
 @available(iOS 26.0, *)
 class KeddieGlass: UIView {
+    /// With its own timing inside the fold animation
+    static let apart: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState, .overrideInheritedDuration, .overrideInheritedCurve, .overrideInheritedOptions]
     let glass = UIVisualEffectView(effect: nil)
     private var look: String?
 
@@ -162,14 +171,28 @@ class KeddieGlass: UIView {
         glass.cornerConfiguration = .capsule()
     }
 
-    func setGlass(_ visible: Bool, dark: Bool) {
+    /// `folding`: the words go first and come last, and the glass stays until the bar has almost shrunk into the button
+    func setGlass(_ visible: Bool, dark: Bool, folding: Bool = false) {
         isUserInteractionEnabled = visible
         accessibilityElementsHidden = !visible
-        for view in glass.contentView.subviews { view.alpha = visible ? 1 : 0 }
+        let words = { for view in self.glass.contentView.subviews { view.alpha = visible ? 1 : 0 } }
+        if folding {
+            UIView.animate(withDuration: 0.16, delay: visible ? 0.14 : 0, options: KeddieGlass.apart, animations: words, completion: nil)
+        } else {
+            words()
+        }
         let next = visible ? (dark ? "dark" : "light") : "none"
         guard next != look else { return }
         look = next
-        guard visible else { glass.effect = nil; return }
+        guard visible else {
+            let gone = { self.glass.effect = nil }
+            if folding {
+                UIView.animate(withDuration: 0.16, delay: 0.18, options: KeddieGlass.apart, animations: gone, completion: nil)
+            } else {
+                gone()
+            }
+            return
+        }
         let effect = UIGlassEffect(style: .regular)
         effect.isInteractive = true
         if dark { effect.tintColor = UIColor(red: 28 / 255, green: 23 / 255, blue: 20 / 255, alpha: 0.7) }
@@ -183,6 +206,8 @@ final class KeddieGlassBar: KeddieGlass {
     private let segments = KeddieSegments(frame: .zero)
     private var items: [KeddieBarsState.Item] = []
     private var waiting: (() -> Void)?
+    /// Folded away: the words keep the width they had, because Apple's control misplaces pictures while it changes its size
+    var folded = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -198,6 +223,7 @@ final class KeddieGlassBar: KeddieGlass {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if folded && segments.frame.width > 0 { return }
         segments.frame = bounds.insetBy(dx: 2, dy: 2)
     }
 
