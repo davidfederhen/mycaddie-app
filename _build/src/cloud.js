@@ -154,6 +154,9 @@
       Object.keys(p).forEach(function (k) { var b = m.parts[k], d = 'part ' + k; if ((!b || b.mark !== print(p[k])) && !m.dirty[d]) { m.dirty[d] = now(); n++; } }); if (n) keep(m); };
     this.cleared = function () { var m = mem(); return m.ok && cleared(m); };
     this.approve = function () { var m = mem(); m.ok = true; m.user = o.user; keep(m); };
+    // before the yes, only reading: how many rounds the account has, and whether every round on this phone is in there just the same (then there is nothing to ask)
+    this.compare = async function () { var there = {}, n = 0; (await api.pullCards(null)).forEach(function (row) { if (row.deleted_at) return; n++; var id = row.round.started_by === o.user ? String(row.round.local_id) : 'c' + row.id; there[id] = mark(toPhone(row, id)); });
+      var rs = mine(); return { there: n, same: rs.length > 0 && rs.every(function (r) { return there[String(r.id)] === mark(r); }) }; };
     // for "12 rounds on this phone, 3 waiting"
     this.status = function () { var m = mem(), rs = mine(); return { ok: m.ok, here: rs.length, saved: rs.filter(function (r) { var b = m.rounds[r.id]; return b && b.mark === mark(r); }).length, review: Object.keys(m.review), held: m.held, lost: m.lost.length }; };
     // both versions of the rounds that wait for the player
