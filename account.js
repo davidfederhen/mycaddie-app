@@ -8,7 +8,7 @@
 (function () {
   var URL_ = 'https://elldqzwzjctpetytonwq.supabase.co', KEY = 'sb_publishable_2rMJoXpTZQ-w8Y33Dr2TKw_Y-WgE8Ra';
   var GOOGLE_IPHONE = '362027451374-f6ul36evju0kq7659qd81g2dao7u9r3d.apps.googleusercontent.com';
-  var SESSION = 'keddie.session', FIRST = 'keddie.first', LATER = 'keddie.later', PKCE = 'keddie.pkce', LEAVING = 'keddie.leaving', DATA = 'mycaddie.data';
+  var SESSION = 'keddie.session', FIRST = 'keddie.first', LATER = 'keddie.later', PKCE = 'keddie.pkce', LEAVING = 'keddie.leaving', MAIL = 'keddie.mail', DATA = 'mycaddie.data';
   var C = window.Capacitor, native = !!(C && C.isNativePlatform && C.isNativePlatform());
   var own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieSignIn') && C.Plugins && C.Plugins.KeddieSignIn;
 
@@ -30,10 +30,10 @@
   async function auth(path, body, token) {
     var r = await fetch(URL_ + '/auth/v1/' + path, { method: 'POST', headers: Object.assign({ apikey: KEY, 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: JSON.stringify(body || {}) });
     var j = null; try { j = JSON.parse(await r.text()); } catch (e) {}
-    if (!r.ok) throw Object.assign(new Error((j && (j.msg || j.error_description || j.message)) || 'http ' + r.status), { status: r.status }); return j;
+    if (!r.ok) throw Object.assign(new Error((j && (j.msg || j.error_description || j.message)) || 'http ' + r.status), { status: r.status, kind: (j && j.error_code) || '' }); return j;
   }
   // counts from when the answer came in, so a phone with a wrong clock works too
-  function store(j) { var s = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in || 3600) * 1000, user: j.user.id, email: j.user.email || '', via: (j.user.app_metadata || {}).provider || '' }; localStorage.setItem(SESSION, JSON.stringify(s)); decided(); return s; }
+  function store(j) { localStorage.removeItem(MAIL); var s = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in || 3600) * 1000, user: j.user.id, email: j.user.email || '', via: (j.user.app_metadata || {}).provider || '' }; localStorage.setItem(SESSION, JSON.stringify(s)); decided(); return s; }
   var renewing = null;
   function token() {
     var s = session(); if (!s) return Promise.reject(Object.assign(new Error('signed out'), { status: 401 }));
@@ -67,6 +67,29 @@
   }
   function failed(e) { if (e && e.code === 'cancelled') return; console.warn('sign in', e); why = String((e && (e.message || e.code)) || e).slice(0, 80); toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : 'That didn’t work. Please try again', 'bad'); }
   var why = '';
+
+  // By email: a 6-digit code, no password ever. The same address always leads to the same account, also after Google (checked against the real server: cloud/test/email.test.cjs).
+  // The Sign in screen draws the steps and calls these; they never throw. MAIL remembers the address, because fetching the code from the mail app can restart the web app: pending() brings the code step back.
+  // Answers: { ok: true } or { ok: false, why }. why = address (not an address), wait (too soon, with wait = seconds left), wrong (wrong or too old), offline, failed
+  var GAP = 60, VALID = 36e5;   // as set in Supabase: a minute between two mails, a code works for an hour
+  function clean(a) { return String(a || '').trim().toLowerCase(); }
+  function pending() { var m = read(MAIL); if (!m) return null; if (session() || !(Date.now() - m.at < VALID)) { localStorage.removeItem(MAIL); return null; } return { email: m.email, wait: Math.max(0, Math.min(GAP, Math.ceil(GAP - (Date.now() - m.at) / 1000))), fromSettings: !!m.home }; }
+  function no(e, wrong) {
+    console.warn('sign in by email', e); why = String((e && (e.kind || e.message)) || e).slice(0, 80);
+    if (navigator.onLine === false || e instanceof TypeError) return { ok: false, why: 'offline' };
+    if (e.status === 429) return { ok: false, why: 'wait', wait: Math.max(1, +(/after (\d+) sec/.exec(e.message) || [])[1] || GAP) };
+    if (wrong && e.kind === 'otp_expired') return { ok: false, why: 'wrong' };
+    return { ok: false, why: e.status === 400 && /validation_failed|email_address_invalid/.test(e.kind) ? 'address' : 'failed' };
+  }
+  async function sendCode(address, fromSettings) {
+    var a = clean(address); if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a)) return { ok: false, why: 'address' };
+    try { await auth('otp', { email: a, create_user: true }); } catch (e) { return no(e); }
+    localStorage.setItem(MAIL, JSON.stringify({ email: a, at: Date.now(), home: !!fromSettings })); return { ok: true, email: a, wait: GAP };
+  }
+  async function enterCode(address, code, fromSettings) {
+    var c = String(code || '').replace(/\D/g, ''); if (c.length !== 6) return { ok: false, why: 'wrong' }; if (opening) return { ok: false, why: 'failed' }; opening = true;
+    try { var j = await auth('verify', { type: 'email', email: clean(address), token: c }); home = !!fromSettings; arrived(store(j)); return { ok: true }; } catch (e) { return no(e, true); } finally { opening = false; }
+  }
   // back from Google. The address is cleaned at once, so a reload can't send the used code again
   function comingBack() {
     var q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), code = q.get('code'), err = q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error'), p = read(PKCE);
@@ -74,8 +97,8 @@
     if (!p || Date.now() - p.at > 36e5) return;   // not started here
     home = !!p.home; if (home) ready(function () { window.DCApp.go('Settings'); });
     if (err) { if (!/denied/i.test(err + q.get('error') + h.get('error'))) ready(function () { failed(new Error(err)); }); return; }   // denied = the player pressed Cancel at Google
-    ready(function () { if (!session()) toast('Signing you in …', 'tip'); });
-    auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v }).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { ready(function () { failed(e); }); });
+    var over = false; ready(function () { if (!over && !session()) toast('Signing you in …', 'tip'); });   // over: a quick refusal can be there before the app is, and this would cover its message
+    auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v }).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { over = true; ready(function () { failed(e); }); });
   }
   function ready(fn) { if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) fn(); else setTimeout(function () { ready(fn); }, 100); }
   function arrived(s, name) {
@@ -217,7 +240,7 @@
   }
 
   // ---------------------------------------------------------------- the Sign in screen
-  // Its buttons are stand-ins on the canvas. They are caught here before the screen sees the tap. Email starts before the beta (6-digit code)
+  // Its buttons are stand-ins on the canvas. They are caught here before the screen sees the tap. Email is the screen's own (keddieAccount.email)
   window.addEventListener('click', function (e) {
     var b = e.target && e.target.closest && e.target.closest('[data-screen="SignIn"] a, [data-screen="SignIn"] button'); if (!b) return;
     var n = b.getAttribute('aria-label') || b.textContent.trim(), who = n === 'Continue with Apple' ? 'apple' : n === 'Continue with Google' ? 'google' : '';
@@ -228,7 +251,7 @@
   // the test tools lie above everything and covered the sheet's buttons (David's test 27a, 2026-12-28)
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
-  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; sure = true; open(); }, info: info, skip: skip, signedIn: function () { return !!session(); }, run: run,
+  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; sure = true; open(); }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run,
     line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '') + picsLine()) + (why ? ' signin=' + why : ''); } };
   function picsLine() { var s = pics && pics.status(); return s ? ' photos=' + s.saved + '/' + s.here + (s.bad ? ' bad=' + s.bad : '') + (picsErr ? ' err=' + picsErr : '') : ''; }
   comingBack(); if (session()) ready(goodbye(session()) ? leave : start);
