@@ -38,3 +38,16 @@ Settings > Delete account (`keddieAccount.askDelete()`) > confirm. account.js re
 `delete_my_account()`. Interrupted (no signal, app closed): it goes on at the next start or when the signal is back. Rounds and photos stay on
 every phone; other phones are logged out within an hour. 003 refuses new photo files from a phone that is still signed in after that.
 Open: for players who came with Apple, Apple also wants the sign-in revoked over its REST API. That needs a key on a server, before the App Store.
+
+## Sign in by email code (account.js, mail/code.html)
+
+No table changes. The app asks Supabase for a 6-digit code (`/otp`) and sends it back (`/verify`); there are no passwords. The mails go out through Resend from
+`mail.keddie.app`; its key is only in Supabase. Settings in Supabase, all by hand:
+
+- Sign In / Providers > Email: on, "Confirm email" on, code length 6, expiry 3600 seconds, at least 60 seconds between two mails (account.js counts on GAP and VALID).
+- Email Templates: `mail/code.html` in BOTH "Magic link or OTP" and "Confirm sign up" (new players get the second one). Subject of both: `Your keddie code: {{ .Token }}`.
+- Rate Limits: emails per hour, for the whole project. A stranger could use them up, so add a captcha before the beta.
+
+`test/run-auth.sh` checks this against the real sign-in server (GoTrue): one address is one account in both orders with another provider, a password somebody
+else set for an address does not open it. `TEST=email-app.test.cjs APP=<built app>` does the same with the app in a browser. How to get GoTrue: see the script.
+A player who hid their address at Apple gets a second account with an email code; the server can't know that they belong together.
