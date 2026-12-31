@@ -22,6 +22,10 @@
 <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="launch-414x896-2x.png">
 <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="launch-375x667-2x.png">
 <meta name="apple-mobile-web-app-title" content="keddie">
+<!-- what WhatsApp and others show for an invite link (?add=username, friends.js) -->
+<meta property="og:title" content="keddie">
+<meta property="og:description" content="Every round, remembered. Follow your golf friends.">
+<meta property="og:image" content="https://davidfederhen.github.io/mycaddie-app/icon-512.png">
 <meta name="robots" content="noindex">
 <meta name="mycaddie-build" content="__BUILT__ / __VERSION__">
 <link rel="manifest" href="manifest.webmanifest">
@@ -115,6 +119,7 @@ body.turnup #stage{visibility:hidden}
 <script src="photos.js"></script>
 <script src="tracks.js"></script>
 <script src="account.js"></script>
+<script src="friends.js"></script>
 <script src="dcapp.js"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
