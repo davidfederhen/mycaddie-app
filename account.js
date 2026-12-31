@@ -2,12 +2,14 @@
    Plan: https://claude.ai/artifact/XoifqbPNfS5eWwiAobyVdN. Ways in: the first start on a new phone, the account row in Settings, and the test tools on Home.
    Without a sign-in nothing here talks to the internet and nothing changes for the player.
 
-   Google, web app: the page goes to Google and comes back with ?code=…, which only this phone can exchange (PKCE).
+   Google, web app at app.keddie.app: straight to Google, back with #id_token=… for this one sign-in (state and nonce), like the iPhone app. Google's page then shows keddie.
+   Google, web app at the old address (github.io): through Supabase, back with ?code=…, which only this phone can exchange (PKCE). Google's page shows the Supabase address there.
    iPhone app: Apple and Google through native/…/KeddieSignIn.swift. Apple in the web app comes later (needs a key renewed every 6 months).
    Address, key and client IDs are public by design. Secrets live only in Supabase, never here. */
 (function () {
   var URL_ = 'https://elldqzwzjctpetytonwq.supabase.co', KEY = 'sb_publishable_2rMJoXpTZQ-w8Y33Dr2TKw_Y-WgE8Ra';
   var GOOGLE_IPHONE = '362027451374-f6ul36evju0kq7659qd81g2dao7u9r3d.apps.googleusercontent.com';
+  var GOOGLE_WEB = '362027451374-rnu751c3volsq525fgp5v4gpe2v6mnlo.apps.googleusercontent.com', DIRECT = location.hostname === 'app.keddie.app';   // DIRECT: Google only sends players back to addresses entered for this client
   var SESSION = 'keddie.session', FIRST = 'keddie.first', LATER = 'keddie.later', PKCE = 'keddie.pkce', LEAVING = 'keddie.leaving', MAIL = 'keddie.mail', DATA = 'mycaddie.data';
   var C = window.Capacitor, native = !!(C && C.isNativePlatform && C.isNativePlatform());
   var own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieSignIn') && C.Plugins && C.Plugins.KeddieSignIn;
@@ -59,8 +61,11 @@
         arrived(store(await auth('token?grant_type=id_token', body)), a.name);
       } else if (native) toast('Update keddie first, this version can’t sign in yet', 'warn');
       else if (who === 'google') {
-        var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)); localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now(), home: home }));
-        location.assign(URL_ + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(new URL('./', location.href.split(/[?#]/)[0]).href) + '&code_challenge=' + b64(new Uint8Array(h)) + '&code_challenge_method=s256&prompt=select_account');
+        var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)), state = DIRECT ? b64(random(16)) : undefined; localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now(), home: home, state: state }));
+        // Google puts the fingerprint of v into its answer, Supabase compares it with v itself: an answer stolen elsewhere is worth nothing here
+        if (DIRECT) location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: GOOGLE_WEB, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', state: state, prompt: 'select_account',
+          nonce: Array.prototype.map.call(new Uint8Array(h), function (x) { return (x + 256).toString(16).slice(1); }).join('') }));
+        else location.assign(URL_ + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(new URL('./', location.href.split(/[?#]/)[0]).href) + '&code_challenge=' + b64(new Uint8Array(h)) + '&code_challenge_method=s256&prompt=select_account');
       }
     } catch (e) { failed(e); }
     opening = false;
@@ -92,13 +97,13 @@
   }
   // back from Google. The address is cleaned at once, so a reload can't send the used code again
   function comingBack() {
-    var q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), code = q.get('code'), err = q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error'), p = read(PKCE);
-    if (!code && !err) return; history.replaceState(null, '', location.pathname); localStorage.removeItem(PKCE);
-    if (!p || Date.now() - p.at > 36e5) return;   // not started here
+    var q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), code = q.get('code'), id = DIRECT ? h.get('id_token') : null, err = q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error'), p = read(PKCE);
+    if (!code && !id && !err) return; history.replaceState(null, '', location.pathname); localStorage.removeItem(PKCE);
+    if (!p || Date.now() - p.at > 36e5 || (p.state && p.state !== h.get('state'))) return;   // not started here
     home = !!p.home; if (home) ready(function () { window.DCApp.go('Settings'); });
     if (err) { if (!/denied/i.test(err + q.get('error') + h.get('error'))) ready(function () { failed(new Error(err)); }); return; }   // denied = the player pressed Cancel at Google
     var over = false; ready(function () { if (!over && !session()) toast('Signing you in …', 'tip'); });   // over: a quick refusal can be there before the app is, and this would cover its message
-    auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v }).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { over = true; ready(function () { failed(e); }); });
+    (id ? auth('token?grant_type=id_token', { provider: 'google', id_token: id, nonce: p.v }) : auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v })).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { over = true; ready(function () { failed(e); }); });
   }
   function ready(fn) { if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) fn(); else setTimeout(function () { ready(fn); }, 100); }
   function arrived(s, name) {
@@ -194,7 +199,7 @@
   function p(t) { return '<p style="margin:0;font-size:15px;line-height:1.45;text-align:center;text-wrap:balance;color:#3A2E28">' + t + '</p>'; }
   function many(n) { return n + (n === 1 ? ' round' : ' rounds'); }
   function points(r) { var t = 0; (r.holes || []).forEach(function (h) { if (h && h.score > 0) t += +h.score; }); return t || r.total || '–'; }
-  function bar() { return '<div data-bar aria-hidden="true" style="position:relative;width:66.667%;height:6px;margin:2px auto 4px;border-radius:3px;overflow:hidden;background:#EFE7DC"><div data-fill style="height:100%;border-radius:3px;background:#F0457A;transition:width .5s ease;width:0%"></div><div class="kacc-run"></div></div>'; }
+  function bar() { return '<div data-bar aria-hidden="true" style="position:relative;width:66.667%;height:6px;margin:2px auto 4px;border-radius:3px;overflow:hidden;background:#EDECEC"><div data-fill style="height:100%;border-radius:3px;background:#F0457A;transition:width .5s ease;width:0%"></div><div class="kacc-run"></div></div>'; }
   function inside() {
     var s = session() || {}, st = sync ? sync.status() : {}, who = '<strong style="color:#1C1714;overflow-wrap:anywhere">' + esc(s.email) + '</strong>';
     if (leaving) return ['Deleting your account', p(who) + p('<span data-count>This takes a moment …</span>') + bar()];
@@ -203,7 +208,7 @@
     if (!st.ok) return ['Sync with your account?', p('keddie syncs your rounds, photos and all account information (profile, bags, settings) between this phone and your account ' + who + '. Anything new is added on both sides, nothing is saved twice.') + btn('yes', 'Sync now', PINK) + btn('close', 'Not now', PLAIN)];   // names everything (David, 2026-12-31)
     if (st.held) return ['Delete these rounds?', p(many(st.held.length) + (st.held.length === 1 ? ' is' : ' are') + ' gone from this phone but still in your account.') + btn('back', 'Bring them back', PINK) + btn('gone', 'Delete them from my account', RED)];
     var rv = sync.reviews()[0];
-    if (rv) return ['Which one is right?', p(esc((rv.here.course || rv.here.club || 'This round') + ', ' + new Date(rv.here.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ' is different on this phone and in your account.') + btn('phone', 'This phone: ' + points(rv.here), PINK, rv.id) + btn('cloud', 'My account: ' + points(rv.there), P + 'background:#EFE7DC;color:#1C1714', rv.id)];
+    if (rv) return ['Which one is right?', p(esc((rv.here.course || rv.here.club || 'This round') + ', ' + new Date(rv.here.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ' is different on this phone and in your account.') + btn('phone', 'This phone: ' + points(rv.here), PINK, rv.id) + btn('cloud', 'My account: ' + points(rv.there), P + 'background:#EDECEC;color:#1C1714', rv.id)];
     return ['', ''];
   }
   // something to answer or to watch. Otherwise there is no sheet: Settings shows the account and has Log out and Delete account (David, 2026-12-29)
@@ -222,7 +227,7 @@
     if (!session()) { window.DCApp.go('SignIn'); return; } if (!sync && !leaving) start(); if (box) { paint(); return; } if (!asks()) { if (window.DCApp.activeName() !== 'Settings') window.DCApp.go('Settings'); return; }
     box = document.createElement('div'); box.setAttribute('data-account', ''); box.style.cssText = 'position:absolute;inset:0;z-index:4500;display:flex;flex-direction:column;justify-content:flex-end;font-family:Inter,system-ui,sans-serif;color:#1C1714';
     box.innerHTML = '<style>@keyframes kaccUp{from{transform:translateY(100%)}to{transform:none}}@keyframes kaccIn{from{opacity:0}to{opacity:1}}@keyframes kaccRun{from{transform:translateX(-100%)}to{transform:translateX(250%)}}.kacc-run{position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.75),transparent);animation:kaccRun 1.2s linear infinite}[data-bar]:has([data-fill][style*="width: 0%"]) .kacc-run,[data-bar]:has([data-fill][style*="width:0%"]) .kacc-run{background:#F0457A;border-radius:3px}@media (prefers-reduced-motion:reduce){.kacc-run{animation:none;display:none}[data-fill]{transition:none!important}}</style><button type="button" data-act="close" aria-label="Close" style="flex:1;margin-bottom:-28px;border:0;padding:0;background:rgba(28,23,20,0.55);animation:kaccIn .25s ease-out"></button>'
-      + '<div role="dialog" aria-modal="true" aria-labelledby="kacc-title" style="min-height:40%;box-sizing:border-box;background:#FFFFFF;border-radius:28px 28px 0 0;padding:8px 24px calc(20px + env(safe-area-inset-bottom, 14px));display:flex;flex-direction:column;gap:14px;animation:kaccUp .3s cubic-bezier(0.2,0.8,0.2,1)"><div data-grab style="margin:-8px -24px -14px;padding:8px 24px 24px;display:flex;justify-content:center;touch-action:none"><div aria-hidden="true" style="width:40px;height:5px;border-radius:3px;background:#E4DBCF"></div></div><div data-body style="display:flex;flex-direction:column;gap:14px"></div></div>';
+      + '<div role="dialog" aria-modal="true" aria-labelledby="kacc-title" style="min-height:40%;box-sizing:border-box;background:#FFFFFF;border-radius:28px 28px 0 0;padding:8px 24px calc(20px + env(safe-area-inset-bottom, 14px));display:flex;flex-direction:column;gap:14px;animation:kaccUp .3s cubic-bezier(0.2,0.8,0.2,1)"><div data-grab style="margin:-8px -24px -14px;padding:8px 24px 24px;display:flex;justify-content:center;touch-action:none"><div aria-hidden="true" style="width:40px;height:5px;border-radius:3px;background:#DDDCDC"></div></div><div data-body style="display:flex;flex-direction:column;gap:14px"></div></div>';
     box.addEventListener('click', function (e) { var b = e.target.closest('[data-act]'); if (b) act(b.getAttribute('data-act'), b.getAttribute('data-id')); });
     var sheet = box.querySelector('[role=dialog]'), grab = box.querySelector('[data-grab]'), from = null, dy = 0;
     grab.addEventListener('pointerdown', function (e) { from = e.clientY; dy = 0; grab.setPointerCapture(e.pointerId); sheet.style.animation = 'none'; sheet.style.transition = 'none'; });
