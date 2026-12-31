@@ -4,7 +4,7 @@
 // deploy), the old version stays in charge with its files. A slow network never gives a blank screen: after 4 s we
 // use a saved copy if there is one, otherwise we keep waiting for the network.
 const CACHE = 'mycaddie-__VERSION__';
-const CORE = ['./', 'index.html', 'react.min.js', 'react-dom.min.js', 'screens.js', 'cloud.js', 'photos.js', 'tracks.js', 'account.js', 'friends.js', 'dcapp.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'].concat(__IMAGES__); // __IMAGES__ = canvas pictures (club logos), filled in by build.py
+const CORE = ['./', 'index.html', 'react.min.js', 'react-dom.min.js', 'screens.js', 'cloud.js', 'photos.js', 'tracks.js', 'account.js', 'friends.js', 'dcapp.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png', 'fonts.css', 'font-inter-latin.woff2', 'font-inter-latin-ext.woff2', 'font-archivo-latin.woff2'].concat(__IMAGES__); // __IMAGES__ = canvas pictures (club logos), filled in by build.py
 // DATA = course list, places and hole maps (filled in by build.py): needed on the course without signal, also right after an update.
 // They live in their own cache that survives new builds. A changed file always gets a new name, so a saved copy is never out of date.
 const DATA = __DATA__, DATA_CACHE = 'keddie-data';
@@ -24,8 +24,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const same = url.origin === location.origin, font = /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
-  if (!same && !font) return;
+  const same = url.origin === location.origin; if (!same) return;
   if (same && DATA_URLS.indexOf(url.origin + url.pathname) >= 0) {   // saved copy first, the network only if it is missing
     e.respondWith(caches.open(DATA_CACHE).then((c) => c.match(url.origin + url.pathname).then((hit) => hit || fetch(req.url).then((r) => {
       if (r.ok) c.put(url.origin + url.pathname, r.clone()).catch(() => {}); return r;
@@ -36,7 +35,7 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(CACHE);
     const saved = async () => (await caches.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await caches.match('index.html') : null);
     // no-cache: always ask the server (GitHub Pages lets browsers reuse files for 10 minutes otherwise)
-    const net = (same ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req)).then((res) => {
+    const net = fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then((res) => {
       if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone()).catch(() => {});
       return res;
     });

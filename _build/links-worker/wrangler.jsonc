@@ -1,8 +1,10 @@
-// Cloudflare Worker for keddie.app (invite links). Separate from keddie-scan, so neither can break the other. No secrets.
+// Cloudflare Worker for keddie.app (home page, privacy policy, invite links) and app.keddie.app (web app). Separate from keddie-scan, so neither can break the other. No secrets.
 {
   "name": "keddie-links",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
-  "routes": [{ "pattern": "keddie.app", "custom_domain": true }]
+  "build": { "command": "node build.mjs" },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
+  "routes": [{ "pattern": "keddie.app", "custom_domain": true }, { "pattern": "app.keddie.app", "custom_domain": true }]
 }
