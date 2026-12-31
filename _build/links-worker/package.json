@@ -1,0 +1,13 @@
+{
+  "name": "keddie-links",
+  "private": true,
+  "description": "keddie.app: invite links open the iPhone app or the web app.",
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "test": "node test/worker.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.173.1"
+  }
+}

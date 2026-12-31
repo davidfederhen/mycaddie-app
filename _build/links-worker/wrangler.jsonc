@@ -1,0 +1,8 @@
+// Cloudflare Worker for keddie.app (invite links). Separate from keddie-scan, so neither can break the other. No secrets.
+{
+  "name": "keddie-links",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "keddie.app", "custom_domain": true }]
+}

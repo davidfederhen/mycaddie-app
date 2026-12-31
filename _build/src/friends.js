@@ -79,8 +79,11 @@
   // INVITE LINK: <app>?add=<username>. Kept until its player's page was shown, through signing in too (that reloads the page). When keddie.app points to the app, change HOME; links already sent need the old address to stay
   var HOME = 'https://davidfederhen.github.io/mycaddie-app/', INV = 'keddie.invite', WANT = 'keddie.wants', MONTH = 30 * 864e5;
   function kept(k) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && Date.now() - v.at < MONTH) return v; } catch (e) {} localStorage.removeItem(k); return null; }
-  (function () { var h = (new URLSearchParams(location.search).get('add') || '').toLowerCase().replace(/^@/, ''); if (!h) return; history.replaceState(null, '', location.pathname + location.hash);
-    if (!/^[a-z0-9][a-z0-9_.]{1,28}[a-z0-9]$/.test(h)) return; localStorage.setItem(INV, JSON.stringify({ handle: h, at: Date.now() })); if (!root.keddieAccount.user() && root.DC_APP) root.DC_APP.start = 'SignIn'; })();
+  function came(h) { h = String(h || '').toLowerCase().replace(/^@/, ''); if (!/^[a-z0-9][a-z0-9_.]{1,28}[a-z0-9]$/.test(h)) return false; localStorage.setItem(INV, JSON.stringify({ handle: h, at: Date.now() })); return true; }
+  (function () { var h = new URLSearchParams(location.search).get('add'); if (!h) return; history.replaceState(null, '', location.pathname + location.hash); if (came(h) && !root.keddieAccount.user() && root.DC_APP) root.DC_APP.start = 'SignIn'; })();
+  // iPhone app: iOS hands over links to keddie.app/@username (KeddieLink.swift), also while the app is open. knock = signed out, so Sign in has to show
+  var knock = false, next = 0; (function () { var C = root.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieLink') && C.Plugins && C.Plugins.KeddieLink; if (!own) return;
+    function take() { own.take().then(function (x) { var m = /^https:\/\/keddie\.app\/(?:@|%40)([^\/?#]+)/i.exec(x && x.url || ''); if (m && came(m[1])) { knock = true; next = 0; } }, function () {}); } own.addListener('link', take); take(); })();
   // sample people of older versions
   ['mycaddie.social', 'mycaddie.samplePeople'].forEach(function (k) { localStorage.removeItem(k); });
   var A = root.keddieAccount, F = null, user = null, faces = {}, SOON = 12e4;
@@ -106,8 +109,9 @@
     if (!navigator.share) { copy(); return; } navigator.share({ text: text }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(); }); };
   api.invited = function () { var v = kept(INV); return v ? v.handle : ''; };
   // Shows the page of whoever sent the link: once signed in, never over a round, a sheet or somebody typing. Without signal it waits
-  var asking = false, next = 0;
+  var asking = false;
   function openInvite() {
+    if (knock && root.DCApp && root.DCApp.activeName && root.DCApp.activeName() && !/^(RoundHole|StartRound)$/.test(root.DCApp.activeName())) { knock = false; if (!F && root.DCApp.activeName() !== 'SignIn') root.DCApp.go('SignIn'); }
     var v = F && kept(INV), at = root.DCApp && root.DCApp.activeName && root.DCApp.activeName(), el = document.activeElement; if (!v || asking || Date.now() < next || !at || /^(SignIn|CreateAccount|RoundHole|StartRound)$/.test(at) || document.querySelector('[data-account] [role=dialog]') || (el && el.tagName === 'INPUT')) return;
     if (F.username().handle.replace(/^@/, '').toLowerCase() === v.handle) { localStorage.removeItem(INV); A.toast('This is your own invite link', 'tip'); return; }
     asking = true; var mine = F; F.search('@' + v.handle).then(function (l) { if (F !== mine) return; localStorage.removeItem(INV); var p = l.filter(function (x) { return x.handle === v.handle; })[0]; if (!p) { A.toast('This invite link no longer works. Ask your friend for a new one', 'warn'); return; }
