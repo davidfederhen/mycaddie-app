@@ -1,15 +1,30 @@
-// keddie.app: the short address of invite links. https://keddie.app/@name opens the iPhone app if it is installed (iOS reads FILE to know that), otherwise the web app.
-// The web app may move later: change APP here, links already sent keep working.
+// keddie.app: the home page, the privacy policy and the short address of invite links. app.keddie.app: the web app. The files come from public/ (build.mjs).
+// https://keddie.app/@name opens the iPhone app if it is installed (iOS reads FILE to know that), otherwise the web app.
+// APP = where invite links lead without the iPhone app. It moves to https://app.keddie.app/ once players have moved there; links already sent keep working.
 const APP = 'https://davidfederhen.github.io/mycaddie-app/';
 const FILE = { applinks: { details: [{ appIDs: ['LB6XG8GGY3.app.keddie'], components: [{ '/': '/@*', comment: 'invite links' }] }] } };
+const PAGES = { '/': '/site/index.html', '/privacy': '/site/privacy.html' };
+const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'content-security-policy': "frame-ancestors 'none'" };
+
+// a file from public/. "no-cache" = the browser may keep it but asks each time whether it changed, so an update shows at once
+async function file(request, env, path, status) {
+  const r = await env.ASSETS.fetch(new Request(new URL(path, request.url), { method: request.method, headers: request.headers }));
+  const h = new Headers(r.headers); Object.keys(SAFE).forEach((k) => h.set(k, SAFE[k])); h.set('cache-control', 'no-cache');
+  return new Response(r.body, { status: status && r.status === 200 ? status : r.status, headers: h });
+}
 export default {
-  fetch(request) {
-    const { pathname } = new URL(request.url);
+  async fetch(request, env) {
+    const { hostname, pathname } = new URL(request.url);
+    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
+    if (hostname === 'app.keddie.app') return file(request, env, '/app' + (pathname === '/' ? '/index.html' : pathname));
     // Apple wants this one without any redirect
     if (pathname === '/.well-known/apple-app-site-association') return new Response(JSON.stringify(FILE), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' } });
-    if (pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\n');   // open, so that messengers can load the preview of a link; the web app itself says noindex
+    if (pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\n');   // open, so that messengers can load the preview of a link; the pages themselves say noindex
     if (pathname.startsWith('/.well-known/')) return new Response('Not found', { status: 404 });
     const name = /^\/(?:@|%40)([a-z0-9][a-z0-9_.]{1,28}[a-z0-9])\/?$/i.exec(pathname);
-    return new Response(null, { status: 302, headers: { location: name ? APP + '?add=' + name[1].toLowerCase() : APP, 'cache-control': 'no-store' } });
+    if (name) return new Response(null, { status: 302, headers: { location: APP + '?add=' + name[1].toLowerCase(), 'cache-control': 'no-store' } });
+    if (PAGES[pathname]) return file(request, env, PAGES[pathname]);
+    if (/^\/[\w-]+\.(css|png|webp|woff2|txt)$/.test(pathname)) return file(request, env, '/site' + pathname);
+    return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
   }
 };

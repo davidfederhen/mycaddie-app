@@ -9,6 +9,9 @@ shutil.copytree(ROOT, out, ignore=lambda d, names: [n for n in names if d == ROO
 old = open(os.path.join(ROOT, 'sw.js'), encoding='utf-8').read()
 for f in os.listdir(os.path.join(HERE, 'src')):
     shutil.copy(os.path.join(HERE, 'src', f), os.path.join(out, f))
+p = os.path.join(out, 'screens.js')   # fonts from our own files, as in build.py
+t = open(p, encoding='utf-8').read()
+open(p, 'w', encoding='utf-8').write(re.sub(r'https://fonts\.googleapis\.com/css2\?[^\'"\\ ]+', 'fonts.css', t))
 h = hashlib.sha256()   # same rule as build.py: everything shipped except sw.js
 for folder, _, files in sorted(os.walk(out)):
     for f in sorted(files):
