@@ -12,9 +12,11 @@ struct CapacitorApp: App {
                 .ignoresSafeArea()
                 .defersSystemGestures(on: homeSwipe.twice ? .bottom : [])
                 .onOpenURL { url in
+                    KeddieLinks.shared.open(url)
                     SceneDelegateProxy.shared.handle(openURL: url)
                 }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    KeddieLinks.shared.open(activity.webpageURL)
                     SceneDelegateProxy.shared.handle(userActivity: activity)
                 }
         }

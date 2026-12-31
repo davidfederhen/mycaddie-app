@@ -36,6 +36,12 @@ scheme `App` and sends the build to TestFlight. No keys or secrets. It counts it
 its location sign meanwhile. The points stay on the phone (Application Support/tracks, not in the backup). The App Store review will ask why it is needed: distances
 ready at unlock, and the player's route.
 
+## Invite links (keddie.app/@name)
+iOS opens them in the app when both sides name each other: `https://keddie.app/.well-known/apple-app-site-association` (`_build/links-worker`) and the entitlement
+`com.apple.developer.associated-domains` with `applinks:keddie.app` in App.entitlements. Order: 1. the worker is live, 2. "Associated Domains" is ticked for the App ID
+`app.keddie` at developer.apple.com, 3. only then add the entitlement (a build without 2 fails) and change `HOME` in `_build/src/friends.js`. Apple fetches the file when the
+app is installed or updated. `KeddieLink.swift` hands the link to friends.js, which opens the player's page.
+
 ## Keddie Live (dev variant, free Apple ID)
 A second copy of the same shell that loads the screens from the live GitHub Pages address
 (`https://davidfederhen.github.io/mycaddie-app/`) instead of packed files. Every web ship shows up on the phone the next
