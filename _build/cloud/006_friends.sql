@@ -1,6 +1,6 @@
 -- Keddie cloud, step 6: real players. Until now nobody had a row in "profiles", so nobody could be found.
 --   set_me()         gives the signed-in player a username, that makes them findable. Usernames are lower case and unique.
---   find_players()   by name or username, at least three letters, 20 results at most.
+--   find_players()   by name or username, at least three letters, 20 results at most. By email only with the whole, confirmed address, and only if that player allows it.
 --   friends_rounds() the newest signed rounds of the players I follow, each one exactly as see_card() hands it out.
 --   my_follows()     now also tells since when, for the news and "Follow back". Never for a request of mine that is still open: a no stays untold.
 --   Profile pictures can be read by signed-in players ("person" is for everyone in the privacy list). Photos of rounds stay closed.
@@ -47,11 +47,24 @@ create function inside.person_for(viewer uuid, u uuid) returns jsonb language sq
 $$;
 
 -- ---- search ----
--- the start of the username, of the name or of any word in the name. "@..." looks at usernames only
-create function public.find_players(words text) returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare me uuid := auth.uid(); q text := lower(regexp_replace(trim(coalesce(words, '')), '\s+', ' ', 'g')); at boolean := left(q, 1) = '@'; out jsonb;
+-- "Find me by email" (K_PRIV): everybody or nobody
+insert into inside.privacy values
+  ('email',    'everyone', '{everyone,me}');
+-- email addresses looked up in this hour: nobody can try out long lists
+create table inside.lookups (user_id uuid primary key references auth.users (id) on delete cascade, hour timestamptz not null, n integer not null);
+revoke all on inside.lookups from public, anon, authenticated;
+-- the start of the username, of the name or of any word in the name. "@..." looks at usernames only, a whole email address at nothing else. The answer never holds an address
+create function public.find_players(words text) returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare me uuid := auth.uid(); tries integer; q text := lower(regexp_replace(trim(coalesce(words, '')), '\s+', ' ', 'g')); at boolean := left(q, 1) = '@'; out jsonb;
 begin
   if me is null then return null; end if;
+  if q ~ '^[^@ ]+@[^@ ]+\.[^@ .]{2,}$' then
+    insert into inside.lookups as l values (me, date_trunc('hour', now()), 1) on conflict (user_id) do update set n = case when l.hour = excluded.hour then l.n + 1 else 1 end, hour = excluded.hour returning n into tries;
+    if tries > 60 then raise exception 'too_many_searches'; end if;
+    select coalesce(jsonb_agg(inside.person_for(me, p.id) || jsonb_build_object('follow', inside.follow_state(me, p.id))), '[]') into out
+      from auth.users u join public.profiles p on p.id = u.id where lower(u.email) = q and u.email_confirmed_at is not null and u.id <> me and inside.choice(u.id, 'email') = 'everyone';
+    return out;
+  end if;
   q := ltrim(q, '@'); if length(q) < 3 or length(q) > 80 then return '[]'; end if;
   select coalesce(jsonb_agg(inside.person_for(me, x.id) || jsonb_build_object('follow', inside.follow_state(me, x.id)) order by x.exact desc, x.shown, x.handle), '[]') into out from (
     select p.id, p.handle, p.handle = q as exact, lower(p.name) as shown from public.profiles p

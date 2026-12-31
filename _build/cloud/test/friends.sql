@@ -45,6 +45,11 @@ select be('d'); select t('Found by first name, last name and username', $$names(
 select t('Two words work', $$names('carl  kurz')='carlk'$$); select t('Three letters at least', $$find_players('an')='[]' and find_players('')='[]' and find_players(null)='[]' and find_players('@an')='[]'$$);
 select t('Not from the middle of a word', $$find_players('urz')='[]'$$); select t('@ looks at usernames only', $$names('@kurz') is null and names('@carl')='carlk'$$);
 select t('Signs with a meaning in searches are plain signs', $$find_players('%%%')='[]' and find_players('___')='[]' and names('100%')='ben'$$);
+reset role; update auth.users set email='Anna.Post@Example.com', email_confirmed_at=now() where id=pid('a'); update auth.users set email='b@example.com', email_confirmed_at=null where id=pid('b'); set role authenticated;
+select t('The whole email address finds the player', $$names(' anna.post@example.com ')='annak'$$); select t('Not a part of it', $$names('anna.post@example.co') is null and names('post@example.com') is null and names('anna.post@') is null$$);
+select t('An address nobody confirmed finds nobody', $$names('b@example.com') is null$$); select t('The answer holds no address', $$find_players('anna.post@example.com')::text !~* 'example'$$);
+select be('a'); insert into private_parts(user_id,part,data) values (pid('a'),'settings','{"privacy":{"email":"me"}}'); select t('Not yourself by email', $$names('anna.post@example.com') is null$$); select be('d'); select t('Switched off: not by email, still by name', $$names('anna.post@example.com') is null and names('anna') is not null$$);
+select no('The list of lookups is closed', $$select * from inside.lookups$$);
 select t('Not yourself, nobody without a username', $$find_players('david')='[]' and names('ffff') is null$$);
 select be('c'); select t('Search shows club, handicap, picture and nothing more', $$find_players('david')=jsonb_build_array(jsonb_build_object('id',pid('d'),'handle','david','name','David F','photo',pid('d')||'/face.jpg','home','club-x/north','hcp','18.4','follow','none'))$$);
 select be('d'); insert into private_parts(user_id,part,data) values (pid('d'),'settings','{"privacy":{"home":"me","hcp":"me"}}'); select be('c'); select t('Hidden club and handicap stay hidden in the search', $$not find_players('david')->0 ?| array['home','hcp']$$);
@@ -77,6 +82,7 @@ reset role; insert into auth.users(id,email) select gen_random_uuid(),'x'||n fro
 select be('c'); select t('Twenty results at most', $$jsonb_array_length(find_players('many'))=20$$);
 reset role; insert into follows(follower,player) select pid('c'),id from auth.users where email ~ '^x[0-9]{1,2}$' limit 99; set role authenticated;
 select no('Not more than 100 open requests', $$select follow(pid('a'))$$);
+select be('c'); select 1 from generate_series(1,60) g where find_players('nobody'||g||'@example.com') is null; select no('Sixty addresses an hour, not more', $$select find_players('one@example.com')$$); select t('Names still work then', $$find_players('anna') is not null$$);
 select be('f'); select no('No request without a username', $$select follow(pid('a'))$$);
 
 reset role; select be(''); set role anon;
