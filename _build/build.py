@@ -174,6 +174,8 @@ def main(src, assets, out):
     cfg = {'tabs': [t for t in TABS if t in screens], 'sheets': [t for t in SHEETS if t in screens], 'sliders': [t for t in SLIDERS if t in screens], 'over': [t for t in OVER if t in screens], 'start': 'Main', 'built': stamp}
     body = ('window.DC_APP=' + json.dumps(cfg) + ';\nwindow.DC_SCREENS=' + json.dumps(data, ensure_ascii=False) + ';\n' +
             'window.DC_PRIVATE=' + json.dumps({'v': priv_ver, 'fallbacks': fallbacks}, ensure_ascii=False) + ';\n')
+    body = re.sub(r'https://fonts\.googleapis\.com/css2\?[^\'"\\ ]+', 'fonts.css', body)   # fonts come from our own files, never from Google (src/fonts.css): Google would learn every player's IP address
+    if 'fonts.g' in body: sys.exit('  ! a screen still loads a font from Google')
     open(os.path.join(out, 'screens.js'), 'w', encoding='utf-8').write(body)
 
     # shell files

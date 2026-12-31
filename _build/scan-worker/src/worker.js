@@ -22,7 +22,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 // capacitor://localhost = the native iPhone app (native/, TestFlight).
-const DEFAULT_ORIGINS = 'https://davidfederhen.github.io,capacitor://localhost';
+// app.keddie.app = the web app's own address, github.io = its old one.
+const DEFAULT_ORIGINS = 'https://davidfederhen.github.io,https://app.keddie.app,capacitor://localhost';
 const DEFAULT_MODEL = 'claude-opus-5-5';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // the API's per-image limit
 const MAX_PROMPT_CHARS = 8000;

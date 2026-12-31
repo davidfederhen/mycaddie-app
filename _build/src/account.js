@@ -2,12 +2,14 @@
    Plan: https://claude.ai/artifact/XoifqbPNfS5eWwiAobyVdN. Ways in: the first start on a new phone, the account row in Settings, and the test tools on Home.
    Without a sign-in nothing here talks to the internet and nothing changes for the player.
 
-   Google, web app: the page goes to Google and comes back with ?code=…, which only this phone can exchange (PKCE).
+   Google, web app at app.keddie.app: straight to Google, back with #id_token=… for this one sign-in (state and nonce), like the iPhone app. Google's page then shows keddie.
+   Google, web app at the old address (github.io): through Supabase, back with ?code=…, which only this phone can exchange (PKCE). Google's page shows the Supabase address there.
    iPhone app: Apple and Google through native/…/KeddieSignIn.swift. Apple in the web app comes later (needs a key renewed every 6 months).
    Address, key and client IDs are public by design. Secrets live only in Supabase, never here. */
 (function () {
   var URL_ = 'https://elldqzwzjctpetytonwq.supabase.co', KEY = 'sb_publishable_2rMJoXpTZQ-w8Y33Dr2TKw_Y-WgE8Ra';
   var GOOGLE_IPHONE = '362027451374-f6ul36evju0kq7659qd81g2dao7u9r3d.apps.googleusercontent.com';
+  var GOOGLE_WEB = '362027451374-rnu751c3volsq525fgp5v4gpe2v6mnlo.apps.googleusercontent.com', DIRECT = location.hostname === 'app.keddie.app';   // DIRECT: Google only sends players back to addresses entered for this client
   var SESSION = 'keddie.session', FIRST = 'keddie.first', LATER = 'keddie.later', PKCE = 'keddie.pkce', LEAVING = 'keddie.leaving', MAIL = 'keddie.mail', DATA = 'mycaddie.data';
   var C = window.Capacitor, native = !!(C && C.isNativePlatform && C.isNativePlatform());
   var own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieSignIn') && C.Plugins && C.Plugins.KeddieSignIn;
@@ -59,8 +61,11 @@
         arrived(store(await auth('token?grant_type=id_token', body)), a.name);
       } else if (native) toast('Update keddie first, this version can’t sign in yet', 'warn');
       else if (who === 'google') {
-        var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)); localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now(), home: home }));
-        location.assign(URL_ + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(new URL('./', location.href.split(/[?#]/)[0]).href) + '&code_challenge=' + b64(new Uint8Array(h)) + '&code_challenge_method=s256&prompt=select_account');
+        var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)), state = DIRECT ? b64(random(16)) : undefined; localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now(), home: home, state: state }));
+        // Google puts the fingerprint of v into its answer, Supabase compares it with v itself: an answer stolen elsewhere is worth nothing here
+        if (DIRECT) location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: GOOGLE_WEB, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', state: state, prompt: 'select_account',
+          nonce: Array.prototype.map.call(new Uint8Array(h), function (x) { return (x + 256).toString(16).slice(1); }).join('') }));
+        else location.assign(URL_ + '/auth/v1/authorize?provider=google&redirect_to=' + encodeURIComponent(new URL('./', location.href.split(/[?#]/)[0]).href) + '&code_challenge=' + b64(new Uint8Array(h)) + '&code_challenge_method=s256&prompt=select_account');
       }
     } catch (e) { failed(e); }
     opening = false;
@@ -92,13 +97,13 @@
   }
   // back from Google. The address is cleaned at once, so a reload can't send the used code again
   function comingBack() {
-    var q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), code = q.get('code'), err = q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error'), p = read(PKCE);
-    if (!code && !err) return; history.replaceState(null, '', location.pathname); localStorage.removeItem(PKCE);
-    if (!p || Date.now() - p.at > 36e5) return;   // not started here
+    var q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1)), code = q.get('code'), id = DIRECT ? h.get('id_token') : null, err = q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error'), p = read(PKCE);
+    if (!code && !id && !err) return; history.replaceState(null, '', location.pathname); localStorage.removeItem(PKCE);
+    if (!p || Date.now() - p.at > 36e5 || (p.state && p.state !== h.get('state'))) return;   // not started here
     home = !!p.home; if (home) ready(function () { window.DCApp.go('Settings'); });
     if (err) { if (!/denied/i.test(err + q.get('error') + h.get('error'))) ready(function () { failed(new Error(err)); }); return; }   // denied = the player pressed Cancel at Google
     var over = false; ready(function () { if (!over && !session()) toast('Signing you in …', 'tip'); });   // over: a quick refusal can be there before the app is, and this would cover its message
-    auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v }).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { over = true; ready(function () { failed(e); }); });
+    (id ? auth('token?grant_type=id_token', { provider: 'google', id_token: id, nonce: p.v }) : auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v })).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { over = true; ready(function () { failed(e); }); });
   }
   function ready(fn) { if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) fn(); else setTimeout(function () { ready(fn); }, 100); }
   function arrived(s, name) {
