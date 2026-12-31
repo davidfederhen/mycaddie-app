@@ -1223,7 +1223,7 @@
 //   Native apps: Capacitor's built-in SystemBars plugin switches the clock and battery to white ("DARK" = for dark backgrounds).
 // With a light header nothing here changes anything.
 (function () {
-  var C = window.Capacitor, bars = C && C.isPluginAvailable && C.isPluginAvailable('SystemBars') && C.Plugins && C.Plugins.SystemBars, now = '';
+  var C = window.Capacitor, bars = C && C.isPluginAvailable && C.isPluginAvailable('SystemBars') && C.Plugins && C.Plugins.SystemBars, now = '', dark = '';
   function wanted() {
     var app = window.DCApp, name = app && app.activeName(), el = name && app.layerOf(name), h = el && name === 'RoundHole' && el.querySelector('header[data-hole-header="dark"]');
     // Screens with a course picture up to the top edge ([data-dark-top]: Play W372, Sign in, Create account, Public profile W374/W375). Not while Play's Add a Past Round is open over it
@@ -1234,16 +1234,18 @@
     if (!h) return '';
     // A box that is see-through itself (tee off scene, W397) names its colour in the attribute, or gets the scene's brown sky (W386)
     var bg = getComputedStyle(h).backgroundColor;
-    return /^(transparent|rgba\(.*,\s*0\))$/.test(bg) ? (/^#/.test(h.getAttribute('data-dark-top') || '') ? h.getAttribute('data-dark-top') : '#4A3531') : bg;
+    return /^(transparent|rgba\(.*,\s*0\))$/.test(bg) ? (/^#/.test(h.getAttribute('data-dark-top') || '') ? h.getAttribute('data-dark-top') : h.getAttribute('data-top-colour') || '#4A3531') : bg;
   }
+  // W515: the hole maps fade to the top (round mode and Course Overview). A light fade names its colour in data-light-top; the clock stays black
+  function light() { var app = window.DCApp, name = app && app.activeName(), el = (name === 'RoundHole' || name === 'Course') && app.layerOf(name), h = el && !el.querySelector('[data-dark-top]') && el.querySelector('[data-light-top^="#"]'); return h ? h.getAttribute('data-light-top') : ''; }
   function check() {
     // Background trial (Settings, prototype area; KEDDIE BACKGROUND v1 in every board): #stage follows --k-app-bg by itself, the theme colour is set here
-    var c = wanted(), m = document.querySelector('meta[name="theme-color"]'), base = getComputedStyle(document.documentElement).getPropertyValue('--k-app-bg').trim() || '#FFFFFF';
+    var d = wanted(), c = d || light(), m = document.querySelector('meta[name="theme-color"]'), base = getComputedStyle(document.documentElement).getPropertyValue('--k-app-bg').trim() || '#FFFFFF';
     if (m && m.getAttribute('content') !== (c || base)) m.setAttribute('content', c || base);
     if (c === now) return;
-    var was = now, s = document.getElementById('stage'); now = c;
+    var was = dark, s = document.getElementById('stage'); now = c; dark = d;
     document.body.style.backgroundColor = c; if (s) s.style.backgroundColor = c;
-    if (bars && !was !== !c) bars.setStyle({ style: c ? 'DARK' : 'DEFAULT' }).catch(function () {});
+    if (bars && !was !== !d) bars.setStyle({ style: d ? 'DARK' : 'DEFAULT' }).catch(function () {});
   }
   ['touchend', 'click'].forEach(function (t) { window.addEventListener(t, function () { setTimeout(check, 60); }, { capture: true, passive: true }); });
   setInterval(check, 250);
