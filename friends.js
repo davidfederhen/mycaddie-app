@@ -76,8 +76,8 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = { Friends: Friends, toRound: toRound }; return; }
 
   // ---- in the app: follows the sign-in of account.js ----
-  // INVITE LINK: <app>?add=<username>. Kept until its player's page was shown, through signing in too (that reloads the page). When keddie.app points to the app, change HOME; links already sent need the old address to stay
-  var HOME = 'https://davidfederhen.github.io/mycaddie-app/', INV = 'keddie.invite', WANT = 'keddie.wants', MONTH = 30 * 864e5;
+  // INVITE LINK: https://keddie.app/@<username>. It opens the iPhone app, or (_build/links-worker) the web app with ?add=<username>. Kept until its player's page was shown, through signing in too (that reloads the page). Links sent before 2026-12-31 carry ?add= themselves
+  var HOME = 'https://keddie.app/@', INV = 'keddie.invite', WANT = 'keddie.wants', MONTH = 30 * 864e5;
   function kept(k) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && Date.now() - v.at < MONTH) return v; } catch (e) {} localStorage.removeItem(k); return null; }
   function came(h) { h = String(h || '').toLowerCase().replace(/^@/, ''); if (!/^[a-z0-9][a-z0-9_.]{1,28}[a-z0-9]$/.test(h)) return false; localStorage.setItem(INV, JSON.stringify({ handle: h, at: Date.now() })); return true; }
   (function () { var h = new URLSearchParams(location.search).get('add'); if (!h) return; history.replaceState(null, '', location.pathname + location.hash); if (came(h) && !root.keddieAccount.user() && root.DC_APP) root.DC_APP.start = 'SignIn'; })();
@@ -104,7 +104,7 @@
   api.follow = function (id, person) { if (!F) return null; if (F.username().state !== 'ok') { if (F.username().state === 'wait') look(); else { localStorage.setItem(WANT, JSON.stringify({ id: id, person: person || F.person(id), at: Date.now() })); failed(new Error('profile_first')); sessionStorage.setItem('mycaddie.profileTab', 'profile'); root.DCApp.go('Profile'); return null; } } F.follow(id, person).catch(failed); return true; };
   api.unfollow = function (id) { localStorage.removeItem(WANT); if (F) F.unfollow(id).catch(failed); }; api.answer = function (id, yes) { if (F) F.answer(id, yes).catch(failed); };
   ['search', 'page', 'check'].forEach(function (k) { api[k] = function () { return F ? F[k].apply(F, arguments) : none(); }; });
-  api.invite = function () { var u = F && F.username(); return u && u.state === 'ok' ? HOME + '?add=' + u.handle.replace(/^@/, '').toLowerCase() : ''; };
+  api.invite = function () { var u = F && F.username(); return u && u.state === 'ok' ? HOME + u.handle.replace(/^@/, '').toLowerCase() : ''; };
   api.share = function () { var l = api.invite(); if (!l) return; var text = 'Follow my golf rounds on keddie: ' + l; function copy() { navigator.clipboard.writeText(text).then(function () { A.toast('Link copied'); }, function () { A.toast('That didn’t work. Please try again', 'bad'); }); }
     if (!navigator.share) { copy(); return; } navigator.share({ text: text }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(); }); };
   api.invited = function () { var v = kept(INV); return v ? v.handle : ''; };
