@@ -13,6 +13,8 @@
      check(handle)     promise of 'free' | 'mine' | 'taken' | 'form'
      face(id)          address of the profile picture or ''. The event comes once it is loaded
      picture(file)     the same for the photo of a search result or page
+     invite()          this player's link ('' without a username), share() opens the phone's share sheet with it or copies it
+     invited()         the username of the player whose link opened keddie, until their page was shown
      refresh()         looks for news now (at most every 10 s)
    Event "keddie-friends" on window = something changed. */
 (function (root) {
@@ -74,11 +76,18 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = { Friends: Friends, toRound: toRound }; return; }
 
   // ---- in the app: follows the sign-in of account.js ----
+  // INVITE LINK: <app>?add=<username>. Kept until its player's page was shown, through signing in too (that reloads the page). When keddie.app points to the app, change HOME; links already sent need the old address to stay
+  var HOME = 'https://davidfederhen.github.io/mycaddie-app/', INV = 'keddie.invite', WANT = 'keddie.wants', MONTH = 30 * 864e5;
+  function kept(k) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && Date.now() - v.at < MONTH) return v; } catch (e) {} localStorage.removeItem(k); return null; }
+  (function () { var h = (new URLSearchParams(location.search).get('add') || '').toLowerCase().replace(/^@/, ''); if (!h) return; history.replaceState(null, '', location.pathname + location.hash);
+    if (!/^[a-z0-9][a-z0-9_.]{1,28}[a-z0-9]$/.test(h)) return; localStorage.setItem(INV, JSON.stringify({ handle: h, at: Date.now() })); if (!root.keddieAccount.user() && root.DC_APP) root.DC_APP.start = 'SignIn'; })();
+  // sample people of older versions
+  ['mycaddie.social', 'mycaddie.samplePeople'].forEach(function (k) { localStorage.removeItem(k); });
   var A = root.keddieAccount, F = null, user = null, faces = {}, SOON = 12e4;
   var stamp = 1; function tell() { stamp++; root.dispatchEvent(new CustomEvent('keddie-friends')); }
   function follow_() {
     var u = A.user(); if (u === user) return; user = u; Object.keys(faces).forEach(function (k) { if (faces[k]) URL.revokeObjectURL(faces[k]); }); faces = {};
-    if (!u) { F = null; localStorage.removeItem(MEM); tell(); return; }
+    if (!u) { F = null; localStorage.removeItem(MEM); localStorage.removeItem(WANT); tell(); return; }
     F = new Friends({ ls: localStorage, user: u, rpc: A.rpc, ready: A.settled, changed: tell }); tell(); look();
   }
   function look() { if (F && !document.hidden) F.refresh().catch(function () {}); }
@@ -89,12 +98,26 @@
   // the player's own taps. A failure shows as a message here, the lists are back to what they were; follow answers at once: true = asked, null = not possible yet
   function failed(e) { var m = String(e && e.message || ''); console.warn('friends', e); A.toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : /profile_first/.test(m) ? 'Choose a username first, under You' : /too_many/.test(m) ? 'Too many open requests. Wait for some answers first' : 'That didn’t work. Please try again', /profile_first|too_many/.test(m) ? 'warn' : 'bad'); }
   api.stamp = function () { return stamp; };
-  api.follow = function (id, person) { if (!F) return null; if (F.username().state !== 'ok') { if (F.username().state === 'wait') look(); else { failed(new Error('profile_first')); return null; } } F.follow(id, person).catch(failed); return true; };
-  api.unfollow = function (id) { if (F) F.unfollow(id).catch(failed); }; api.answer = function (id, yes) { if (F) F.answer(id, yes).catch(failed); };
+  api.follow = function (id, person) { if (!F) return null; if (F.username().state !== 'ok') { if (F.username().state === 'wait') look(); else { localStorage.setItem(WANT, JSON.stringify({ id: id, person: person || F.person(id), at: Date.now() })); failed(new Error('profile_first')); sessionStorage.setItem('mycaddie.profileTab', 'profile'); root.DCApp.go('Profile'); return null; } } F.follow(id, person).catch(failed); return true; };
+  api.unfollow = function (id) { localStorage.removeItem(WANT); if (F) F.unfollow(id).catch(failed); }; api.answer = function (id, yes) { if (F) F.answer(id, yes).catch(failed); };
   ['search', 'page', 'check'].forEach(function (k) { api[k] = function () { return F ? F[k].apply(F, arguments) : none(); }; });
+  api.invite = function () { var u = F && F.username(); return u && u.state === 'ok' ? HOME + '?add=' + u.handle.replace(/^@/, '').toLowerCase() : ''; };
+  api.share = function () { var l = api.invite(); if (!l) return; var text = 'Follow my golf rounds on keddie: ' + l; function copy() { navigator.clipboard.writeText(text).then(function () { A.toast('Link copied'); }, function () { A.toast('That didn’t work. Please try again', 'bad'); }); }
+    if (!navigator.share) { copy(); return; } navigator.share({ text: text }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(); }); };
+  api.invited = function () { var v = kept(INV); return v ? v.handle : ''; };
+  // Shows the page of whoever sent the link: once signed in, never over a round, a sheet or somebody typing. Without signal it waits
+  var asking = false, next = 0;
+  function openInvite() {
+    var v = F && kept(INV), at = root.DCApp && root.DCApp.activeName && root.DCApp.activeName(), el = document.activeElement; if (!v || asking || Date.now() < next || !at || /^(SignIn|CreateAccount|RoundHole|StartRound)$/.test(at) || document.querySelector('[data-account] [role=dialog]') || (el && el.tagName === 'INPUT')) return;
+    if (F.username().handle.replace(/^@/, '').toLowerCase() === v.handle) { localStorage.removeItem(INV); A.toast('This is your own invite link', 'tip'); return; }
+    asking = true; var mine = F; F.search('@' + v.handle).then(function (l) { if (F !== mine) return; localStorage.removeItem(INV); var p = l.filter(function (x) { return x.handle === v.handle; })[0]; if (!p) { A.toast('This invite link no longer works. Ask your friend for a new one', 'warn'); return; }
+      localStorage.setItem('mycaddie.ppFrom', 'Main.dc.html'); localStorage.setItem('mycaddie.viewProfile', JSON.stringify({ pid: p.id, real: true, name: p.name, handle: p.name === '@' + p.handle ? '' : p.handle, photo: p.photo || '', homeId: p.home || '' })); root.DCApp.go('PublicProfile'); }, function () { next = Date.now() + 10000; }).finally(function () { asking = false; });
+  }
+  // tapped Follow before there was a username: asked as soon as there is one
+  function openWish() { var w = F && F.username().state === 'ok' && kept(WANT); if (!w) return; localStorage.removeItem(WANT); F.follow(w.id, w.person).then(function () { A.toast('Request sent to ' + ((w.person || {}).name || 'your friend')); }, failed); }
   root.keddieFriends = api;
   root.addEventListener('keddie-account', follow_); root.addEventListener('online', look);
   document.addEventListener('visibilitychange', look); setInterval(look, SOON); follow_();
   // a new or changed username goes out as soon as nobody is typing in it any more
-  setInterval(function () { var a = document.activeElement; if (F && F.username().state === 'wait' && A.settled() && !(a && a.tagName === 'INPUT')) look(); }, 3000);
+  setInterval(function () { var a = document.activeElement; if (F && F.username().state === 'wait' && A.settled() && !(a && a.tagName === 'INPUT')) look(); openWish(); }, 3000); setInterval(openInvite, 700);
 })(typeof window === 'undefined' ? globalThis : window);
