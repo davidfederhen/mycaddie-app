@@ -1,4 +1,4 @@
--- Keddie cloud, step 7: handing a scorecard to the player it belongs to, by a link. NOT APPLIED YET.
+-- Keddie cloud, step 7: handing a scorecard to the player it belongs to, by a link. Applied on 31 December 2026, never edit: later changes go into a new file.
 -- The sender's phone writes a card without an owner (001: cards.write), create_claim_link() gives the link, https://keddie.app/c/<token> shows the card.
 --   card_by_link(token)   the card, for anybody who has the link, signed in or not: scores, course, day, first names. Nothing else
 --   reject_card(token)    "This isn't my card": the copy in the cloud is gone. The sender keeps what they wrote on their own phone
