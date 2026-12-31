@@ -12,8 +12,10 @@ for (const f of [...home.matchAll(/(?:src|href)="(\/[\w.-]+)"/g)].map((m) => m[1
 ok('nothing comes from anywhere else', ![...home.matchAll(/(?:src|href)="(https?:[^"]+)"/g)].some((m) => !m[1].startsWith('https://app.keddie.app/')));
 const draft = readFileSync(new URL('../site/privacy.html', import.meta.url), 'utf8').includes('['); r = await get('/privacy');
 ok(draft ? 'unfinished policy: not on the site, no link to it' : 'policy is there and linked', draft ? r.status === 404 && !/privacy/.test(home) : r.status === 200 && /href="\/privacy"/.test(home), r.status);
+r = await get('/c/AbCdEfGhJkLmNpQrStUvWx'); ok('scorecard link: the page, kept nowhere, told to nobody', r.status === 200 && r.headers.get('referrer-policy') === 'no-referrer' && r.headers.get('cache-control') === 'no-store' && /connect-src https:\/\/elld/.test(r.headers.get('content-security-policy')) && /card\.js/.test(await r.text()));
+ok('not a link: home page', (await get('/c/short')).status === 302 && (await get('/c/')).status === 302); ok('its script', (await get('/card.js')).status === 200);
 r = await app('/'); ok('web app at its own address', r.status === 200 && /screens\.js/.test(await r.text()) && r.headers.get('cache-control') === 'no-cache');
 for (const f of ['index.html', 'screens.js', 'sw.js', 'manifest.webmanifest', 'account.js']) ok('web app: ' + f, (await app('/' + f)).status === 200);
 ok('web app: no source code, no repo files', (await app('/_build/build.py')).status === 404 && (await app('/README.md')).status === 404 && (await app('/.gitignore')).status === 404 && (await app('/../site/index.html')).status === 404);
-ok('keddie.app doesn\'t serve app files', (await get('/screens.js')).status === 302); ok('reading only', (await get('/', 'keddie.app', { method: 'POST' })).status === 405);
+ok('keddie.app doesn\'t serve app files', (await get('/screens.js')).status === 404); ok('reading only', (await get('/', 'keddie.app', { method: 'POST' })).status === 405);
 console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);

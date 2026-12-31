@@ -39,3 +39,23 @@ th,td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;border-bottom:
 th{font-weight:700}
 @media (max-width:560px){thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}tr{display:block;padding:12px 0;border-bottom:1px solid #DDDCDC}td{display:block;border:0;padding:0 0 4px}td:first-child{font-weight:600}td+td::before{content:attr(data-l) ': ';color:#64615F}}
 footer{display:flex;align-items:center;justify-content:space-between;min-height:80px;border-top:1px solid #DDDCDC;font-size:15px}
+/* the page behind a scorecard link (card.html, card.js) */
+.card{max-width:480px;padding-top:12px;padding-bottom:40px}
+.card h1{font-size:34px;line-height:1.1;margin-bottom:12px}
+.where{color:#64615F;font-size:16px}
+.big{font:800 64px/1 Archivo,Inter,sans-serif;font-stretch:118%;letter-spacing:-.03em;margin:14px 0 18px}
+.big span{font-size:26px;color:#64615F;margin-left:12px;letter-spacing:0}
+.score{table-layout:fixed;font-size:13px;text-align:center;margin-bottom:12px}
+.score th,.score td{vertical-align:middle;padding:5px 0;text-align:center;border:0;display:table-cell;font-weight:400;color:#64615F}
+.score thead{position:static;clip-path:none;width:auto;height:auto;display:table-header-group;background:#F5F5F4}.score tr{display:table-row;padding:0;border:0}
+.score tr>:first-child{width:42px;text-align:left;font-weight:400;font-size:12px}
+.score td+td::before{content:none}
+.score tbody tr:last-child td{color:#1C1714;font-weight:700;font-size:16px}
+.score span{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px}
+.score .bi{background:#F0457A;color:#FFFFFF;border-radius:14px}.score .bo{background:#F0B27A}.score .do{background:#B4532A;color:#FFFFFF}
+.score .sum{color:#1C1714;font-weight:700}
+.kick{font-weight:600;font-size:18px;margin:20px 0 22px}
+.card .cta{width:100%;border:0;font-family:inherit;cursor:pointer}.card .dark{background:#1C1714}
+.plain{display:block;width:100%;min-height:48px;margin-top:6px;border:0;background:none;color:inherit;font:600 16px Inter,sans-serif;cursor:pointer}
+.card .small{text-align:center}
+button:focus-visible{outline:2px solid #1C1714;outline-offset:3px}

@@ -5,6 +5,7 @@ const APP = 'https://davidfederhen.github.io/mycaddie-app/';
 const FILE = { applinks: { details: [{ appIDs: ['LB6XG8GGY3.app.keddie'], components: [{ '/': '/@*', comment: 'invite links' }] }] } };
 const PAGES = { '/': '/site/index.html', '/privacy': '/site/privacy.html' };
 const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'content-security-policy': "frame-ancestors 'none'" };
+const CARD = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src https://elldqzwzjctpetytonwq.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 // a file from public/. "no-cache" = the browser may keep it but asks each time whether it changed, so an update shows at once
 async function file(request, env, path, status) {
@@ -23,8 +24,10 @@ export default {
     if (pathname.startsWith('/.well-known/')) return new Response('Not found', { status: 404 });
     const name = /^\/(?:@|%40)([a-z0-9][a-z0-9_.]{1,28}[a-z0-9])\/?$/i.exec(pathname);
     if (name) return new Response(null, { status: 302, headers: { location: APP + '?add=' + name[1].toLowerCase(), 'cache-control': 'no-store' } });
+    // a scorecard for its player (site/card.js). The address is the key to the card, so it goes to nobody else, and nothing keeps the page
+    if (/^\/c\/[A-Za-z0-9]{20,64}\/?$/.test(pathname)) { const r = await file(request, env, '/site/card.html'), h = new Headers(r.headers); h.set('referrer-policy', 'no-referrer'); h.set('cache-control', 'no-store'); h.set('content-security-policy', CARD); return new Response(r.body, { status: r.status, headers: h }); }
     if (PAGES[pathname]) return file(request, env, PAGES[pathname]);
-    if (/^\/[\w-]+\.(css|png|webp|woff2|txt)$/.test(pathname)) return file(request, env, '/site' + pathname);
+    if (/^\/[\w-]+\.(css|js|png|webp|woff2|txt)$/.test(pathname)) return file(request, env, '/site' + pathname);
     return new Response(null, { status: 302, headers: { location: '/', 'cache-control': 'no-store' } });
   }
 };
