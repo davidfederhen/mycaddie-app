@@ -7,7 +7,7 @@ export default {
     const { pathname } = new URL(request.url);
     // Apple wants this one without any redirect
     if (pathname === '/.well-known/apple-app-site-association') return new Response(JSON.stringify(FILE), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' } });
-    if (pathname === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n');
+    if (pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\n');   // open, so that messengers can load the preview of a link; the web app itself says noindex
     if (pathname.startsWith('/.well-known/')) return new Response('Not found', { status: 404 });
     const name = /^\/(?:@|%40)([a-z0-9][a-z0-9_.]{1,28}[a-z0-9])\/?$/i.exec(pathname);
     return new Response(null, { status: 302, headers: { location: name ? APP + '?add=' + name[1].toLowerCase() : APP, 'cache-control': 'no-store' } });
