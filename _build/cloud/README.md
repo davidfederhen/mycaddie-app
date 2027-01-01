@@ -66,7 +66,7 @@ A partner with a `userId` is put into the round on the server by itself (`put_pa
 a no is never told: for the scorer "no", "no answer" and "blocked" are all `waiting`. The player answers in Notifications (`partner_news`, `answer_partner`): `add` turns the scores into their own card of that
 round, `same` keeps their own round of that day and joins it to the scorer's (`rounds_of`, `played`, `mates`). Only then can the two open each other's cards as playing partners (`near_card`).
 Blocking (`block`, `unblock`, `my_blocks`) makes the two strangers to each other in both directions: `near()` says 9. New functions that show a player must go through `near()`, `near_card()` or `blocked()`.
-Checks: `test/partners.sql` (in run.sh), `TEST=partners.test.cjs` and, in a browser, `TEST=partners-app.test.cjs APP=<built app>`. The screens' calls are listed at the top of partners.js.
+Checks: `test/partners.sql` (in run.sh), `TEST=partners.test.cjs` and, in a browser, `TEST=partners-app.test.cjs APP=<built app>` and `TEST=partners-screens.test.cjs APP=<built app>` (the real screens, canvas 1798792650-feac or newer). The screens' calls are listed at the top of partners.js.
 
 ## Likes and comments (009_reactions.sql, src/reactions.js)
 
