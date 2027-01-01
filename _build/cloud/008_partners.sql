@@ -211,7 +211,7 @@ $$;
 create function inside.scores(d jsonb) returns jsonb language sql immutable set search_path = '' as $$
   select case when jsonb_typeof(d -> 'holes') = 'array' and jsonb_array_length(d -> 'holes') between 1 and 18 then
     (select coalesce(jsonb_object_agg(k, d -> k), '{}') from (values ('start', 'number'), ('from', 'number'), ('par', 'number'), ('total', 'number'), ('pars', 'array'), ('kind', 'string')) v (k, t) where jsonb_typeof(d -> k) = t) || jsonb_build_object('complete', true, 'manual', true,
-      'holes', (select jsonb_agg(jsonb_build_object('score', null, 'putts', null, 'fw', null) || case when jsonb_typeof(h) = 'object' then (select coalesce(jsonb_object_agg(k, h -> k), '{}') from (values ('score', 'number'), ('pickup', 'boolean'), ('saved', 'boolean')) v (k, t) where jsonb_typeof(h -> k) = t) else '{}' end order by n)
+      'holes', (select jsonb_agg(jsonb_build_object('score', null, 'putts', null, 'fw', null) || case when jsonb_typeof(h) = 'object' then (select coalesce(jsonb_object_agg(k, h -> k), '{}') from (values ('score', 'number'), ('putts', 'number'), ('pickup', 'boolean'), ('saved', 'boolean')) v (k, t) where jsonb_typeof(h -> k) = t) else '{}' end order by n)
         from jsonb_array_elements(d -> 'holes') with ordinality q (h, n))) end
 $$;
 create function public.put_partner(round uuid, player uuid, scores jsonb default null) returns jsonb language plpgsql security definer set search_path = '' as $$

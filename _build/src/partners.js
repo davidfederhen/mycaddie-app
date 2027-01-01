@@ -17,7 +17,7 @@
   // the scores of a partner as the start of their card, or null as long as a hole is missing. Nothing about the scorer
   function scoresOf(r, p) {
     var h = p.card && p.card.holes, n = (r.holes || []).length; if (!r.complete || !h || !n || h.length !== n || h.some(function (s) { return s == null; })) return null;
-    var d = { holes: h.map(function (s) { return { score: s, saved: true }; }), total: h.reduce(function (a, s) { return a + s; }, 0) };
+    var t = p.card.putts || [], d = { holes: h.map(function (s, i) { var x = { score: s, saved: true }; if (typeof t[i] === 'number') x.putts = t[i]; return x; }), total: h.reduce(function (a, s) { return a + s; }, 0) };
     ['start', 'from', 'par', 'pars', 'kind'].forEach(function (k) { if (r[k] != null) d[k] = r[k]; }); return d;
   }
   // o: ls, user, rpc(name, args), now(), changed(), ready() = signed in, synced, with a username
