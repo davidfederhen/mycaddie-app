@@ -78,7 +78,7 @@
       if (own) {
         var a = who === 'apple' ? await own.apple() : await own.google({ clientId: GOOGLE_IPHONE });
         var body = { provider: who, id_token: a.idToken, nonce: a.nonce }; if (a.accessToken) body.access_token = a.accessToken;
-        arrived(await welcome(await auth('token?grant_type=id_token', body), who), a.name);
+        var got = await auth('token?grant_type=id_token', body), meta = (got.user && got.user.user_metadata) || {}; arrived(await welcome(got, who), a.name || meta.full_name || meta.name);   // Google's sign-in on the iPhone gives no name, the server knows it. Apple names the player only the first time
       } else if (native) toast('Update keddie first, this version can’t sign in yet', 'warn');
       else if (who === 'google') {
         var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)), state = DIRECT ? b64(random(16)) : undefined; localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now(), home: home, state: state }));
@@ -204,7 +204,7 @@
     try {
       await Promise.race([Promise.all(work), new Promise(function (ok) { setTimeout(ok, 15000); })]);   // let a save that is on its way finish
       var a = await mine.clear(clean); if (window.keddiePhotos) window.keddiePhotos.forget(localStorage, s.user, a.files, a.clears);
-      writeProfile(function (p) { p.email = s.email; p.authProvider = s.via; }); out = { ok: true };
+      writeProfile(function (p) { p.email = s.email; p.authProvider = s.via; }); redraw(); out = { ok: true };
     } catch (e) { console.warn('reset', e); why = 'reset ' + String(e && e.message || e).slice(0, 80); out = { ok: false, why: navigator.onLine === false || e instanceof TypeError ? 'offline' : 'failed' }; }
     clearing = false; if (session()) { start(); soon(0); } tell(); return out;
   }
