@@ -17,6 +17,14 @@ iPhone app through native/ios/App/App/KeddieSignIn.swift), starts cloud.js and a
 With `TEST=app.test.cjs APP=<built app>` it checks sign-in and saving in the app itself, with Google and Apple played by the test. Copy the
 folder off /mnt/project-files first, that drive can't run scripts.
 
+## Reset (013_clear.sql, cloud.js, account.js)
+
+On the live database since 2 January 2027, never edit the file.
+`keddieAccount.clearAll(clean)` empties the account and this phone. `clear_my_data()` is one step, all or nothing: rounds, photos, points, private parts, typed partners and open offers go for good. Account, name, username, friends, blocks and
+privacy choices stay, and so do cards somebody else has saved. Rows are really deleted, so a file with the same round ids opened afterwards is simply new.
+The private part `cleared` counts the resets. cloud.js reads the private parts first at every sync: a phone that knows a smaller count empties itself before it saves anything, except a round being played there or started after the reset.
+If only the answer gets lost, the next sync finishes it, unless the data on the phone has changed since. The picture files are deleted by the phone afterwards (photos.js `trash`), the database can't. Checks: `test/clear.sql`, "reset" in sync, photos, people and app.
+
 ## Photos (002_photos.sql, src/photos.js)
 
 Files lie in the private bucket "photos", one folder per account; the table `photos` says what each file is. photos.js runs after cloud.js and copies

@@ -175,6 +175,8 @@
       }
     };
   }
-  var out = { Photos: Photos, deleted: deleted, rest: rest_, print: print };
+  // after a reset of phone and account: nothing is remembered, the pictures of before are deleted one by one with the next runs
+  function forget(ls, user, files, clears) { ls.setItem(MEM, JSON.stringify({ user: user, since: null, items: {}, trash: files, clears: clears })); }
+  var out = { Photos: Photos, forget: forget, deleted: deleted, rest: rest_, print: print };
   if (typeof module !== 'undefined' && module.exports) module.exports = out; else root.keddiePhotos = out;
 })(typeof window === 'undefined' ? globalThis : window);

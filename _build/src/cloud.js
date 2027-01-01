@@ -12,6 +12,8 @@
      - Changed in both places: hole by hole, the newer change wins where both touched the same hole, and the losing version stays in "lost" (last 10).
      - A phone that was cleared (reset in Settings, storage lost) but still remembers what it saved starts over as if it were new: everything comes back from the
        account, nothing is deleted or saved over (David's phone, 2026-12-31: the empty profile had replaced the real one).
+     - Reset for phone and account (013_clear.sql): the account counts its resets, each phone remembers the last one it knows ("era"). A phone that is behind empties itself
+       before it saves anything. Only a round being played there, or started after the reset, stays.
      - The first time an account meets a phone, a round that exists on both sides but differs is not touched: it waits in "review".
    After rounds came in, onApply() must redraw the open screens at once: a screen that still holds the old list would save it over the new one. */
 (function (root) {
@@ -20,7 +22,7 @@
   var CARD = ['start', 'from', 'par', 'total', 'hcp', 'kind', 'scoring', 'track', 'tee', 'name', 'complete', 'live', 'manual', 'verified', 'pars', 'seenBy', 'route'];   // seenBy = who may see this round, if the player chose; it travels with the card, so the server never has scores without it. route = the line from the first tee to the last green, without times (005_routes.sql); the raw points go through tracks.js
   // not in CARD on purpose: lastAt, importedAt. They tell the time of day, and that stays private
   var COURSE = ['course', 'courseId', 'club', 'layout'], OWN = ['id', 'date', 'teeTime', 'visibility', 'holes'];
-  var LOCAL_ONLY = { rounds: 1, openBag: 1 };
+  var LOCAL_ONLY = { rounds: 1, openBag: 1, cleared: 1 };
   var VIS = { me: 'only_me', followers: 'followers', everyone: 'everyone' }, SIV = { only_me: 'me', followers: 'followers', everyone: 'everyone' };
 
   function sorted(v) { if (Array.isArray(v)) return v.map(sorted); if (v && typeof v === 'object') { var o = {}; Object.keys(v).sort().forEach(function (k) { if (v[k] !== undefined) o[k] = sorted(v[k]); }); return o; } return v; }
@@ -30,6 +32,13 @@
   function copy(v) { return JSON.parse(JSON.stringify(v)); }
   function take(from, keys) { var o = {}; keys.forEach(function (k) { if (from[k] !== undefined) o[k] = from[k]; }); return o; }
   function rest(from, keys) { var o = {}; Object.keys(from).forEach(function (k) { if (keys.indexOf(k) < 0) o[k] = from[k]; }); return o; }
+  // takes everything of the player off this phone: rounds, photos, drafts, notes about the account. stay = { round id: 1 } for rounds that stay. dcapp.js answers these calls for photos
+  function empty(ls, stay, live) {
+    var ks = [], i; for (i = 0; i < ls.length; i++) ks.push(ls.key(i));
+    ks.forEach(function (k) { var m = /^mycaddie\.(?:pics|roundPhoto)\.?(.*)$/.exec(k); if (m ? !stay[m[1]] : /^(mycaddie\.(photo|photoOrig|joined|signedOn|round|roundComplete|openRound|openCourse|openClub|social|notesSeen|askCards|offer|startRound|trophiesSeen)|keddie\.(partners|people|kept|photosDeleted|cloud\.tracks))$/.test(k) || (!live && /^mycaddie\.(nextRound|liveHole)$/.test(k))) ls.removeItem(k); });
+    ls.setItem('mycaddie.roundDeleted', '1');   // the built-in sample round stays hidden, as with Reset in Settings
+  }
+  function startedAt(id) { var m = /^[a-z](\d{13})$/.exec(String(id)); return m ? +m[1] : 0; }   // round ids carry their start
   function isSample(id) { return /^r\d+$/.test(String(id)); }
 
   // one round on the phone <-> round + card + private part in the cloud
@@ -53,7 +62,7 @@
   // what is remembered after a round is equal on both sides (send = the phone still has to send its version)
   function seal(base, r, send) { return Object.assign({}, base, { mark: send ? 'send' : mark(r), holes: marks(r), sending: undefined }); }
 
-  // o: ls (localStorage), api (see rest below), user (account id), uuid(), now(), onApply()
+  // o: ls (localStorage), api (see rest below), user (account id), uuid(), now(), onApply(), live() = id of the round being played or '', onCleared() = this phone was emptied because another one did a reset
   function Sync(o) {
     var ls = o.ls, api = o.api, now = o.now || Date.now, busy = null, again = false, live = null, self = this;
     // straight after rounds were written, before anything else happens: a screen that still holds the old list would save it over the new one
@@ -76,6 +85,28 @@
     }
     // photos.js sees "clears" go up and forgets too
     function startOver(m) { Object.assign(m, { since: null, met: false, rounds: {}, parts: {}, dirty: {}, review: {}, held: null, clears: (m.clears || 0) + 1 }); delete m.sure; keep(m); }
+    // the account was reset. mine_ = by this phone, just now: everything goes
+    function wipe(m, c, mine_) {
+      var live = !mine_ && o.live ? o.live() : '', d = read(DATA, {}), old = d.profile || {}, stay = {}, rs = mine_ ? [] : mine().filter(function (r) { return String(r.id) === live || startedAt(r.id) > Date.parse(c.at); });
+      rs.forEach(function (r) { stay[r.id] = 1; }); empty(ls, stay, live);
+      ls.setItem(DATA, JSON.stringify({ rounds: rs, profile: take(old, ['email', 'authProvider']) })); startOver(m); m.era = c.n; m.lost = []; delete m.ticket; m.changed = true; keep(m);
+    }
+    function era(m, rows) {
+      var c = (rows.find(function (x) { return x.part === 'cleared'; }) || {}).data || { n: 0 }, t = m.ticket; delete m.parts.cleared;
+      if (m.era === undefined) m.era = m.met || Object.keys(m.rounds).length || Object.keys(m.parts).length ? 0 : c.n;
+      if (c.n <= m.era) return;
+      // our own reset, only the answer got lost. The player was told that it failed: what they changed or opened since stays, and goes up as new
+      if (t && t.by === c.by) { if (t.was !== print(read(DATA, {}))) { startOver(m); m.era = c.n; delete m.ticket; keep(m); return; } wipe(m, c, true); return; }
+      wipe(m, c); if (o.onCleared) o.onCleared();
+    }
+    // Reset for phone and account. First the account, all or nothing, then this phone. clean() = the screen's own reset. Gives back the pictures to delete. Fails without touching anything here
+    this.clear = async function (clean) {
+      if (busy) await Promise.race([busy.catch(function () {}), new Promise(function (ok, no) { setTimeout(function () { no(new TypeError('busy')); }, 20000); })]);
+      var m = mem(); m.ticket = { by: o.uuid(), was: print(read(DATA, {})) }; keep(m); var a = await api.clear(m.ticket.by);
+      m = mem(); m.ok = true; if (clean) try { clean(); } catch (e) { console.warn('reset', e); } wipe(m, a, true); delete m.changed;
+      a.parts.forEach(function (x) { if (x.part === 'cleared') return; var d = x.part === 'profile' ? Object.assign({}, read(DATA, {}).profile, x.data) : x.data; applyPart(x.part, d); m.parts[x.part] = { rev: x.rev, mark: print(x.data) }; });
+      m.met = true; keep(m); return { files: a.files || [], clears: m.clears };
+    };
     function lose(m, id, r, why) { m.lost.unshift({ id: id, at: now(), why: why, round: r }); m.lost.length = Math.min(m.lost.length, 10); }
 
     // write rounds that came in. Reads the phone again right before, so a score typed meanwhile is never lost: such a round waits for the next turn
@@ -136,15 +167,15 @@
       apply(m, list); m.since = hold || seen; keep(m); shown(m);
     }
 
-    async function syncParts(m) {
-      var here = parts(), rows = await api.pullParts(), there = {}, k; rows.forEach(function (x) { there[x.part] = x; });
+    async function syncParts(m, rows) {
+      var here = parts(), there = {}, k; rows.forEach(function (x) { if (x.part !== 'cleared') there[x.part] = x; });
       for (k of Object.keys(Object.assign({}, here, there))) {
         var h = here[k], t = there[k], b = m.parts[k], hp = h === undefined ? null : print(h), tp = t ? print(t.data) : null;
         if (hp === tp) { m.parts[k] = { rev: t.rev, mark: hp }; delete m.dirty['part ' + k]; continue; }
         if (t && k === 'profile' && bare(k, h) && !bare(k, t.data)) b = null;   // never an empty profile over a real one
         var chHere = hp !== null && (!b || b.mark !== hp), chThere = t && (!b || b.rev < t.rev);
         if (t && chThere && (!chHere || !b || (m.dirty['part ' + k] || 0) < Date.parse(t.changed_at))) {
-          if (chHere) lose(m, 'part ' + k, h, 'both');
+          if (chHere && !bare(k, h)) lose(m, 'part ' + k, h, 'both');
           if (hp === (parts()[k] === undefined ? null : print(parts()[k]))) { applyPart(k, t.data); m.changed = true; m.parts[k] = { rev: t.rev, mark: tp }; }
         } else if (chHere) { shown(m); var rev = t ? await api.setPart(o.user, k, t.rev, h) : await api.addPart(o.user, k, h); if (rev) m.parts[k] = { rev: rev, mark: hp }; }
         delete m.dirty['part ' + k]; keep(m);
@@ -172,6 +203,7 @@
 
     async function once() {
       var m = live = mem(); if (m.ok && cleared(m)) startOver(m); if (!m.ok) return;
+      var rows = await api.pullParts(); era(m, rows);
       if (m.held) { var now_ = mine().map(function (x) { return String(x.id); }), still = m.held.filter(function (id) { return now_.indexOf(id) < 0; }); m.held = still.length ? still : null; keep(m); if (m.held) return; }   // the rounds are back (Open file): nothing to ask any more
       await pull(m); if (cleared(m)) { startOver(m); again = true; return; }   // cleared during the pull
       var rs = mine(), here = {}, r, b; rs.forEach(function (x) { here[String(x.id)] = 1; });
@@ -180,7 +212,7 @@
       delete m.sure;
       for (var id of gone) { b = m.rounds[id]; var d = await api.setCard(b.card, b.rev, { deleted_at: new Date(now()).toISOString() }); if (d) { delete m.rounds[id]; keep(m); } else { m.since = null; again = true; } }
       for (r of rs) { id = String(r.id); b = m.rounds[id]; if (m.review[id] || (b && b.mark === mark(r))) continue; if (!await push(m, id, r, b)) { m.since = null; again = true; } }
-      await syncParts(m); m.met = true; keep(m);
+      await syncParts(m, rows); m.met = true; keep(m);
     }
     // one run at a time; a call during a run starts one more afterwards. Errors (no signal) reach the caller, the next run picks up where it stopped
     this.run = function () { if (busy) { again = true; return busy; } busy = (async function () { try { for (var i = 0; i < 4; i++) { again = false; await once(); if (!again) break; } return self.status(); } finally { var m = live; busy = null; live = null; if (m) shown(m); } })(); return busy; };
@@ -203,6 +235,7 @@
       setCard: async function (id, rev, p) { return (await call('PATCH', 'cards?select=id,rev&id=eq.' + q(id) + '&rev=eq.' + rev, p, back))[0] || null; },
       setRound: function (id, p) { return call('PATCH', 'rounds?id=eq.' + q(id), p, 'return=minimal'); },
       putPrivate: async function (card, owner, data) { var x = await call('PATCH', 'card_private?select=rev&card_id=eq.' + q(card), { data: data }, back); if (!x.length) await call('POST', 'card_private', { card_id: card, owner: owner, data: data }, 'return=minimal'); },
+      clear: function (ticket) { return call('POST', 'rpc/clear_my_data', { ticket: ticket }); },
       pullParts: function () { return call('GET', 'private_parts?select=part,rev,changed_at,data'); },
       addPart: async function (u, k, v) { try { return (await call('POST', 'private_parts?select=rev', { user_id: u, part: k, data: v }, back))[0].rev; } catch (e) { dup(e); return null; } },
       setPart: async function (u, k, rev, v) { var x = await call('PATCH', 'private_parts?select=rev&part=eq.' + q(k) + '&rev=eq.' + rev, { data: v }, back); return x[0] ? x[0].rev : null; }

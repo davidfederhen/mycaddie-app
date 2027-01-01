@@ -4,7 +4,7 @@ const { scoresOf } = require('../../src/partners.js');
 const sql = (q) => execFileSync(process.env.PSQL, ['-h', process.env.PGH, '-U', 'postgres', '-qtAc', q]).toString().trim();
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), jwt = (sub) => { const h = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ role: 'authenticated', sub, exp: 4e9 }); return h + '.' + crypto.createHmac('sha256', process.env.SECRET).update(h).digest('base64url'); };
 let bad = 0; const ok = (n, c, i) => { if (!c) bad++; console.log((c ? 'ok    ' : 'FAIL  ') + n + (c ? '' : ' | ' + JSON.stringify(i === undefined ? '' : i).slice(0, 500))); };
-const store = () => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => delete m[k] }; };
+const store = () => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => delete m[k], key: (i) => Object.keys(m)[i], get length() { return Object.keys(m).length; } }; };
 let clock = Date.now();
 function phone(u) {
   const ls = store(), g = { ls, log: [], u }; ls.setItem('mycaddie.data', '{"rounds":[]}');
@@ -58,5 +58,9 @@ const S = PARS.map((s) => s + 2), tok = (l) => l.url.split('/c/')[1], age = (n) 
   // taken out, renamed, signed out
   const zoe = d.q.add('Zoe'); d.edit((r) => r.push(with_('l4', [{ name: 'Zoe', personId: zoe, card: { holes: S } }], { date: '2026-12-25' }))); await d.run(); await d.q.rename(zoe, 'Zoë'); ok('renamed', part(d, 'l4').name === 'Zoë' && sql(`select name from inside.people where id='${zoe}'`) === 'Zoë'); d.edit((r) => { r.find((x) => x.id === 'l4').partners = []; }); await d.run(); ok('taken out: gone', sql(`select count(*) from inside.people where id='${zoe}'`) === '0');
   const x = phone(D), q = new People({ ls: x.ls, user: null, uuid: () => crypto.randomUUID(), rpc: async () => { throw new Error('no'); }, ready: () => false }), pid = q.add('Kim'); x.edit((r) => r.push(with_('s1', [{ name: 'Kim', personId: pid, card: { holes: S } }]))); await q.run(); ok('signed out: never closes', q.due('s1')[0].until === null && q.list()[0].name === 'Kim' && !q.news().length);
+  // Reset for phone and account (013): old links are dead, a file opened afterwards gets new ones
+  const R = user('rita', 'Rita R'), r = phone(R), r2 = phone(R), bo = r.q.add('Bo'); r.edit((x) => x.push(with_('z1', [{ name: 'Bo', personId: bo, card: { holes: S } }]))); await r.run(); const o1 = await r.q.link(bo); await r.q.sent(bo); await r.run(); await r2.run(); const file = r.ls.getItem('mycaddie.data');
+  await r.sync.clear(); await r.run(); ok('reset: nobody left, the link is dead', !r.q.list().length && await m.rpc('cards_by_link', { token: tok(o1) }) === null); r.ls.setItem('mycaddie.data', file); r.sync.noticed(); await r.run(); ok('file opened: Bo is back', r.q.list().length === 1 && sql(`select count(*) from inside.people where keeper='${R}'`) === '1', r.q.list());
+  const o2 = await r.q.link(bo); await r.q.sent(bo); ok('the link in the file is dead, a new one is made and works', o2.url !== o1.url && !!await m.rpc('cards_by_link', { token: tok(o2) })); ok('and stays', (await r.q.link(bo)).url === o2.url); await r.run(); await r2.run(); ok('the second phone has the new one', r2.q.list().length === 1 && (await r2.q.link(bo)).url === o2.url, r2.q.list());
   console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });

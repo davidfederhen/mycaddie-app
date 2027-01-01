@@ -112,10 +112,13 @@
       var c = { id: 'p' + r.id + id, friend: true, date: r.date, teeTime: '', complete: !!scoresOf(r, p), player: { id: '', name: p.name }, guests: [], total: total(p.card), holes: p.card.holes.map(function (s, i) { return { score: s, putts: (p.card.putts || [])[i] == null ? null : p.card.putts[i], fw: null, pickup: !!(p.card.pick || [])[i] }; }) };
       r = playedOf(r); ['course', 'courseId', 'club', 'layout', 'start', 'from', 'par', 'pars', 'kind'].forEach(function (k) { if (r[k] != null) c[k] = r[k]; }); return c; };
 
+    function made(id, url) { var m = mem(); m.made = m.made || {}; m.made[id] = url; keep(m); }
     this.known = function (id) { return Object.keys(mem().sent).some(function (k) { return k.split(' ')[1] === id; }) || !!mem().people[id]; };
     this.link = async function (id) {
-      var d = read(DATA) || {}, url = (d.personLinks || {})[id], m = mem(), r = rounds().find(function (x) { return (x.partners || []).some(function (p) { return p && p.personId === id; }); });
-      if (!url) { if (!self.known(id) || self.pending()) await self.run(); if (!self.known(id)) throw new Error('sync'); url = HOME + await act('person_link', { person: id }); edit(function (x) { x.personLinks = Object.assign({}, x.personLinks); x.personLinks[id] = url; }, true); }
+      var d = read(DATA) || {}, url = (d.personLinks || {})[id], m = mem(), c = read(CLOUD), r = rounds().find(function (x) { return (x.partners || []).some(function (p) { return p && p.personId === id; }); });
+      // after a reset the links of before are dead, but a file opened since may bring them back
+      if (url && c && c.user === o.user && c.era && (m.made || {})[id] !== url) { var good = true; try { good = !!await o.rpc('cards_by_link', { token: url.split('/c/')[1] }); } catch (e) {} if (good) made(id, url); else url = ''; }
+      if (!url) { if (!self.known(id) || self.pending()) await self.run(); if (!self.known(id)) throw new Error('sync'); url = HOME + await act('person_link', { person: id }); edit(function (x) { x.personLinks = Object.assign({}, x.personLinks); x.personLinks[id] = url; }, true); made(id, url); }
       return { url: url, text: 'I kept the card. You keep the story. Your round' + (r && (r.course || r.club) ? ' at ' + (r.course || r.club) : '') + ': ' + url };
     };
     function forgetLink(id) { edit(function (x) { if (!x.personLinks || !x.personLinks[id]) return; x.personLinks = Object.assign({}, x.personLinks); delete x.personLinks[id]; }, true); }
