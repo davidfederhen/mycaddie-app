@@ -67,3 +67,9 @@ a no is never told: for the scorer "no", "no answer" and "blocked" are all `wait
 round, `same` keeps their own round of that day and joins it to the scorer's (`rounds_of`, `played`, `mates`). Only then can the two open each other's cards as playing partners (`near_card`).
 Blocking (`block`, `unblock`, `my_blocks`) makes the two strangers to each other in both directions: `near()` says 9. New functions that show a player must go through `near()`, `near_card()` or `blocked()`.
 Checks: `test/partners.sql` (in run.sh), `TEST=partners.test.cjs` and, in a browser, `TEST=partners-app.test.cjs APP=<built app>`. The screens' calls are listed at the top of partners.js.
+
+## Likes and comments (009_reactions.sql, src/reactions.js)
+
+Whoever may see a signed round may like it, comment on it and read everything there. Only functions, no table can be reached. The writer and the player whose round it is can remove a comment; a reported one is gone
+for the reporter and its words stay in `inside.reports`, which nobody is told about: look there (`select * from inside.reports order by created_at desc`). Before the App Store: Apple (guideline 1.2) also wants a filter
+against objectionable words, timely answers to reports and contact details in the app. Checks: `test/reactions.sql`, `TEST=reactions.test.cjs`, `TEST=reactions-app.test.cjs APP=<built app>`.

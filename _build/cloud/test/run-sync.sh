@@ -7,7 +7,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd); bin=${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin | tail -1)}; dir=$(mktemp -d); chmod 755 "$dir"; port=${PORT:-3911}
 if [ "$(id -u)" = 0 ]; then mkdir "$dir/s"; chown postgres "$dir" "$dir/s"; as="runuser -u postgres --"; else mkdir "$dir/s"; as=""; fi
 trap 'kill $pr 2>/dev/null; $as "$bin/pg_ctl" -D "$dir/db" -m immediate stop >/dev/null 2>&1; rm -rf "$dir"' EXIT
-$as "$bin/initdb" -D "$dir/db" -U postgres -A trust >/dev/null
+$as "$bin/initdb" -D "$dir/db" -U postgres -A trust -E UTF8 --locale=C >/dev/null
 $as "$bin/pg_ctl" -D "$dir/db" -o "-k $dir/s -c listen_addresses= -c fsync=off" -l "$dir/log" -w start >/dev/null
 for f in "$here/supabase-stub.sql" "$here"/../[0-9]*.sql; do "$bin/psql" -h "$dir/s" -U postgres -q -v ON_ERROR_STOP=1 -f "$f"; done
 SECRET=only-for-this-throwaway-test-0123456789
