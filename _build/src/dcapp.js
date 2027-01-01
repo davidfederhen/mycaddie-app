@@ -669,8 +669,11 @@
 
   function go(name) {
     if (!window.DC_SCREENS[name]) { console.warn('No screen', name); return; }
+    var shut = !!(window.keddieAccount && window.keddieAccount.locked && window.keddieAccount.locked());   // after Log out: nothing but Sign in and its Terms page, whoever asks (account.js)
+    if (shut && name !== 'SignIn' && name !== 'Legal') name = 'SignIn';
     if (busy) { setTimeout(function () { go(name); }, 60); return; }
     var top = stack[stack.length - 1];
+    if (shut && name === 'SignIn' && stack.length && stack[0].name !== 'SignIn') { replaceAll('SignIn', 'instant'); return; }   // no screen stays underneath to swipe back to
     if (top && top.name === name) { refresh(top); return; }
     var at = -1; for (var i = stack.length - 2; i >= 0; i--) if (stack[i].name === name) { at = i; break; }
     if (isSheet(name) || (top && isSheet(top.name) && at < 0 && !(isSlider(top.name) && OVER.indexOf(name) >= 0))) {
