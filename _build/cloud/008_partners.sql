@@ -262,7 +262,7 @@ create function public.partner_news() returns jsonb language sql stable security
   select coalesce(jsonb_agg(x.item order by x.at desc, x.id), '[]') from (
     select a.id, a.created_at as at, jsonb_strip_nulls(jsonb_build_object('id', a.id, 'kind', k.kind, 'who', inside.person_for(a.player, a.scorer), 'at', a.created_at, 'day', r.played_on,
         'course', (select coalesce(jsonb_object_agg(c, r.course -> c), '{}') from unnest(array['course', 'courseId', 'club', 'layout']) c where r.course ? c),
-        'card', case when a.data is not null then jsonb_build_object('total', a.data -> 'total', 'par', a.data -> 'par', 'start', a.data -> 'start', 'holes', (select jsonb_agg(coalesce(h -> 'score', 'null') order by n) from jsonb_array_elements(a.data -> 'holes') with ordinality q (h, n))) end,
+        'card', case when a.data is not null then jsonb_build_object('total', a.data -> 'total', 'par', a.data -> 'par', 'start', a.data -> 'start', 'from', a.data -> 'from', 'pars', a.data -> 'pars', 'holes', (select jsonb_agg(coalesce(h -> 'score', 'null') order by n) from jsonb_array_elements(a.data -> 'holes') with ordinality q (h, n))) end,
         'own', case when k.kind = 'same' then o.card end)) as item
       from inside.asks a join public.rounds r on r.id = a.round_id join public.profiles p on p.id = a.scorer cross join lateral (select inside.own_round(a) as card) o
         cross join lateral (select case when o.card is not null then 'same' when a.data is not null then 'card' when a.state = 'open' and not inside.friends(a.scorer, a.player) then 'ask' end as kind) k

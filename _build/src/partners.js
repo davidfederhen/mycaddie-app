@@ -4,7 +4,7 @@
      state(round, userId)   'card' = their card can be opened · 'in' = they confirmed · 'waiting' = no answer. A no and a block look the same as no answer, so the screens must not promise more · '' = not sent yet
      card(round, partner)   promise of the partner's card of this round, shaped like a friend's round in keddieFriends.feed(), or null = nothing to open. Fails without signal. Takes partners by link too
    PLAYER, for Notifications.
-     news()                 [{ id, kind, who, at, day, course: { course, courseId, club, layout }, card: { total, par, start, holes: [score] } or null, own: id of the player's own round or '' }], newest first
+     news()                 [{ id, kind, who, at, day, course: { course, courseId, club, layout }, card: { total, par, holes: [score per hole], and as far as the scorer's round has them pars, start, from } or null, own: id of the player's own round or '' }], newest first
                             kind 'ask' = put into a round by somebody who isn't a friend (yes / no) · 'card' = their scores are there (add / no) · 'same' = the player has a round of that day already (same / no)
      answer(id, what)       'yes' | 'no' | 'add' | 'same'. The item goes at once; promise of the id of the player's round ('' for yes and no). After 'add' it is on the phone when the promise comes back. Failures show their own message, and the item comes back
    BLOCKING. Works in both directions, the other player isn't told. A blocked player's page is null, like one that isn't there.
