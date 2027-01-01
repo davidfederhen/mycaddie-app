@@ -142,7 +142,7 @@
   var nameShown = false, holding = 0;   // holding = signed in on an empty phone, the Sign in screen stays until it is known whether a username is missing
   function names() { var s = window.DC_SCREENS && window.DC_SCREENS.SignIn; return !!s && /nameDone/.test(s.js || ''); }   // a Sign in screen without the step must never open for somebody who is signed in
   function handle() { return String(((read(DATA) || {}).profile || {}).handle || '').trim(); }
-  function nameNow() { var s = session(); return !!s && !goodbye(s) && !!sync && sync.status().ok && !!last.at && !handle(); }
+  function nameNow() { var s = session(); return !!s && !goodbye(s) && !!sync && sync.status().ok && !!last.at && !handle() && !sync.cleared(); }   // cleared: the app data was reset, the username is on its way back
   function naming() { var s = session(); return names() && !nameShown && !!s && !goodbye(s) && !handle() && navigator.onLine !== false && !waits(); }   // still to come: an invite or a card waits for it
   function away() { holding = 0; if (window.DCApp.activeName() === 'SignIn') window.DCApp.go(home ? 'Settings' : 'Main'); }
   function hold() {
@@ -153,7 +153,7 @@
     })();
   }
   function nameStep() {
-    var at = window.DCApp.activeName(); if (nameShown || holding || !/^(Main|Settings)$/.test(at) || !naming() || !nameNow() || playing() || asks() || box || !calm()) return;
+    var at = window.DCApp.activeName(); if (nameShown || holding || !/^(Main|Settings)$/.test(at) || !naming() || running || last.error || !nameNow() || playing() || asks() || box || !calm()) return;
     nameShown = true; home = at === 'Settings'; window.DCApp.go('SignIn');
   }
   function nameDone() { nameShown = true; away(); if (sync && look()) soon(0); }
