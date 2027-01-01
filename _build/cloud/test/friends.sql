@@ -71,6 +71,8 @@ select t('A round in the feed equals see_card, with route and first hole', $$fri
 select t('No time of day in it', $$friends_rounds()::text !~ '08:41|teeTime'$$); select t('Going further back', $$friends_rounds(1)->0->>'id'=cid(1)::text and friends_rounds(9)='[]' and jsonb_array_length(friends_rounds(-5))=2 and jsonb_array_length(friends_rounds(null))=2$$);
 select be('d'); select t('Being followed shows David nothing of Anna', $$friends_rounds()='[]'$$); select t('Rounds for everyone of somebody he doesn''t follow aren''t in it', $$feed() is null and see_card(cid(7)) is not null$$);
 select follow(pid('a')); select be('a'); select answer_follow(pid('d'),true); select be('d'); select t('Follow back works the other way', $$feed()='6,5'$$);
+select be('a'); select answer_follow(pid('d'),false); select be('d'); select t('Removed as a follower: the rounds are gone at once', $$friends_rounds()='[]'$$); select t('and it only says asked', $$jsonb_array_length(my_follows()->'asked')=1$$);
+select be('a'); select answer_follow(pid('d'),true); select be('d'); select t('Let in again', $$feed()='6,5'$$);
 update cards set deleted_at=now() where id=cid(2); select be('a'); select t('A deleted round leaves the feed', $$feed()='1'$$);
 select unfollow(pid('d')); select t('Unfollow empties it', $$friends_rounds()='[]'$$);
 -- pictures

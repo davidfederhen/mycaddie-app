@@ -41,6 +41,16 @@
   }
   // counts from when the answer came in, so a phone with a wrong clock works too
   function store(j) { localStorage.removeItem(MAIL); localStorage.removeItem(LOCK); var s = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in || 3600) * 1000, user: j.user.id, email: j.user.email || '', via: (j.user.app_metadata || {}).provider || '' }; localStorage.setItem(SESSION, JSON.stringify(s)); decided(); shut(); return s; }
+  // a fresh sign-in. If the rounds on this phone are another player's, they are put away first (away.js). Never during a round: it would be gone from the course
+  async function welcome(j) {
+    var was = window.keddieAway ? window.keddieAway.owner() : '', other = !!was && was !== j.user.id, moved = false;
+    try { if (other && playing()) throw new Error('round'); if (window.keddieAway) moved = await window.keddieAway.arrive(j.user.id, (j.user.app_metadata || {}).provider); }
+    catch (e) {
+      auth('logout?scope=local', {}, j.access_token).catch(function () {}); console.warn('other account', e); why = 'away ' + String((e && (e.name + ' ' + e.message)) || e).slice(0, 60);
+      toast(e.message === 'round' ? 'A round is going on. Log in with the account it was started with' : 'This phone has no room for a second account. Log in with the first one', 'warn'); throw Object.assign(new Error(why), { told: true });
+    }
+    return Object.assign(store(j), { moved: moved });
+  }
   var renewing = null;
   function token() {
     var s = session(); if (!s) return Promise.reject(Object.assign(new Error('signed out'), { status: 401 }));
@@ -63,7 +73,7 @@
       if (own) {
         var a = who === 'apple' ? await own.apple() : await own.google({ clientId: GOOGLE_IPHONE });
         var body = { provider: who, id_token: a.idToken, nonce: a.nonce }; if (a.accessToken) body.access_token = a.accessToken;
-        arrived(store(await auth('token?grant_type=id_token', body)), a.name);
+        arrived(await welcome(await auth('token?grant_type=id_token', body)), a.name);
       } else if (native) toast('Update keddie first, this version can’t sign in yet', 'warn');
       else if (who === 'google') {
         var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)), state = DIRECT ? b64(random(16)) : undefined; localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now(), home: home, state: state }));
@@ -75,7 +85,7 @@
     } catch (e) { failed(e); }
     opening = false;
   }
-  function failed(e) { if (e && e.code === 'cancelled') return; console.warn('sign in', e); why = String((e && (e.message || e.code)) || e).slice(0, 80); toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : 'That didn’t work. Please try again', 'bad'); }
+  function failed(e) { if (e && (e.code === 'cancelled' || e.told)) return; console.warn('sign in', e); why = String((e && (e.message || e.code)) || e).slice(0, 80); toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : 'That didn’t work. Please try again', 'bad'); }
   var why = '';
 
   // By email: a 6-digit code, no password ever. The same address always leads to the same account, also after Google (checked against the real server: cloud/test/email.test.cjs).
@@ -98,7 +108,7 @@
   }
   async function enterCode(address, code, fromSettings) {
     var c = String(code || '').replace(/\D/g, ''); if (c.length !== 6) return { ok: false, why: 'wrong' }; if (opening) return { ok: false, why: 'failed' }; opening = true;
-    try { var j = await auth('verify', { type: 'email', email: clean(address), token: c }); home = !!fromSettings; arrived(store(j)); return { ok: true }; } catch (e) { return no(e, true); } finally { opening = false; }
+    try { var j = await auth('verify', { type: 'email', email: clean(address), token: c }); home = !!fromSettings; arrived(await welcome(j)); return { ok: true }; } catch (e) { return no(e, true); } finally { opening = false; }
   }
   // back from Google. The address is cleaned at once, so a reload can't send the used code again
   function comingBack() {
@@ -108,7 +118,7 @@
     home = !!p.home; if (home) ready(function () { window.DCApp.go('Settings'); });
     if (err) { if (!/denied/i.test(err + q.get('error') + h.get('error'))) ready(function () { failed(new Error(err)); }); return; }   // denied = the player pressed Cancel at Google
     var over = false; ready(function () { if (!over && !session()) toast('Signing you in …', 'tip'); });   // over: a quick refusal can be there before the app is, and this would cover its message
-    (id ? auth('token?grant_type=id_token', { provider: 'google', id_token: id, nonce: p.v }) : auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v })).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { over = true; ready(function () { failed(e); }); });
+    (id ? auth('token?grant_type=id_token', { provider: 'google', id_token: id, nonce: p.v }) : auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v })).then(async function (j) { var s = await welcome(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { over = true; ready(function () { failed(e); }); });
   }
   function ready(fn) { if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) fn(); else setTimeout(function () { ready(fn); }, 100); }
   function arrived(s, name) {
@@ -118,7 +128,7 @@
     start(); if (goodbye(s)) { sure = true; setTimeout(open, 450); return; }   // deleting was interrupted and the sign-in ran out: ask again
     var st = sync.status();
     if (!st.ok && !st.here) { sync.approve(); soon(0); }   // no rounds on this phone: nothing to ask, fetch what the account has
-    if (st.ok || !st.here) { first = true; toast('Signed in'); return; }
+    if (st.ok || !st.here) { first = true; if (s.moved) toast('Signed in. The other player’s rounds are put away', 'tip'); else toast('Signed in'); return; }
     var me = sync; Promise.race([Promise.all([checking, new Promise(function (ok) { setTimeout(ok, 450); })]), new Promise(function (ok) { setTimeout(ok, 4000); })]).then(function () { if (sync !== me) return; if (sync.status().ok) { first = true; toast('Signed in'); } else open(); });
   }
   // Log out asks first (the question: inside()). Meanwhile a last save runs, so the number of rounds that aren't saved can still go down
