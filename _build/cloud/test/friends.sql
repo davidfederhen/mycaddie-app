@@ -31,14 +31,14 @@ create function public.files() returns text language sql as $$ select string_agg
 set role authenticated;
 -- usernames
 select be('d'); select t('Without a username nobody is found', $$check_handle('david')='free' and find_players('david')='[]'$$);
-select t('Capitals, @ and spaces are tidied up', $$set_me(' @David ','  David   F ')='{"ok":true,"handle":"david"}'$$); select t('and the name too', $$see_player(pid('d'))->>'name'='David F'$$);
+select t('Capitals, @ and spaces are tidied up', $$set_me(' @David ','  David   F ') @> '{"ok":true,"handle":"david"}'$$); select t('and the name too', $$see_player(pid('d'))->>'name'='David F'$$);
 select t('Mine stays mine', $$check_handle('DAVID')='mine' and set_me('david','David F')->>'ok'='true'$$);
 select be('a'); select t('Taken is taken', $$check_handle('David')='taken' and set_me('DAVID','Anna')='{"ok":false,"why":"taken"}' and see_player(pid('a')) is null$$);
 select t('Reserved too', $$check_handle('keddie')='taken' and set_me('keddie','Anna')->>'why'='taken'$$);
 select t('Unfit names are refused', $$check_handle('ab')='form' and set_me('a b c','Anna')->>'why'='form' and set_me('','x')->>'why'='form' and set_me(null,null)->>'why'='form'$$);
 select t('Anna gets hers', $$set_me('anna.k','Anna-Lena Kurz')->>'ok'='true'$$);
-select t('and may change it', $$set_me('annak','Anna-Lena Kurz')->>'handle'='annak'$$); select t('the old one is free', $$check_handle('anna.k')='free'$$);
-select be('b'); select t('An old username is free again', $$set_me('anna.k','Ben 100% Berg')->>'ok'='true'$$); select set_me('ben',repeat('x',200)); select t('A long name is cut', $$length(see_player(pid('b'))->>'name')=80$$); select set_me('ben','Ben 100% Berg');
+select t('and may change it', $$set_me('annak','Anna-Lena Kurz')->>'handle'='annak'$$); select t('the old one is still hers', $$check_handle('anna.k')='mine'$$);
+select be('b'); select t('An old username is kept for her (010)', $$set_me('anna.k','Ben 100% Berg')->>'why'='taken'$$); select set_me('ben',repeat('x',200)); select t('A long name is cut', $$length(see_player(pid('b'))->>'name')=80$$); select set_me('ben','Ben 100% Berg');
 select be('c'); select set_me('carlk','Carl Kurz');
 -- search
 select be('d'); select t('Found by first name, last name and username', $$names('ann')='annak' and names('KURZ')='annak,carlk' and names('carlk')='carlk'$$);

@@ -83,3 +83,10 @@ Applied to the live database on 1 January 2027: never edit the file, the next on
 Whoever may see a signed round may like it, comment on it and read everything there. Only functions, no table can be reached. The writer and the player whose round it is can remove a comment; a reported one is gone
 for the reporter and its words stay in `inside.reports`, which nobody is told about: look there (`select * from inside.reports order by created_at desc`). Before the App Store: Apple (guideline 1.2) also wants a filter
 against objectionable words, timely answers to reports and contact details in the app. Checks: `test/reactions.sql`, `TEST=reactions.test.cjs`, `TEST=reactions-app.test.cjs APP=<built app>`, `TEST=reactions-screens.test.cjs APP=<built app>` (the real screens, canvas 1798795927-6853 or newer).
+
+## Changing the username (010_usernames.sql, src/friends.js)
+
+An old username is kept for its player for 90 days (others read `taken`, the player can take it back), then it is free. At most two old names are kept per player, which is the same as two changes in 90 days; the third is
+refused with `limit`, and friends.js puts the name from before back into the profile. The rules are a trigger on `profiles`, so writing the table directly doesn't get around them. `inside.old_names` holds only fingerprints; a deleted
+account leaves its names there for 90 days without an account. Invite links are `keddie.app/@name?p=<code>`: the code says who it is, the name is only for reading. A link with a code never falls back to the name. Apply 010 before
+an app with this friends.js goes live. Checks: `test/usernames.sql` (in run.sh), `TEST=friends.test.cjs`, `TEST=friends-app.test.cjs APP=<built app> INVITE=1 EMAIL_FIND=1 HOME_FEED=1`.
