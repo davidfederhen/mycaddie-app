@@ -108,15 +108,18 @@
       m.rounds[id] = seal(base, r); if (m.rounds[id].mark === mark((mine().find(function (x) { return String(x.id) === id; }) || r))) delete m.dirty[id]; keep(m); return true;
     }
 
+    // the round's id on this phone. The server hides the round of a card that was deleted in somebody else's round (before 007b_deleted_cards.sql), then "round" is null
+    function idOf(row, m) { if (row.round) return row.round.started_by === o.user ? String(row.round.local_id) : 'c' + row.id; return (m && Object.keys(m.rounds).find(function (k) { return m.rounds[k].card === row.id; })) || 'c' + row.id; }
     async function pull(m) {
-      var rows = await api.pullCards(m.since), locals = {}, seen = m.since, list = []; mine().forEach(function (r) { locals[String(r.id)] = r; });
-      rows.forEach(function (row) {
-        var id = row.round.started_by === o.user ? String(row.round.local_id) : 'c' + row.id, base = m.rounds[id], r = locals[id], here = r ? mark(r) : null;
-        if (!seen || row.changed_at > seen) seen = row.changed_at;
+      var rows = await api.pullCards(m.since), locals = {}, seen = m.since, hold = null, list = []; mine().forEach(function (r) { locals[String(r.id)] = r; });
+      // one round that can't be read never stops the others (David's test, 2027-01-01: a deleted round blocked everything after it). It is asked for again next time
+      rows.forEach(function (row) { if (!seen || row.changed_at > seen) seen = row.changed_at; try { if (!row.round && !row.deleted_at) throw new Error('no round'); one(row); } catch (e) { if (!hold || row.changed_at < hold) hold = row.changed_at; console.warn('cloud: one round left out', row.id, e); } });
+      function one(row) {
+        var id = idOf(row, m), base = m.rounds[id], r = locals[id], here = r ? mark(r) : null;
         if (base && base.rev >= row.rev) return;   // known, or our own half-finished send, which push repeats
         // our own save arrived, only the answer got lost: go on from there
         if (base && base.card === row.id && !row.deleted_at && (base.rev ? base.sending && row.rev === base.rev + 1 && base.sending === print([row.data, row.visibility]) : row.rev === 1)) { base.rev = row.rev; base.mark = null; delete base.sending; return; }
-        var nb = { round: row.round_id, card: row.id, rev: row.rev, mine: row.round.started_by === o.user };
+        var nb = { round: row.round_id, card: row.id, rev: row.rev, mine: row.round ? row.round.started_by === o.user : !!(base && base.mine) };
         if (row.deleted_at) {
           if (!r) { delete m.rounds[id]; return; }
           if (base && base.mark === here) { list.push({ id: id, was: here, round: null }); return; }
@@ -129,8 +132,8 @@
         if (base.mark === here) { list.push({ id: id, was: here, round: there, base: seal(nb, there, old) }); return; }
         var newer = (m.dirty[id] || 0) > Date.parse(row.changed_at), out = newer ? join(r, there, base.holes) : join(there, r, base.holes); lose(m, id, newer ? there : r, 'both');
         list.push({ id: id, was: here, round: out, base: seal(nb, there, old || mark(out) !== tm) });
-      });
-      apply(m, list); m.since = seen; keep(m); shown(m);
+      }
+      apply(m, list); m.since = hold || seen; keep(m); shown(m);
     }
 
     async function syncParts(m) {
@@ -155,7 +158,7 @@
     this.cleared = function () { var m = mem(); return m.ok && cleared(m); };
     this.approve = function () { var m = mem(); m.ok = true; m.user = o.user; keep(m); };
     // before the yes, only reading: whether every round on this phone is in there just the same (then there is nothing to ask)
-    this.compare = async function () { var there = {}; (await api.pullCards(null)).forEach(function (row) { if (row.deleted_at) return; var id = row.round.started_by === o.user ? String(row.round.local_id) : 'c' + row.id; there[id] = mark(toPhone(row, id)); });
+    this.compare = async function () { var there = {}; (await api.pullCards(null)).forEach(function (row) { if (row.deleted_at || !row.round) return; var id = idOf(row); there[id] = mark(toPhone(row, id)); });
       var rs = mine(); return { same: rs.length > 0 && rs.every(function (r) { return there[String(r.id)] === mark(r); }) }; };
     // for "12 rounds on this phone, 3 waiting"
     this.status = function () { var m = mem(), rs = mine(); return { ok: m.ok, here: rs.length, saved: rs.filter(function (r) { var b = m.rounds[r.id]; return b && b.mark === mark(r); }).length, review: Object.keys(m.review), held: m.held, lost: m.lost.length }; };
