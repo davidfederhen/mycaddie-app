@@ -62,7 +62,7 @@ A player who hid their address at Apple gets a second account with an email code
 
 ## Deleted rounds that came by a link (007b_deleted_cards.sql)
 
-A phone asks for its cards together with their round. Of a deleted card in somebody else's round the server used to hide the round (`round: null`), and cloud.js stopped there for good. 007b lets a player read the round of their own deleted card; cloud.js now also leaves out one bad row and goes on. `sync.test.cjs` "a round from somebody else, deleted again" checks both, with two phones. Goes in before 008.
+A phone asks for its cards together with their round. Of a deleted card in somebody else's round the server used to hide the round (`round: null`), and cloud.js stopped there for good. 007b lets a player read the round of their own deleted card; cloud.js now also leaves out one bad row and goes on. `sync.test.cjs` "a round from somebody else, deleted again" checks both, with two phones. Applied to the live database on 1 January 2027.
 
 ## Playing partners on keddie (008_partners.sql, src/partners.js)
 
