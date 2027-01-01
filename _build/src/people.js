@@ -1,6 +1,6 @@
 /* Keddie partners who aren't on keddie yet (window.keddiePeople). Server side and rules: cloud/011_people.sql. Players on keddie stay with partners.js.
    A partner somebody typed: { name, personId, card } in the round. personId comes from add() for somebody new, or from list(). Everything goes out by itself: the name once the round is saved online, the scores as soon as
-   every hole has one, signed or not. Later this file changes the entry itself:
+   every hole has one, signed or not. Nobody can see them before sent() (012): a new round stays hidden from a link that is out already. Later this file changes the entry itself:
      { name: 'Guest', closed: true, personId }   their time is over. Sending a link brings name and scores back
      { name: 'Guest', gone: true, personId }     the same for somebody without scores: nothing can come back
      { name, userId, personId }                  they joined and have the round: from here on a partner on keddie. Taken back = the typed entry with its scores again
@@ -40,7 +40,7 @@
   function People(o) {
     var ls = o.ls, now = o.now || Date.now, self = this, busy = null, turn = 0;
     function read(k) { try { return JSON.parse(ls.getItem(k) || 'null'); } catch (e) { return null; } }
-    function mem() { var m = read(MEM); return m && m.user === o.user ? m : { user: o.user, sent: {}, wait: {}, people: {}, offers: [] }; }
+    function mem() { var m = read(MEM); return m && m.user === o.user ? m : { user: o.user, sent: {}, wait: {}, people: {}, offers: [], due: {} }; }
     function keep(m) { if (!o.user) return; var v = JSON.stringify(m); if (ls.getItem(MEM) === v) return; ls.setItem(MEM, v); if (o.changed) o.changed(); }
     function rounds() { return ((read(DATA) || {}).rounds || []).filter(Boolean); }
     function base(id) { var m = read(CLOUD), b = m && m.user === o.user && (m.rounds || {})[id]; return b && b.rev ? b : null; }
@@ -53,14 +53,15 @@
     function mark() { if (!o.calm || o.calm()) edit(function (d) { (d.rounds || []).forEach(function (r) { var b = r && base(r.id); if (b && !b.mine) return; (r && r.partners || []).forEach(function (p) { if (p && typeof p === 'object' && p.name && !p.userId && !p.personId && !p.closed && !p.gone) { p.personId = o.uuid(); p.old = true; } }); }); }); }
     function wanted() {
       var w = {}, here = {}, there = {}; rounds().forEach(function (r) { var b = base(r.id); if (!b || !b.mine) return; here[b.round] = 1;
-        (r.partners || []).forEach(function (p) { if (!p || !p.personId) return; var k = b.round + ' ' + p.personId; there[k] = 1; if (!typed(p) || (o.claimed && o.claimed(p))) return; var s = scoresOf(r, p); w[k] = { round: b.round, person: p.personId, name: p.name, scores: s, old: !!p.old, tag: s ? JSON.stringify(s) : 'name' }; }); });
+        (r.partners || []).forEach(function (p) { if (!p || !p.personId) return; var k = b.round + ' ' + p.personId; there[k] = 1; if (!typed(p) || (o.claimed && o.claimed(p))) return; var s = scoresOf(r, p); w[k] = { local: String(r.id), round: b.round, person: p.personId, name: p.name, scores: s, old: !!p.old, tag: s ? JSON.stringify(s) : 'name', cleared: !(p.card && p.card.holes || []).some(function (x) { return x != null; }) }; }); });
       return { list: w, here: here, there: there };
     }
     async function send() {
       var w = wanted(), m = mem(), k;
       for (k of Object.keys(w.list)) {
-        var x = w.list[k]; if (m.sent[k] === x.tag || m.wait[k] > now()) continue;
-        try { await o.rpc('put_person', { person: x.person, round: x.round, name: x.name, scores: x.scores, old: x.old }); m = mem(); m.sent[k] = x.tag; delete m.wait[k]; keep(m); }
+        var x = w.list[k]; if (m.sent[k] === x.tag || m.wait[k] > now() || (x.scores && (m.due || {})[x.person] && !dueFor(m, x.person, x.local))) continue;
+        try { if (x.cleared && m.sent[k] && m.sent[k] !== 'name') await o.rpc('clear_person', { person: x.person, round: x.round });   // the card was cleared, the person stays. A single hole opened again clears nothing
+          await o.rpc('put_person', { person: x.person, round: x.round, name: x.name, scores: x.scores, old: x.old }); m = mem(); m.sent[k] = x.tag; delete m.wait[k]; keep(m); }
         catch (e) { if (!/no_such_person|not_your_round|no_name|too_many/.test(e.message)) throw e; m = mem(); m.wait[k] = now() + 24 * HOUR; keep(m); }
       }
       // taken out here. As in partners.js: only what this phone had sent itself
@@ -71,17 +72,25 @@
       var m = mem(); if (o.calm && !o.calm()) return false;
       edit(function (d) { (d.rounds || []).forEach(function (r) { if (!r || !r.partners) return; r.partners = r.partners.map(function (p) {
         if (!p || !p.personId) return p; var q = m.people[p.personId], c = srv(m, r.id, p.personId); if (!q) return p;
-        if (q.who && (c ? c.state === 'taken' : typed(p) && q.joined && m.sent[(base(r.id) || {}).round + ' ' + p.personId])) return p.userId === q.who.id ? p : { name: called(q.who).name, userId: q.who.id, personId: p.personId };
+        if (q.who && p.userId === q.who.id) return p;
+        if (q.who && c && c.state === 'taken') return { name: called(q.who).name, userId: q.who.id, personId: p.personId };
+        // a round that was never sent to them: they are on keddie now, so it goes the way of partners.js, with the scores kept and its own tap on Send
+        if (q.who && typed(p) && (c ? !c.sent && !dueFor(m, p.personId, r.id) : m.sent[(base(r.id) || {}).round + ' ' + p.personId])) { var j = { name: called(q.who).name, userId: q.who.id, personId: p.personId }; if (p.card) j.card = p.card; return j; }
         if (!c) return p; if (c.state === 'closed' || c.state === 'gone') { if (p[c.state]) return p; var g = { name: 'Guest', personId: p.personId }; g[c.state] = true; return g; }
         if ((p.closed || p.userId) && c.data) { var n = { name: q.name || p.name, personId: p.personId, card: cardOf(c.data) }; if (c.until == null) n.old = true; return n; }
         return p; }); }); });
       return true;
     }
-    this.pending = function () { var w = wanted(), m = mem(); return Object.keys(w.list).some(function (k) { return m.sent[k] !== w.list[k].tag && !(m.wait[k] > now()); }) || Object.keys(m.sent).some(function (k) { return !w.there[k]; }); };
+    this.pending = function () { var w = wanted(), m = mem(); return Object.keys(w.list).some(function (k) { return m.sent[k] !== w.list[k].tag && !(m.wait[k] > now()); }) || Object.keys(m.sent).some(function (k) { return !w.there[k]; }) || Object.keys(m.due || {}).length > 0; };
     this.run = function () {
       if (busy) return busy; if (!o.user || !o.ready()) return Promise.resolve();
-      busy = (async function () { mark(); await send(); await fetchAll(); })().finally(function () { busy = null; }); return busy;
+      busy = (async function () { mark(); await send(); await again(); await fetchAll(); })().finally(function () { busy = null; }); return busy;
     };
+    // due = shared, but the server doesn't know yet (no signal, or a round wasn't saved online yet): { at, rounds } per person. Until it does, no other round of theirs is uploaded, or it would count as sent too
+    function up(id, rid) { var m = mem(), b = base(rid), x = b && wanted().list[b.round + ' ' + id]; return b ? !x || !x.scores || m.sent[b.round + ' ' + id] === x.tag || m.wait[b.round + ' ' + id] > now() : !rounds().some(function (r) { return String(r.id) === rid && (r.partners || []).some(function (p) { return typed(p) && p.personId === id && scoresOf(r, p); }); }); }
+    function told(id) { var m = mem(), q = (m.due || {})[id]; if (q && q.rounds.every(function (rid) { return up(id, rid); })) { delete m.due[id]; keep(m); } }
+    function dueFor(m, id, rid) { var q = (m.due || {})[id]; return q && q.rounds.indexOf(String(rid)) >= 0 ? q.at : null; }
+    async function again() { var some = Object.keys(mem().due || {}); for (var id of some) { try { await o.rpc('person_sent', { person: id }); } catch (e) { if (!/no_such_person/.test(e.message)) throw e; } told(id); } if (some.length) await send(); }
     async function fetchAll() { var t = turn, a = await o.rpc('my_people', {}), b = await o.rpc('my_offers', {}); if (t !== turn) return; var m = mem(); m.people = {}; (a || []).forEach(function (p) { m.people[p.id] = p; }); m.offers = b || []; keep(m); settle(); }
     // a tap of the player: waits for a running look, then asks the server and looks again
     async function act(name, args) { if (busy) await busy.catch(function () {}); turn++; try { return await o.rpc(name, args); } finally { turn++; } }
@@ -93,8 +102,8 @@
     function total(c) { var t = 0, n = 0; (c && c.holes || []).forEach(function (s) { if (s != null) { t += s; n++; } }); return n ? t : null; }
     this.person = function (rid, id) {
       var r = rounds().find(function (x) { return String(x.id) === String(rid); }), p = r && (r.partners || []).find(function (x) { return x && x.personId === id; }); if (!p || p.userId) return null;
-      var m = mem(), q = m.people[id], c = srv(m, rid, id), full = !!scoresOf(r, p), st = p.closed ? 'closed' : p.gone ? 'gone' : c && c.state === 'sent' ? (q.asked ? 'asked' : 'sent') : full ? 'unsent' : 'noscores';
-      return { name: p.name, total: total(p.card), par: playedOf(r).par == null ? null : playedOf(r).par, state: st, sentAt: c ? ms(c.sent) : null, until: p.closed || p.gone ? null : c ? ms(c.until) : o.user && !p.old ? now() + 7 * DAY : null };
+      var m = mem(), q = m.people[id], c = srv(m, rid, id), full = !!scoresOf(r, p), due = full && dueFor(m, id, rid), st = p.closed ? 'closed' : p.gone ? 'gone' : due ? 'sent' : c && c.state === 'sent' ? (q.asked ? 'asked' : 'sent') : full ? 'unsent' : 'noscores';
+      return { name: p.name, total: total(p.card), par: playedOf(r).par == null ? null : playedOf(r).par, state: st, sentAt: due || (c ? ms(c.sent) : null), until: p.closed || p.gone ? null : c ? ms(c.until) : o.user && !p.old ? now() + 7 * DAY : null };
     };
     this.due = function (rid) { var r = rounds().find(function (x) { return String(x.id) === String(rid); }); return (r && r.partners || []).filter(typed).map(function (p) { return Object.assign({ personId: p.personId }, self.person(rid, p.personId)); }); };
     this.list = function () { var x = {}, m = mem(); rounds().forEach(function (r) { (r.partners || []).forEach(function (p) { if (!typed(p) || (m.people[p.personId] || {}).joined) return; var e = x[p.personId] = x[p.personId] || { id: p.personId, name: p.name, rounds: 0, last: '' }; e.rounds++; if (String(r.date || '') > e.last) { e.last = String(r.date); e.name = p.name; } }); });
@@ -110,8 +119,9 @@
       return { url: url, text: 'I kept the card. You keep the story. Your round' + (r && (r.course || r.club) ? ' at ' + (r.course || r.club) : '') + ': ' + url };
     };
     function forgetLink(id) { edit(function (x) { if (!x.personLinks || !x.personLinks[id]) return; x.personLinks = Object.assign({}, x.personLinks); delete x.personLinks[id]; }, true); }
-    this.sent = async function (id) { await act('person_sent', { person: id }); await fresh(); };
-    this.unlink = async function (id) { try { await act('unlink_person', { person: id }); } catch (e) { if (/used/.test(e.message)) { await fresh(); throw new Error('used'); } throw e; } forgetLink(id); await fresh(); };
+    this.sent = async function (id) { var m = mem(); m.due = m.due || {}; m.due[id] = { at: now(), rounds: rounds().filter(function (r) { return (r.partners || []).some(function (p) { return p && !p.userId && p.personId === id; }); }).map(function (r) { return String(r.id); }) }; keep(m);
+      if (busy) await busy.catch(function () {}); turn++; await self.run().catch(function () {}); };
+    this.unlink = async function (id) { try { await act('unlink_person', { person: id }); } catch (e) { if (/used/.test(e.message)) { await fresh(); throw new Error('used'); } throw e; } var m = mem(); if (m.due) delete m.due[id]; keep(m); forgetLink(id); await fresh(); };
     this.connect = async function (id, user) { if (!self.known(id) || self.pending()) await self.run(); await act('connect_person', { person: id, player: user }); await fresh(); };
     this.confirm = async function (id) { await act('keep_person', { person: id }); await fresh(); };
     this.takeBack = async function (id) { await act('take_back', { person: id }); forgetLink(id); await fresh(); };

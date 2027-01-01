@@ -35,6 +35,7 @@ select mk(1,'d','2026-12-29'); select mk(2,'d','2026-12-30'); select mk(3,'d','2
 insert into box values ('s','{"complete":true,"par":72,"total":91,"start":0,"name":"evil","hcp":"1","seenBy":"everyone","route":{"v":1},"holes":[{"score":5,"notes":"x"},{"score":null,"pickup":true},{"score":"<b>"}]}');
 create function public.sc() returns jsonb language sql security definer as $$ select v::jsonb from box where k='s' $$;
 
+create function public.keepid(k text, v text) returns void language sql security definer as $$ insert into box values (k,v) on conflict (k) do update set v=excluded.v $$;
 set role authenticated;
 -- search
 select be('d'); select t('Search: friends, then the club, then the rest', $$(select string_agg(x->>'handle'||':'||(x->>'group'), ',' order by i) from jsonb_array_elements(find_players('mik')) with ordinality q(x,i)) = 'jank:friend,carlm:club,evem:other,miketan:other'$$);
@@ -101,6 +102,13 @@ select t('no card, though they played together', $$see_card(v('mike')::uuid) is 
 select no('no new request', $$select follow(pid('b'))$$); select t('Adding him looks as always', $$put_partner(rid(4),pid('b'),sc())='{"state":"waiting"}'$$); select t('David''s own list of blocks is empty', $$my_blocks()='[]'$$);
 select be('b'); select t('Mike hears nothing', $$news() is null$$); select t('and doesn''t see David either', $$see_card(cid(1)) is null and find_players('david')='[]'$$);
 select unblock(pid('d')); select t('Unblock', $$my_blocks()='[]'$$); select t('the round together opens again, old requests don''t come back', $$see_card(cid(1)) is not null and news() is null and not my_follows()::text ~ 'david'$$);
+-- 012: taking back
+reset role; select mk(7,'d','2026-12-20'); set role authenticated; select be('d'); select put_partner(rid(7),pid('c'),sc()); select put_partner(rid(7),pid('a'),sc()); select be('c'); select t('Before: the card is in the news', $$partner_news()->0->'card' is not null and partner_news()->0->>'day'='2026-12-20'$$); select keepid('tb',(partner_news()->0->>'id'));
+select take_back_partner(rid(7),pid('c')); select t('The player can''t take it back', $$partner_news()->0 ? 'card'$$);
+select be('d'); select t('Taken back', $$take_back_partner(rid(7),pid('c'),500)$$); select t('the partner stays, the phone hears which tap', $$(select x from jsonb_array_elements(my_partners()) x where x->>'round'=rid(7)::text and x->>'player'=pid('c')::text) @> '{"state":"waiting","back":500}'$$); select take_back_partner(rid(7),pid('c'),3); select t('an older one changes nothing', $$(select x->>'back' from jsonb_array_elements(my_partners()) x where x->>'round'=rid(7)::text and x->>'player'=pid('c')::text)='500'$$);
+select be('c'); select t('No scores in the news', $$not exists (select 1 from jsonb_array_elements(partner_news()) x where x->>'day'='2026-12-20' and x ? 'card')$$); select no('adding doesn''t work any more', $$select answer_partner(v('tb')::uuid,'add')$$);
+select be('d'); select put_partner(rid(7),pid('c'),sc()); select be('c'); select t('Sent again: back in the news', $$exists (select 1 from jsonb_array_elements(partner_news()) x where x->>'day'='2026-12-20' and x ? 'card')$$); select answer_partner(v('tb')::uuid,'add'); select be('d'); select t('Saved: too late', $$not take_back_partner(rid(7),pid('c'),900)$$); select be('c'); select t('it stays in the rounds', $$exists (select 1 from cards where owner=pid('c') and round_id=rid(7) and deleted_at is null)$$);
+select be('a'); select answer_partner((select (x->>'id')::uuid from jsonb_array_elements(partner_news()) x where x->>'day'='2026-12-20'),'no'); select be('d'); select t('A no isn''t told: taking back works as always', $$take_back_partner(rid(7),pid('a'),1)$$);
 -- limits
 reset role; insert into auth.users(id,email) select gen_random_uuid(),'x'||n from generate_series(1,40) n; insert into profiles(id,handle,name) select id,email||'yz','Many' from auth.users where email like 'x%'; select mk(20+n,'e','2026-11-01') from generate_series(1,6) n;
 create function public.many(a int, b int) returns bigint language sql security definer as $$ select count(put_partner(rid(21+(n-1)/7), (select id from profiles where handle='x'||n||'yz'))) from generate_series(a,b) n $$;
@@ -111,7 +119,7 @@ select 1 from generate_series(1,200) g where find_players('zzz'||g) is null; sel
 reset role; update inside.asks set created_at=now()-interval '91 days', data=sc(); select inside.sweep_cards(); select t('After 90 days the scores are gone, the answers stay', $$(select count(*) from inside.asks where data is not null)=0 and (select count(*) from inside.asks)>5$$);
 set role authenticated; select be('d'); select t('David closes his account', $$delete_my_account() is not null$$); select be('b'); select t('Mike keeps his card', $$(select count(*) from cards where id=v('mike')::uuid)=1$$);
 reset role; select be(''); set role anon;
-select no('Signed out: nothing', $$select partner_news()$$); select no('no adding', $$select put_partner(rid(1),pid('b'))$$); select no('no blocking', $$select block(pid('b'))$$); select no('no list', $$select my_partners()$$);
+select no('Signed out: nothing', $$select partner_news()$$); select no('no adding', $$select put_partner(rid(1),pid('b'))$$); select no('no blocking', $$select block(pid('b'))$$); select no('no list', $$select my_partners()$$); select no('no taking back', $$select take_back_partner(rid(1),pid('b'))$$);
 reset role;
 \pset format unaligned
 \pset tuples_only on
