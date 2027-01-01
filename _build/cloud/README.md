@@ -60,6 +60,10 @@ No table changes. The app asks Supabase for a 6-digit code (`/otp`) and sends it
 else set for an address does not open it. `TEST=email-app.test.cjs APP=<built app>` does the same with the app in a browser. How to get GoTrue: see the script.
 A player who hid their address at Apple gets a second account with an email code; the server can't know that they belong together.
 
+## Deleted rounds that came by a link (007b_deleted_cards.sql)
+
+A phone asks for its cards together with their round. Of a deleted card in somebody else's round the server used to hide the round (`round: null`), and cloud.js stopped there for good. 007b lets a player read the round of their own deleted card; cloud.js now also leaves out one bad row and goes on. `sync.test.cjs` "a round from somebody else, deleted again" checks both, with two phones. Goes in before 008.
+
 ## Playing partners on keddie (008_partners.sql, src/partners.js)
 
 A partner with a `userId` is put into the round on the server by itself (`put_partner`), with their scores once the round is complete. The scores wait in `inside.asks`, which no phone can read, because
