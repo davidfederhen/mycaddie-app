@@ -66,6 +66,8 @@ A phone asks for its cards together with their round. Of a deleted card in someb
 
 ## Playing partners on keddie (008_partners.sql, src/partners.js)
 
+Applied to the live database on 1 January 2027: never edit the file, the next one is 010.
+
 A round somebody else kept is saved **unsigned**, by link (008 replaces 007's `claim_card`) and by "Add to my rounds": `complete` is false, and its player signs it with the slider in My Round. Whoever kept it sees "Saved" right away. Followers see it only once it is signed, as with every round.
 
 A partner with a `userId` is put into the round on the server by itself (`put_partner`), with their scores once the round is complete. The scores wait in `inside.asks`, which no phone can read, because
@@ -75,6 +77,8 @@ Blocking (`block`, `unblock`, `my_blocks`) makes the two strangers to each other
 Checks: `test/partners.sql` (in run.sh), `TEST=partners.test.cjs` and, in a browser, `TEST=partners-app.test.cjs APP=<built app>` and `TEST=partners-screens.test.cjs APP=<built app>` (the real screens, canvas 1798792650-feac or newer). The screens' calls are listed at the top of partners.js.
 
 ## Likes and comments (009_reactions.sql, src/reactions.js)
+
+Applied to the live database on 1 January 2027: never edit the file, the next one is 010.
 
 Whoever may see a signed round may like it, comment on it and read everything there. Only functions, no table can be reached. The writer and the player whose round it is can remove a comment; a reported one is gone
 for the reporter and its words stay in `inside.reports`, which nobody is told about: look there (`select * from inside.reports order by created_at desc`). Before the App Store: Apple (guideline 1.2) also wants a filter
