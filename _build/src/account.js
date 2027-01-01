@@ -166,10 +166,11 @@
     drop(); shut(); close(); auth('logout?scope=local', {}, s.access).catch(function () {}); window.DCApp.go('SignIn'); toast('Logged out');
   }
   // a round that is going on (the rules of "Continue" on Play): no logging out then, there may be no signal on the course to get back in
-  function playing() {
-    var nr = read('mycaddie.nextRound'), t = nr && nr.course ? Date.parse(nr.at || '') : NaN, lh = read('mycaddie.liveHole') || {}; if (isNaN(t) || Date.now() - t > 16 * 36e5) return false;
+  function playing() { return !!liveId(); }
+  function liveId() {
+    var nr = read('mycaddie.nextRound'), t = nr && nr.course ? Date.parse(nr.at || '') : NaN, lh = read('mycaddie.liveHole') || {}; if (isNaN(t) || Date.now() - t > 16 * 36e5) return '';
     var id = 'l' + t, rec = ((read(DATA) || {}).rounds || []).find(function (r) { return r && r.id === id; });
-    return lh.id === id && !(rec && (rec.complete || rec.pars)) && !(!rec && (lh.had || Date.now() - t > 2 * 36e5));
+    return lh.id === id && !(rec && (rec.complete || rec.pars)) && !(!rec && (lh.had || Date.now() - t > 2 * 36e5)) ? id : '';
   }
 
   // ---------------------------------------------------------------- deleting the account
@@ -194,11 +195,25 @@
   }
   function gone() { [LEAVING, 'keddie.cloud', 'keddie.cloud.photos', 'keddie.cloud.tracks'].forEach(function (k) { localStorage.removeItem(k); }); leaveErr = false; drop(); close(); toast('Account deleted. Your rounds stay on this phone'); }
 
+  // ---------------------------------------------------------------- Reset for phone and account (David, 2027-01-02)
+  // clean() = what the screen's Reset does on the phone; called only once the account is empty. Shows no message itself. Answers { ok: true } or { ok: false, why }: round (one is going on), offline, failed
+  var clearing = false;
+  async function clearAll(clean) {
+    var s = session(); if (!s || goodbye(s) || leaving || clearing) return { ok: false, why: 'failed' }; if (playing()) return { ok: false, why: 'round' }; if (navigator.onLine === false) return { ok: false, why: 'offline' };
+    if (!sync) start(); if (!sync) return { ok: false, why: 'failed' }; var mine = sync, out; clearing = true; stop();
+    try {
+      await Promise.race([Promise.all(work), new Promise(function (ok) { setTimeout(ok, 15000); })]);   // let a save that is on its way finish
+      var a = await mine.clear(clean); if (window.keddiePhotos) window.keddiePhotos.forget(localStorage, s.user, a.files, a.clears);
+      writeProfile(function (p) { p.email = s.email; p.authProvider = s.via; }); out = { ok: true };
+    } catch (e) { console.warn('reset', e); why = 'reset ' + String(e && e.message || e).slice(0, 80); out = { ok: false, why: navigator.onLine === false || e instanceof TypeError ? 'offline' : 'failed' }; }
+    clearing = false; if (session()) { start(); soon(0); } tell(); return out;
+  }
+
   // ---------------------------------------------------------------- keeping rounds the same
   var sync = null, pics = null, ways = null, waysErr = '', picsOn = false, picsNext = 0, picsWait = 0, picsErr = '', picsFrom = 0, stale = false, running = false, seen = null, tick = null, next = 0, wait = 0, last = { at: 0, error: '' }, work = [], first = false;   // work = what is being sent right now, first = the first save after a sign-in
   function start() {
-    var s = session(); if (!s || !window.keddieCloud) return; stop();
-    sync = new window.keddieCloud.Sync({ ls: localStorage, user: s.user, uuid: uuid, onApply: redraw, api: window.keddieCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }) });
+    var s = session(); if (!s || !window.keddieCloud || clearing) return; stop();
+    sync = new window.keddieCloud.Sync({ ls: localStorage, user: s.user, uuid: uuid, onApply: redraw, live: liveId, onCleared: function () { toast('Your data was cleared on another device', 'tip'); }, api: window.keddieCloud.rest({ url: URL_, key: KEY, user: s.user, token: token }) });
     var me = sync; last = { at: 0, error: '' }; picsFrom = 0; picsNext = 0; picsWait = 0; picsErr = '';
     pics = window.keddiePhotos && new window.keddiePhotos.Photos({ ls: localStorage, user: s.user, uuid: uuid, ready: window.keddiePics ? window.keddiePics.whenReady : null, api: window.keddiePhotos.rest({ url: URL_, key: KEY, user: s.user, token: token }),
       go: function () { return sync === me && !running && !document.hidden; },   // scores first: pauses after the current photo
@@ -332,7 +347,7 @@
   // the test tools lie above everything and covered the sheet's buttons (David's test 27a, 2026-12-28)
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
-  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; ask = false; sure = true; open(); }, locked: locked, nameNow: nameNow, nameDone: nameDone, naming: naming, arriving: function () { return !!holding; }, lastVia: function () { return locked() ? (read(LOCK) || {}).how || '' : ''; }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run, toast: toast,
+  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; ask = false; sure = true; open(); }, locked: locked, nameNow: nameNow, nameDone: nameDone, naming: naming, arriving: function () { return !!holding; }, lastVia: function () { return locked() ? (read(LOCK) || {}).how || '' : ''; }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run, clearAll: clearAll, toast: toast,
     // for friends.js: who is signed in (null while the account is being deleted), whether the account's own data is here already, and calls to the server
     user: function () { var s = session(); return s && !goodbye(s) ? s.user : null; }, settled: function () { return !!sync && sync.status().ok && !!last.at; },
     // for people.js: may rounds be written into the open screen now, and: they were, so redraw and save

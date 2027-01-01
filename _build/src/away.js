@@ -7,7 +7,7 @@
 (function () {
   var LOCK = 'keddie.locked', DB = 'keddie-away', ST = 'who', ls = window.localStorage;
   // belongs to the phone, not to a player: sizes of the screen and keyboard, test tools, downloaded maps
-  var PHONE = /^mycaddie\.(insetTop|kbpre|kbh\..*|rotfix|debug|clubMaps|room)$/, OURS = /^(mycaddie\..*|keddie\.(cloud(\..*)?|friends|partners|reactions|kept|wants|photosDeleted))$/;
+  var PHONE = /^mycaddie\.(insetTop|kbpre|kbh\..*|rotfix|debug|clubMaps|room)$/, OURS = /^(mycaddie\..*|keddie\.(cloud(\..*)?|friends|partners|people|reactions|kept|wants|photosDeleted))$/;
   function keys() { var a = [], i; for (i = 0; i < ls.length; i++) { var k = ls.key(i); if (OURS.test(k) && !PHONE.test(k)) a.push(k); } return a; }
   function read(k) { try { return JSON.parse(ls.getItem(k) || 'null'); } catch (e) { return null; } }
   function run(mode, work) {
