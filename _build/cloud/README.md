@@ -70,7 +70,7 @@ Applied to the live database on 1 January 2027: never edit the file, the next on
 
 A round somebody else kept is saved **unsigned**, by link (008 replaces 007's `claim_card`) and by "Add to my rounds": `complete` is false, and its player signs it with the slider in My Round. Whoever kept it sees "Saved" right away. Followers see it only once it is signed, as with every round.
 
-A partner with a `userId` is put into the round on the server by itself (`put_partner`), with their scores as soon as every hole has one, signed or not. The scores wait in `inside.asks`, which no phone can read, because
+A partner with a `userId` is put into the round on the server by itself (`put_partner`), by name only. Their scores go only after the scorer's tap on Send (`handed` in the partner entry, David 2 January 2027), as soon as every hole has one, signed or not; corrections follow by themselves. The scores wait in `inside.asks`, which no phone can read, because
 a no is never told: for the scorer "no", "no answer" and "blocked" are all `waiting`. The player answers in Notifications (`partner_news`, `answer_partner`): `add` turns the scores into their own card of that
 round, `same` keeps their own round of that day and joins it to the scorer's (`rounds_of`, `played`, `mates`). Only then can the two open each other's cards as playing partners (`near_card`).
 Blocking (`block`, `unblock`, `my_blocks`) makes the two strangers to each other in both directions: `near()` says 9. New functions that show a player must go through `near()`, `near_card()` or `blocked()`.
@@ -98,3 +98,5 @@ then `my_people()` no longer hands them out and people.js turns the partner into
 `take_cards()` turns chosen cards into unsigned rounds of the player and writes `inside.asks` rows, so that from then on everything works as in 008. `take_back()` undoes it for 14 days. Nobody is told a no.
 people.js never closes anything by the phone's own clock and never writes into an open sheet or a round being played. The calls for the screens are listed at its top. Checks: `test/people.sql` (in run.sh), `TEST=people.test.cjs`,
 `TEST=people-app.test.cjs APP=<built app>` (with links-worker beside cloud and its public/ built), `TEST=people-screens.test.cjs` the same way: the screens by tapping, `ONLY=scorer` or `player` runs half. 011 is on the live database since 1 January 2027, never edit it. The privacy policy names the 12 months.
+`012_sent_only.sql`: a round added later stays hidden from a link or an open offer until `person_sent` is called again. people.js remembers a `sent()` the server didn't hear (`due`) and uploads no other round of that person before it did.
+Also in 012: `take_back_partner` takes a sent card off the server until the partner saved it (the `handed` taken back is remembered, so only a later tap sends again, also from a second phone); `clear_person` empties a typed partner's card that the scorer cleared.
