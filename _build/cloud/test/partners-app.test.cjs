@@ -23,7 +23,7 @@ let bad = 0; const ok = (n, c, i) => { if (!c) bad++; console.log((c ? 'ok    ' 
   }
   const until = async (fn, ms = 15000) => { const t = Date.now(); let v; while (Date.now() - t < ms) { v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 200)); } return v; }, W = (g, t = 400) => g.p.waitForTimeout(t);
   const base = (first, last, handle, more) => ({ profile: { firstName: first, lastName: last, name: first + ' ' + last, handle, hcp: '18.4' }, bags: [], homeCourse: 'th-black-mountain/east-north', settings: { units: 'meters' }, rounds: [], ...more });
-  const D = user(), A = user(), S = PARS.map((p) => p + 1), d = await phone(D, base('Alex', 'Morgan', 'alexm', { rounds: [round('l1', 1, { partners: [{ name: 'Kim Lee', userId: A, card: { holes: S } }] })] })), K = (g, f, ...x) => g.p.evaluate(([f, x]) => window.keddiePartners[f](...x), [f, x]);
+  const D = user(), A = user(), S = PARS.map((p) => p + 1), d = await phone(D, base('Alex', 'Morgan', 'alexm', { rounds: [round('l1', 1, { partners: [{ name: 'Kim Lee', userId: A, handed: 1, card: { holes: S } }] })] })), K = (g, f, ...x) => g.p.evaluate(([f, x]) => window.keddiePartners[f](...x), [f, x]);
   const a = await phone(A, base('Kim', 'Lee', 'kimmy', {})); await until(() => sql(`select count(*) from profiles where id in ('${D}','${A}')`) === '2');
   ok('put in and sent by itself', await until(() => K(d, 'state', 'l1', A).then((s) => s === 'waiting'), 40000)); ok('search says which group', (await d.p.evaluate(() => window.keddieFriends.search('kim')))[0].group === 'club');
   await K(a, 'refresh'); const n = await until(async () => (await K(a, 'news'))[0]); ok('the card is in the news', n && n.kind === 'card' && n.card.total === 90 && n.who.name === 'Alex Morgan', n);
