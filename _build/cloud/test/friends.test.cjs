@@ -7,7 +7,7 @@ const store = () => { const m = {}; return { m, getItem: (k) => (k in m ? m[k] :
 let clock = Date.now();
 function phone(user, handle, name) {
   const ls = store(), g = { log: [], told: 0 }; ls.setItem('mycaddie.data', JSON.stringify({ profile: { handle, name } }));
-  g.f = new Friends({ ls, user, now: () => clock, changed: () => g.told++, rpc: async (fn, args) => { g.log.push(fn); if (g.dead) throw new TypeError('no signal'); if (g.slow) await g.slow;
+  g.f = new Friends({ ls, user, limit: (x) => { g.limit = x; }, now: () => clock, changed: () => g.told++, rpc: async (fn, args) => { g.log.push(fn); if (g.dead) throw new TypeError('no signal'); if (g.slow) await g.slow;
     const r = await fetch(process.env.REST + '/rpc/' + fn, { method: 'POST', headers: { Authorization: 'Bearer ' + jwt(user), 'Content-Type': 'application/json' }, body: JSON.stringify(args) }), t = await r.text(); if (!r.ok) throw new Error(t); return t ? JSON.parse(t) : null; } });
   g.ls = ls; g.is = (h, n) => ls.setItem('mycaddie.data', JSON.stringify({ profile: { handle: h, name: n } })); return g;
 }
@@ -38,6 +38,13 @@ const card = (u, day, extra = '{}') => { const r = crypto.randomUUID(), c = cryp
   await a.f.unfollow(D); ok('unfollow: his rounds are gone at once', !a.f.feed().length && !a.f.list().following.length); await wait(300);
   await d.f.answer(A, false); ok('he removes a follower', !d.f.list().followers.length); await wait(200);
   clock += 40 * 864e5; ok('old news leaves', !a.f.list().news.length);
+  // changing the username (010)
+  const nm = async (h) => { clock += 11000; d.is(h, 'David F'); await d.f.refresh(); return d.f.username(); }, code = d.f.code(); ok('the code of the link is on the phone', /^[0-9a-f]{12}$/.test(code), code);
+  await nm('dave'); let ch = await d.f.changes(); ok('one change, one left', ch.handle === 'dave' && ch.left === 1 && ch.again === null, ch); ok('old link, with and without the code', (await a.f.inviter('david', code)).id === D && (await a.f.inviter('david')).name === 'David F');
+  await nm('dfed'); ch = await d.f.changes(); ok('none left, and when', ch.left === 0 && Date.parse(ch.again) > Date.now() + 80 * 864e5, ch); ok('says so while typing', await d.f.check('fourth') === 'limit' && await d.f.check('dave') === 'mine');
+  const un = await nm('fourth'); ok('a third change: the username from before is back, the screen is told', un.handle === 'dfed' && un.state === 'ok' && JSON.parse(d.ls.getItem('mycaddie.data')).profile.handle === 'dfed' && d.limit.handle === 'dfed' && d.f.code() === code, [un, d.limit]);
+  const k = d.log.filter((x) => x === 'set_me').length; clock += 11000; await d.f.refresh(); ok('and it isn\'t tried again', d.log.filter((x) => x === 'set_me').length === k);
+  const mm = JSON.parse(d.ls.getItem('keddie.friends')); delete mm.me.code; d.ls.setItem('keddie.friends', JSON.stringify(mm)); clock += 11000; await d.f.refresh(); ok('a phone from before 010 gets the code later', d.f.code() === code);
   const other = new Friends({ ls: a.ls, user: D, rpc: async () => null }); ok('another account on the phone sees nothing of it', !Object.keys(other.list().asked).length && !other.feed().length);
   console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log('FAIL', e); process.exit(1); });

@@ -15,7 +15,7 @@ async function file(request, env, path, status) {
 }
 export default {
   async fetch(request, env) {
-    const { hostname, pathname } = new URL(request.url);
+    const { hostname, pathname, searchParams } = new URL(request.url);
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
     if (hostname === 'app.keddie.app') return file(request, env, '/app' + (pathname === '/' ? '/index.html' : pathname));
     // Apple wants this one without any redirect
@@ -23,7 +23,8 @@ export default {
     if (pathname === '/robots.txt') return new Response('User-agent: *\nAllow: /\n');   // open, so that messengers can load the preview of a link; the pages themselves say noindex
     if (pathname.startsWith('/.well-known/')) return new Response('Not found', { status: 404 });
     const name = /^\/(?:@|%40)([a-z0-9][a-z0-9_.]{1,28}[a-z0-9])\/?$/i.exec(pathname);
-    if (name) return new Response(null, { status: 302, headers: { location: APP + '?add=' + name[1].toLowerCase(), 'cache-control': 'no-store' } });
+    const code = /^[0-9a-f]{12}$/.test(searchParams.get('p') || '') ? '&p=' + searchParams.get('p') : '';   // who it is, even after a change of the username (cloud/010)
+    if (name) return new Response(null, { status: 302, headers: { location: APP + '?add=' + name[1].toLowerCase() + code, 'cache-control': 'no-store' } });
     // a scorecard for its player (site/card.js). The address is the key to the card, so it goes to nobody else, and nothing keeps the page
     if (/^\/c\/[A-Za-z0-9]{20,64}\/?$/.test(pathname)) { const r = await file(request, env, '/site/card.html'), h = new Headers(r.headers); h.set('referrer-policy', 'no-referrer'); h.set('cache-control', 'no-store'); h.set('content-security-policy', CARD); return new Response(r.body, { status: r.status, headers: h }); }
     if (PAGES[pathname]) return file(request, env, PAGES[pathname]);

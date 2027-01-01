@@ -9,8 +9,9 @@
      stamp()           a number that changes with every change
      search(text)      promise of [person + follow: 'none' | 'asked' | 'following', group: 'friend' | 'club' | 'other'], in the order to show. Fails with too_many_searches after 200 in an hour
      page(id)          promise of a player's page as the server hands it out (see_player), or null
-     username()        { state: 'none' | 'wait' | 'ok' | 'taken' | 'form', handle }: whether others can find you
-     check(handle)     promise of 'free' | 'mine' | 'taken' | 'form'
+     username()        { state: 'none' | 'wait' | 'ok' | 'taken' | 'form', handle }: whether others can find you. 'mine' of check() is also a name the player had in the last 90 days
+     check(handle)     promise of 'free' | 'mine' | 'taken' | 'form' | 'limit' (free, but the player has no change left right now)
+     changes()         promise of { handle, left: changes left (0 to 2), again: when the next one is possible, only with left 0 }, or null without a username (010_usernames.sql)
      face(id)          address of the profile picture or ''. The event comes once it is loaded
      picture(file)     the same for the photo of a search result or page
      invite()          this player's link ('' without a username), share() opens the phone's share sheet with it or copies it
@@ -27,7 +28,7 @@
     ['name', 'start', 'from', 'par', 'pars', 'total', 'kind', 'scoring', 'hcp', 'tee', 'route'].forEach(function (k) { if (c[k] != null) r[k] = c[k]; });
     r.holes = c.holes || []; r.guests = (c.partners || []).map(function (p) { return p ? called(p).name : 'Guest'; }); return r;
   }
-  // o: ls, user, rpc(name, args), now(), changed()
+  // o: ls, user, rpc(name, args), now(), changed(), limit(answer) = no change of the username left, the old one is back
   function Friends(o) {
     var ls = o.ls, now = o.now || Date.now, self = this, busy = null, turn = 0, tried = 0;
     function read(k) { try { return JSON.parse(ls.getItem(k) || 'null'); } catch (e) { return null; } }
@@ -40,15 +41,23 @@
     async function sayName() {
       var me = mine(), m = mem(), tag = me.handle + '\n' + me.name; if (!me.handle || (o.ready && !o.ready())) return;
       if (m.me && m.me.tag === tag && (m.me.state !== 'taken' || now() - m.me.at < DAY)) return;
-      var a = await o.rpc('set_me', { handle: me.handle, name: me.name }); m = mem(); m.me = { tag: tag, state: a.ok ? 'ok' : a.why, at: now(), old: a.ok ? a.handle : m.me && m.me.old }; keep(m);
+      var a = await o.rpc('set_me', { handle: me.handle, name: me.name }); m = mem(); 
+      // no change left: the username from before comes back into the profile, or this phone would show a name nobody else knows
+      if (a.why === 'limit' && a.handle) { var d = read(DATA); if (d && d.profile && mine().handle === me.handle) { d.profile.handle = a.handle; ls.setItem(DATA, JSON.stringify(d)); } m.me = { tag: a.handle + '\n' + me.name, state: 'ok', at: now(), old: a.handle, code: m.me && m.me.code }; keep(m); if (o.limit) o.limit(a); return; }
+      m.me = { tag: tag, state: a.ok ? 'ok' : a.why, at: now(), old: a.ok ? a.handle : m.me && m.me.old, code: a.code || m.me && m.me.code }; keep(m);
     }
+    // the code of the invite link, once: players from before 010 have a username but no code on the phone yet
+    async function getCode() { var m = mem(); if (!m.me || m.me.state !== 'ok' || m.me.code) return; var x = await o.rpc('my_handle', {}); m = mem(); if (x && x.code && m.me) { m.me.code = x.code; keep(m); } }
+    this.code = function () { var m = mem(); return m.me && m.me.code || ''; };
+    this.changes = function () { return o.rpc('my_handle', {}).then(function (x) { return x && { handle: x.handle, left: x.left, again: x.again || null }; }); };
+    this.inviter = function (handle, code) { return o.rpc('open_invite', { handle: handle, code: code || null }).then(function (p) { return p && called(p); }); };
     this.username = function () { var me = mine(), m = mem(); return { handle: me.handle, state: !me.handle ? 'none' : m.me && m.me.tag === me.handle + '\n' + me.name ? m.me.state : 'wait' }; };
     this.check = function (h) { return o.rpc('check_handle', { handle: h }); };
 
     this.refresh = function (force) {
       if (busy) return busy; if (!force && now() - tried < 10000) return Promise.resolve(); tried = now(); var t = turn;
       busy = (async function () {
-        await sayName(); var x = await o.rpc('my_follows', {}), f = await o.rpc('friends_rounds', {});
+        await sayName(); await getCode().catch(function () {}); var x = await o.rpc('my_follows', {}), f = await o.rpc('friends_rounds', {});
         if (t !== turn) return; var m = mem(); take(m, x); m.feed = (f || []).filter(Boolean).map(toRound); m.at = now(); keep(m);
       })().finally(function () { busy = null; if (t !== turn) { tried = 0; self.refresh().catch(function () {}); } }); return busy;
     };
@@ -79,14 +88,14 @@
   if (typeof module !== 'undefined' && module.exports) { module.exports = { Friends: Friends, toRound: toRound }; return; }
 
   // ---- in the app: follows the sign-in of account.js ----
-  // INVITE LINK: https://keddie.app/@<username>. It opens the iPhone app, or (_build/links-worker) the web app with ?add=<username>. Kept until its player's page was shown, through signing in too (that reloads the page). Links sent before 2026-12-31 carry ?add= themselves
+  // INVITE LINK: https://keddie.app/@<username>?p=<code>. The code says who it is, also after a change of the username (010); links without it go by the name. It opens the iPhone app, or (_build/links-worker) the web app with ?add=<username>&p=<code>. Kept until its player's page was shown, through signing in too (that reloads the page). Links sent before 2026-12-31 carry ?add= themselves
   var HOME = 'https://keddie.app/@', INV = 'keddie.invite', WANT = 'keddie.wants', MONTH = 30 * 864e5;
   function kept(k) { try { var v = JSON.parse(localStorage.getItem(k) || 'null'); if (v && Date.now() - v.at < MONTH) return v; } catch (e) {} localStorage.removeItem(k); return null; }
-  function came(h) { h = String(h || '').toLowerCase().replace(/^@/, ''); if (!/^[a-z0-9][a-z0-9_.]{1,28}[a-z0-9]$/.test(h)) return false; localStorage.setItem(INV, JSON.stringify({ handle: h, at: Date.now() })); return true; }
-  (function () { var h = new URLSearchParams(location.search).get('add'); if (!h) return; history.replaceState(null, '', location.pathname + location.hash); if (came(h) && !root.keddieAccount.user() && root.DC_APP) root.DC_APP.start = 'SignIn'; })();
+  function came(h, p) { h = String(h || '').toLowerCase().replace(/^@/, ''); if (!/^[a-z0-9][a-z0-9_.]{1,28}[a-z0-9]$/.test(h)) return false; localStorage.setItem(INV, JSON.stringify({ handle: h, code: /^[0-9a-f]{12}$/.test(p || '') ? p : '', at: Date.now() })); return true; }
+  (function () { var q = new URLSearchParams(location.search), h = q.get('add'); if (!h) return; history.replaceState(null, '', location.pathname + location.hash); if (came(h, q.get('p')) && !root.keddieAccount.user() && root.DC_APP) root.DC_APP.start = 'SignIn'; })();
   // iPhone app: iOS hands over links to keddie.app/@username (KeddieLink.swift), also while the app is open. knock = signed out, so Sign in has to show
   var knock = false, next = 0; (function () { var C = root.Capacitor, own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieLink') && C.Plugins && C.Plugins.KeddieLink; if (!own) return;
-    function take() { own.take().then(function (x) { var m = /^https:\/\/keddie\.app\/(?:@|%40)([^\/?#]+)/i.exec(x && x.url || ''); if (m && came(m[1])) { knock = true; next = 0; } }, function () {}); } own.addListener('link', take); take(); })();
+    function take() { own.take().then(function (x) { var m = /^https:\/\/keddie\.app\/(?:@|%40)([^\/?#]+)[^?#]*(?:\?([^#]*))?/i.exec(x && x.url || ''); if (m && came(m[1], new URLSearchParams(m[2] || '').get('p'))) { knock = true; next = 0; } }, function () {}); } own.addListener('link', take); take(); })();
   // sample people of older versions
   ['mycaddie.social', 'mycaddie.samplePeople'].forEach(function (k) { localStorage.removeItem(k); });
   var A = root.keddieAccount, F = null, user = null, faces = {}, SOON = 12e4;
@@ -94,7 +103,7 @@
   function follow_() {
     var u = A.user(); if (u === user) return; user = u; Object.keys(faces).forEach(function (k) { if (faces[k]) URL.revokeObjectURL(faces[k]); }); faces = {};
     if (!u) { F = null; localStorage.removeItem(MEM); localStorage.removeItem(WANT); tell(); return; }
-    F = new Friends({ ls: localStorage, user: u, rpc: A.rpc, ready: A.settled, changed: tell }); tell(); look();
+    F = new Friends({ ls: localStorage, user: u, rpc: A.rpc, ready: A.settled, changed: tell, limit: function (a) { A.toast('You can change your username again on ' + new Date(a.again).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + '. It’s @' + a.handle + ' again', 'warn'); } }); tell(); look();
   }
   function look() { if (F && !document.hidden) F.refresh().catch(function () {}); }
   var none = function () { return Promise.reject(new Error('signed out')); }, api = { refresh: function () { look(); }, list: function () { return F && F.list(); }, person: function (id) { return F && F.person(id); }, feed: function () { return F ? F.feed() : []; }, username: function () { return F ? F.username() : { state: 'none', handle: '' }; },
@@ -106,8 +115,8 @@
   api.stamp = function () { return stamp; }; api.round = toRound; api.gone = function (id) { if (F) F.gone(id); };
   api.follow = function (id, person) { if (!F) return null; if (F.username().state !== 'ok') { if (F.username().state === 'wait') look(); else { localStorage.setItem(WANT, JSON.stringify({ id: id, person: person || F.person(id), at: Date.now() })); failed(new Error('profile_first')); sessionStorage.setItem('mycaddie.profileTab', 'profile'); root.DCApp.go('Profile'); return null; } } F.follow(id, person).catch(failed); return true; };
   api.unfollow = function (id) { localStorage.removeItem(WANT); if (F) F.unfollow(id).catch(failed); }; api.answer = function (id, yes) { if (F) F.answer(id, yes).catch(failed); };
-  ['search', 'page', 'check'].forEach(function (k) { api[k] = function () { return F ? F[k].apply(F, arguments) : none(); }; });
-  api.invite = function () { var u = F && F.username(); return u && u.state === 'ok' ? HOME + u.handle.replace(/^@/, '').toLowerCase() : ''; };
+  ['search', 'page', 'check', 'changes'].forEach(function (k) { api[k] = function () { return F ? F[k].apply(F, arguments) : none(); }; });
+  api.invite = function () { var u = F && F.username(); return u && u.state === 'ok' ? HOME + u.handle.replace(/^@/, '').toLowerCase() + (F.code() ? '?p=' + F.code() : '') : ''; };
   api.share = function () { var l = api.invite(); if (!l) return; var text = 'Follow my golf rounds on keddie: ' + l; function copy() { navigator.clipboard.writeText(text).then(function () { A.toast('Link copied'); }, function () { A.toast('That didn’t work. Please try again', 'bad'); }); }
     if (!navigator.share) { copy(); return; } navigator.share({ text: text }).catch(function (e) { if (!e || e.name !== 'AbortError') copy(); }); };
   api.invited = function () { var v = kept(INV); return v ? v.handle : ''; };
@@ -116,8 +125,7 @@
   function openInvite() {
     if (knock && root.DCApp && root.DCApp.activeName && root.DCApp.activeName() && !/^(RoundHole|StartRound)$/.test(root.DCApp.activeName())) { knock = false; if (!F && root.DCApp.activeName() !== 'SignIn') root.DCApp.go('SignIn'); }
     var v = F && kept(INV), at = root.DCApp && root.DCApp.activeName && root.DCApp.activeName(), el = document.activeElement; if (!v || asking || A.naming() || Date.now() < next || !at || /^(SignIn|CreateAccount|RoundHole|StartRound)$/.test(at) || document.querySelector('[data-account] [role=dialog]') || (el && el.tagName === 'INPUT')) return;
-    if (F.username().handle.replace(/^@/, '').toLowerCase() === v.handle) { localStorage.removeItem(INV); A.toast('This is your own invite link', 'tip'); return; }
-    asking = true; var mine = F; F.search('@' + v.handle).then(function (l) { if (F !== mine) return; localStorage.removeItem(INV); var p = l.filter(function (x) { return x.handle === v.handle; })[0]; if (!p) { A.toast('This invite link no longer works. Ask your friend for a new one', 'warn'); return; }
+    asking = true; var mine = F; F.inviter(v.handle, v.code).then(function (p) { if (F !== mine) return; localStorage.removeItem(INV); if (p && p.me) { A.toast('This is your own invite link', 'tip'); return; } if (!p) { A.toast('This invite link no longer works. Ask your friend for a new one', 'warn'); return; }
       localStorage.setItem('mycaddie.ppFrom', 'Main.dc.html'); localStorage.setItem('mycaddie.viewProfile', JSON.stringify({ pid: p.id, real: true, name: p.name, handle: p.name === '@' + p.handle ? '' : p.handle, photo: p.photo || '', homeId: p.home || '' })); root.DCApp.go('PublicProfile'); }, function () { next = Date.now() + 10000; }).finally(function () { asking = false; });
   }
   // tapped Follow before there was a username: asked as soon as there is one

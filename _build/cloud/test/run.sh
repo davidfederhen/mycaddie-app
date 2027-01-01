@@ -10,6 +10,6 @@ q() { "$bin/psql" -h "$dir" -U postgres -q -v ON_ERROR_STOP=1 "$@"; }
 q < "$here/supabase-stub.sql"
 for f in "$here"/../[0-9]*.sql; do q < "$f"; done
 # every file of checks gets its own copy of the empty database
-for t in ${CHECKS:-access privacy friends claiming partners reactions}; do "$bin/psql" -h "$dir" -U postgres -d template1 -q -c "create database $t template postgres"; q -d $t < "$here/$t.sql" > "$dir/$t.out" & done; wait
-out=$(for t in ${CHECKS:-access privacy friends claiming partners reactions}; do echo "== $t"; cat "$dir/$t.out"; grep -q 'passed$' "$dir/$t.out" || echo "FAIL  $t stopped halfway"; done); echo "$out"
+for t in ${CHECKS:-access privacy friends claiming partners reactions usernames people}; do "$bin/psql" -h "$dir" -U postgres -d template1 -q -c "create database $t template postgres"; q -d $t < "$here/$t.sql" > "$dir/$t.out" & done; wait
+out=$(for t in ${CHECKS:-access privacy friends claiming partners reactions usernames people}; do echo "== $t"; cat "$dir/$t.out"; grep -q 'passed$' "$dir/$t.out" || echo "FAIL  $t stopped halfway"; done); echo "$out"
 ! echo "$out" | grep -q '^FAIL'

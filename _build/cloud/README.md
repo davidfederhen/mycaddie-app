@@ -66,9 +66,11 @@ A phone asks for its cards together with their round. Of a deleted card in someb
 
 ## Playing partners on keddie (008_partners.sql, src/partners.js)
 
+Applied to the live database on 1 January 2027: never edit the file, the next one is 010.
+
 A round somebody else kept is saved **unsigned**, by link (008 replaces 007's `claim_card`) and by "Add to my rounds": `complete` is false, and its player signs it with the slider in My Round. Whoever kept it sees "Saved" right away. Followers see it only once it is signed, as with every round.
 
-A partner with a `userId` is put into the round on the server by itself (`put_partner`), with their scores once the round is complete. The scores wait in `inside.asks`, which no phone can read, because
+A partner with a `userId` is put into the round on the server by itself (`put_partner`), with their scores as soon as every hole has one, signed or not. The scores wait in `inside.asks`, which no phone can read, because
 a no is never told: for the scorer "no", "no answer" and "blocked" are all `waiting`. The player answers in Notifications (`partner_news`, `answer_partner`): `add` turns the scores into their own card of that
 round, `same` keeps their own round of that day and joins it to the scorer's (`rounds_of`, `played`, `mates`). Only then can the two open each other's cards as playing partners (`near_card`).
 Blocking (`block`, `unblock`, `my_blocks`) makes the two strangers to each other in both directions: `near()` says 9. New functions that show a player must go through `near()`, `near_card()` or `blocked()`.
@@ -76,6 +78,23 @@ Checks: `test/partners.sql` (in run.sh), `TEST=partners.test.cjs` and, in a brow
 
 ## Likes and comments (009_reactions.sql, src/reactions.js)
 
+Applied to the live database on 1 January 2027: never edit the file, the next one is 010.
+
 Whoever may see a signed round may like it, comment on it and read everything there. Only functions, no table can be reached. The writer and the player whose round it is can remove a comment; a reported one is gone
 for the reporter and its words stay in `inside.reports`, which nobody is told about: look there (`select * from inside.reports order by created_at desc`). Before the App Store: Apple (guideline 1.2) also wants a filter
 against objectionable words, timely answers to reports and contact details in the app. Checks: `test/reactions.sql`, `TEST=reactions.test.cjs`, `TEST=reactions-app.test.cjs APP=<built app>`, `TEST=reactions-screens.test.cjs APP=<built app>` (the real screens, canvas 1798795927-6853 or newer).
+
+## Changing the username (010_usernames.sql, src/friends.js)
+
+An old username is kept for its player for 90 days (others read `taken`, the player can take it back), then it is free. At most two old names are kept per player, which is the same as two changes in 90 days; the third is
+refused with `limit`, and friends.js puts the name from before back into the profile. The rules are a trigger on `profiles`, so writing the table directly doesn't get around them. `inside.old_names` holds only fingerprints; a deleted
+account leaves its names there for 90 days without an account. Invite links are `keddie.app/@name?p=<code>`: the code says who it is, the name is only for reading. A link with a code never falls back to the name. On the live database since 1 January 2027, 22:13 Thai (migration "usernames"): never edit it. It has to be there before
+an app with this friends.js goes live. Checks: `test/usernames.sql` (in run.sh), `TEST=friends.test.cjs`, `TEST=friends-app.test.cjs APP=<built app> INVITE=1 EMAIL_FIND=1 HOME_FEED=1`.
+
+## Partners who aren't on keddie yet (011_people.sql, src/people.js)
+
+NOT on the live database yet. A partner typed by name is a person with an id (`personId` in the round). Scores wait in `inside.person_cards`, which no phone can read directly. The scorer can open them for 7 days, or 30 days after sending;
+then `my_people()` no longer hands them out and people.js turns the partner into "Guest" on every phone. One link per person (`keddie.app/c/<token>`, same address as 007, the page asks `card_by_link` first, then `cards_by_link`).
+`take_cards()` turns chosen cards into unsigned rounds of the player and writes `inside.asks` rows, so that from then on everything works as in 008. `take_back()` undoes it for 14 days. Nobody is told a no.
+people.js never closes anything by the phone's own clock and never writes into an open sheet or a round being played. The calls for the screens are listed at its top. Checks: `test/people.sql` (in run.sh), `TEST=people.test.cjs`,
+`TEST=people-app.test.cjs APP=<built app>` (with links-worker beside cloud and its public/ built), `TEST=people-screens.test.cjs` the same way: the screens by tapping, `ONLY=scorer` or `player` runs half. 011 is on the live database since 1 January 2027, never edit it. The privacy policy names the 12 months.

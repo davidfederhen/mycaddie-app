@@ -5,7 +5,7 @@
                      Fails with message 'saved' (the player has it, nobody else can change it any more) or 'offline'
      state(sent)     'open' | 'saved' | 'gone' (not theirs, or 90 days over) | '' (not known yet)
      text(o)         the message that goes with the link
-   PLAYER: https://keddie.app/c/<token> shows the card; "Save to my rounds" opens the web app with #card=<token>. Kept here through signing in, then claimed; the round opens as soon as it is there.
+   PLAYER: https://keddie.app/c/<token> shows the card; "Save to my rounds" opens the web app with #card=<token>. Kept here through signing in, then claimed; the round opens as soon as it is there. A link for all rounds of a person (011_people.sql) has the same address and goes to people.js.
    Event "keddie-cards" on window = something changed. */
 (function () {
   var A = window.keddieAccount, DATA = 'mycaddie.data', CLOUD = 'keddie.cloud', COME = 'keddie.card', KEPT = 'keddie.kept', HOME = 'https://keddie.app/c/', MONTH = 30 * 864e5;
@@ -50,9 +50,9 @@
   function tick() {
     var c = coming(), at = window.DCApp && window.DCApp.activeName && window.DCApp.activeName(); if (!c || busy || !A.user() || !at || Date.now() < next) return;
     if (!c.id) {
-      busy = true; A.rpc('claim_card', { token: c.token }).then(function (id) { localStorage.setItem(COME, JSON.stringify({ id: id, at: Date.now() })); A.run(); }, function (e) {
-        var m = String(e && e.message || ''); if (!/link_not_valid|already/.test(m)) { next = Date.now() + 8000; return; }   // no signal: again later
-        localStorage.removeItem(COME); A.toast(/already_in_round/.test(m) ? 'You already have this round' : 'This card is no longer here. Ask for a new link', 'warn');
+      busy = true; var P = window.keddiePeople; (P ? A.rpc('open_link', { token: c.token }) : Promise.resolve(false)).then(function (x) { if (x) { localStorage.removeItem(COME); P.came(); return null; } return A.rpc('claim_card', { token: c.token }); }).then(function (id) { if (!id) return; localStorage.setItem(COME, JSON.stringify({ id: id, at: Date.now() })); A.run(); }, function (e) {
+        var m = String(e && e.message || ''); if (!/link_not_valid|already|own_link/.test(m)) { next = Date.now() + 8000; return; }   // no signal: again later
+        localStorage.removeItem(COME); A.toast(/own_link/.test(m) ? 'This link is for your playing partner' : /already_in_round/.test(m) ? 'You already have this round' : 'This card is no longer here. Ask for a new link', 'warn');
       }).finally(function () { busy = false; }); return;
     }
     // claimed: the round comes with the next sync. Never over a round, a sheet or somebody typing
