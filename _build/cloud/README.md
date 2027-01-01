@@ -19,6 +19,7 @@ folder off /mnt/project-files first, that drive can't run scripts.
 
 ## Reset (013_clear.sql, cloud.js, account.js)
 
+On the live database since 2 January 2027, never edit the file.
 `keddieAccount.clearAll(clean)` empties the account and this phone. `clear_my_data()` is one step, all or nothing: rounds, photos, points, private parts, typed partners and open offers go for good. Account, name, username, friends, blocks and
 privacy choices stay, and so do cards somebody else has saved. Rows are really deleted, so a file with the same round ids opened afterwards is simply new.
 The private part `cleared` counts the resets. cloud.js reads the private parts first at every sync: a phone that knows a smaller count empties itself before it saves anything, except a round being played there or started after the reset.
