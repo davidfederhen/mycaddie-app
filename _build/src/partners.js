@@ -63,15 +63,20 @@
     function scoresDue() { var w = wanted().list, m = mem(); return Object.keys(w).some(function (k) { return w[k].scores && m.sent[k] !== w[k].tag && !(m.wait[k] > now()); }); }
     function learn(list) { var m = mem(), was = m.backs || {}; m.states = {}; m.backs = {}; (list || []).forEach(function (x) { var k = x.round + ' ' + x.player; m.states[k] = { state: x.state, card: x.card }; var b = Math.max(x.back == null ? -1 : x.back, was[k] == null ? -1 : was[k]); if (b < 0) return; m.backs[k] = b; if (b !== was[k] && out(m.sent[k])) m.sent[k] = 'name'; }); keep(m); }
     this.takeBack = async function (id, user) {
-      if (busy) await busy.catch(function () {}); var b = base(id), r = rounds().find(function (x) { return String(x.id) === String(id); }), p = r && (r.partners || []).find(function (x) { return x && x.userId === user; }), k, a, m, h = p && p.handed || 0; if (!b) throw new Error('failed');
-      try { a = await o.rpc('take_back_partner', { round: b.round, player: user, handed: h }); } catch (e) { throw new Error(e instanceof TypeError ? 'offline' : 'failed'); }
+      if (busy) await busy.catch(function () {}); var b = base(id), r = rounds().find(function (x) { return String(x.id) === String(id); }), p = r && (r.partners || []).find(function (x) { return x && x.userId === user; }), k, a, m, h = p && p.handed || 0; if (!b) return;   // the round isn't online: nothing can be out
+      try { a = await o.rpc('take_back_partner', { round: b.round, player: user, handed: h }); } catch (e) {
+        if (!(e instanceof TypeError)) throw new Error('failed'); k = b.round + ' ' + user; m = mem(); if (out(m.sent[k])) throw new Error('offline');
+        // tapped, but never sent from here: undone at once. Another phone may have sent it, so the server hears it later
+        m.undo = m.undo || {}; m.undo[k] = h; m.backs = m.backs || {}; m.backs[k] = Math.max(h, m.backs[k] || 0); keep(m); return;
+      }
       if (!a) { await self.run().catch(function () {}); throw new Error('saved'); }
       k = b.round + ' ' + user; m = mem(); m.backs = m.backs || {}; m.backs[k] = Math.max(h, m.backs[k] || 0); if (m.sent[k]) m.sent[k] = 'name'; keep(m);
     };
-    this.pending = function () { var w = wanted().list, m = mem(); return Object.keys(w).some(function (k) { return !same(m.sent[k], w[k].tag) && !(m.wait[k] > now()); }) || Object.keys(m.sent).some(function (k) { return !w[k]; }); };
+    this.pending = function () { var w = wanted().list, m = mem(); return Object.keys(w).some(function (k) { return !same(m.sent[k], w[k].tag) && !(m.wait[k] > now()); }) || Object.keys(m.sent).some(function (k) { return !w[k]; }) || Object.keys(m.undo || {}).length > 0; };
     this.run = function () {
       if (busy) return busy; if (!o.ready()) return Promise.resolve();
       busy = (async function () {
+        for (var k of Object.keys(mem().undo || {})) { var u = k.split(' '), v = mem(); await o.rpc('take_back_partner', { round: u[0], player: u[1], handed: v.undo[k] }); v = mem(); delete v.undo[k]; keep(v); }
         if (scoresDue()) learn(await o.rpc('my_partners', {}));   // taken back on another phone meanwhile?
         await send(); var t = turn, s = await o.rpc('my_partners', {}), n = await o.rpc('partner_news', {}); learn(s); if (t === turn) { var m = mem(); m.news = n || []; keep(m); }
       })().finally(function () { busy = null; }); return busy;
