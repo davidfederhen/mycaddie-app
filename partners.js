@@ -1,6 +1,9 @@
 /* Keddie playing partners who are on keddie (window.keddiePartners). Server side and rules: cloud/008_partners.sql. Partners by link stay with cards.js.
-   SCORER. Nothing to call for putting somebody in: a partner in a round with a userId, { name, userId, card: { holes } }, is sent by itself once the round is saved online, and their scores
-   as soon as every hole has one, whether the round is signed or not (they can only be entered once it is over). Corrections follow until the partner has answered. Taken out of the round = taken out there too.
+   SCORER. Nothing to call for putting somebody in: a partner in a round with a userId, { name, userId, card: { holes } }, is sent by itself once the round is saved online: the NAME only.
+   Their scores never go without a tap (David, 2 January 2027): the Send button writes handed (ms) into the partner's entry, and then they go as soon as every hole has one, whether the round is signed or not. Corrections follow by themselves
+   until the partner has answered. Taken out of the round = taken out there too.
+     sent(round, userId)    true = their scores are on the server, also those that went out by themselves before this rule. handed without sent() = waits for signal
+     takeBack(round, userId) promise: the scores leave the server and the partner's Notifications, the partner stays in the round, sent() is false. Only a tap with a later handed sends again. Fails with 'saved' (they have the card already), 'offline' or 'failed'; shows no message itself
      state(round, userId)   'card' = their card can be opened · 'in' = they confirmed · 'waiting' = no answer. A no and a block look the same as no answer, so the screens must not promise more · '' = not sent yet
      card(round, partner)   promise of the partner's card of this round, shaped like a friend's round in keddieFriends.feed(), or null = nothing to open. Fails without signal. Takes partners by link too
    PLAYER, for Notifications.
@@ -33,36 +36,53 @@
   function Partners(o) {
     var ls = o.ls, now = o.now || Date.now, self = this, busy = null, turn = 0;
     function read(k) { try { return JSON.parse(ls.getItem(k) || 'null'); } catch (e) { return null; } }
-    function mem() { var m = read(MEM); return m && m.user === o.user ? m : { user: o.user, sent: {}, wait: {}, states: {}, news: [] }; }
+    function mem() { var m = read(MEM); return m && m.user === o.user ? m : { user: o.user, sent: {}, wait: {}, states: {}, news: [], backs: {} }; }   // backs: the handed that was taken back, per partner
     function keep(m) { var v = JSON.stringify(m); if (ls.getItem(MEM) === v) return; ls.setItem(MEM, v); if (o.changed) o.changed(); }
     function base(id) { var m = read(CLOUD), b = m && m.user === o.user && (m.rounds || {})[id]; return b && b.rev ? b : null; }
     function rounds() { return ((read(DATA) || {}).rounds || []).filter(Boolean); }
     function localId(card) { var m = read(CLOUD), r = m && m.user === o.user && m.rounds || {}; return Object.keys(r).find(function (id) { return r[id].card === card; }) || ''; }
 
+    function out(tag) { return !!tag && tag !== 'name'; }   // what was sent last had scores
     // what the server should know: one entry per partner. here = the server's ids of all rounds on this phone
     function wanted() {
-      var w = {}, here = {}; rounds().forEach(function (r) { var b = base(r.id); if (!b || !b.mine) return; here[b.round] = 1;
-        (r.partners || []).forEach(function (p) { if (!p || !p.userId || p.userId === o.user) return; var s = scoresOf(r, p); w[b.round + ' ' + p.userId] = { round: b.round, player: p.userId, scores: s, tag: s ? JSON.stringify(s) : 'name' }; }); });
+      var w = {}, here = {}, m = mem(); rounds().forEach(function (r) { var b = base(r.id); if (!b || !b.mine) return; here[b.round] = 1;
+        (r.partners || []).forEach(function (p) { if (!p || !p.userId || p.userId === o.user) return; var k = b.round + ' ' + p.userId, s = p.handed > ((m.backs || {})[k] || 0) || out(m.sent[k]) ? scoresOf(r, p) : null; w[b.round + ' ' + p.userId] = { round: b.round, player: p.userId, scores: s, tag: s ? JSON.stringify(s) : 'name' }; }); });
       return { list: w, here: here };
     }
+    function same(was, tag) { return was === tag || (tag === 'name' && out(was)); }   // a hole opened again: the server keeps the scores it has until they are complete again
     async function send() {
       var w = wanted(), m = mem(), k, a;
       for (k of Object.keys(w.list)) {
-        var x = w.list[k]; if (m.sent[k] === x.tag || m.wait[k] > now()) continue;
+        var x = w.list[k]; if (same(m.sent[k], x.tag) || m.wait[k] > now()) continue;
         try { a = await o.rpc('put_partner', { round: x.round, player: x.player, scores: x.scores }); m = mem(); m.sent[k] = x.tag; delete m.wait[k]; m.states[k] = a; keep(m); }
         catch (e) { if (!/no_such_player|not_your_round|too_many/.test(e.message)) throw e; m = mem(); m.wait[k] = now() + (/too_many/.test(e.message) ? HOUR : 24 * HOUR); keep(m); }
       }
       // taken out here. Only what this phone had sent or seen itself, so a phone that is behind never takes out somebody new
       for (k of Object.keys(m.sent)) { if (w.list[k]) continue; var id = k.split(' '); if (w.here[id[0]]) await o.rpc('drop_partner', { round: id[0], player: id[1] }); m = mem(); delete m.sent[k]; delete m.states[k]; keep(m); }
     }
-    this.pending = function () { var w = wanted().list, m = mem(); return Object.keys(w).some(function (k) { return m.sent[k] !== w[k].tag && !(m.wait[k] > now()); }) || Object.keys(m.sent).some(function (k) { return !w[k]; }); };
+    function scoresDue() { var w = wanted().list, m = mem(); return Object.keys(w).some(function (k) { return w[k].scores && m.sent[k] !== w[k].tag && !(m.wait[k] > now()); }); }
+    function learn(list) { var m = mem(), was = m.backs || {}; m.states = {}; m.backs = {}; (list || []).forEach(function (x) { var k = x.round + ' ' + x.player; m.states[k] = { state: x.state, card: x.card }; var b = Math.max(x.back == null ? -1 : x.back, was[k] == null ? -1 : was[k]); if (b < 0) return; m.backs[k] = b; if (b !== was[k] && out(m.sent[k])) m.sent[k] = 'name'; }); keep(m); }
+    this.takeBack = async function (id, user) {
+      if (busy) await busy.catch(function () {}); var b = base(id), r = rounds().find(function (x) { return String(x.id) === String(id); }), p = r && (r.partners || []).find(function (x) { return x && x.userId === user; }), k, a, m, h = p && p.handed || 0; if (!b) return;   // the round isn't online: nothing can be out
+      try { a = await o.rpc('take_back_partner', { round: b.round, player: user, handed: h }); } catch (e) {
+        if (!(e instanceof TypeError)) throw new Error('failed'); k = b.round + ' ' + user; m = mem(); if (out(m.sent[k])) throw new Error('offline');
+        // tapped, but never sent from here: undone at once. Another phone may have sent it, so the server hears it later
+        m.undo = m.undo || {}; m.undo[k] = h; m.backs = m.backs || {}; m.backs[k] = Math.max(h, m.backs[k] || 0); keep(m); return;
+      }
+      if (!a) { await self.run().catch(function () {}); throw new Error('saved'); }
+      k = b.round + ' ' + user; m = mem(); m.backs = m.backs || {}; m.backs[k] = Math.max(h, m.backs[k] || 0); if (m.sent[k]) m.sent[k] = 'name'; keep(m);
+    };
+    this.pending = function () { var w = wanted().list, m = mem(); return Object.keys(w).some(function (k) { return !same(m.sent[k], w[k].tag) && !(m.wait[k] > now()); }) || Object.keys(m.sent).some(function (k) { return !w[k]; }) || Object.keys(m.undo || {}).length > 0; };
     this.run = function () {
       if (busy) return busy; if (!o.ready()) return Promise.resolve();
       busy = (async function () {
-        await send(); var t = turn, s = await o.rpc('my_partners', {}), n = await o.rpc('partner_news', {}), m = mem(); m.states = {}; (s || []).forEach(function (x) { m.states[x.round + ' ' + x.player] = { state: x.state, card: x.card }; }); if (t === turn) m.news = n || []; keep(m);
+        for (var k of Object.keys(mem().undo || {})) { var u = k.split(' '), v = mem(); await o.rpc('take_back_partner', { round: u[0], player: u[1], handed: v.undo[k] }); v = mem(); delete v.undo[k]; keep(v); }
+        if (scoresDue()) learn(await o.rpc('my_partners', {}));   // taken back on another phone meanwhile?
+        await send(); var t = turn, s = await o.rpc('my_partners', {}), n = await o.rpc('partner_news', {}); learn(s); if (t === turn) { var m = mem(); m.news = n || []; keep(m); }
       })().finally(function () { busy = null; }); return busy;
     };
     this.state = function (id, user) { var b = base(id), s = b && mem().states[b.round + ' ' + user]; return s ? s.state : ''; };
+    this.sent = function (id, user) { var b = base(id); return !!b && out(mem().sent[b.round + ' ' + user]); };
     this.cardId = function (id, user) { var b = base(id), s = b && mem().states[b.round + ' ' + user]; return s && s.card || ''; };
     this.news = function () { return mem().news.map(function (x) { return Object.assign({}, x, { card: x.card || null, own: x.own ? localId(x.own) : '', who: Object.assign({}, x.who, { name: (x.who.name || '').trim() || '@' + x.who.handle }) }); }); };
     // an answer the server gave before the tap is thrown away (turn)
@@ -87,6 +107,8 @@
   root.keddiePartners = {
     scoresOf: scoresOf, playedOf: playedOf,   // for people.js
     state: function (r, u) { return P ? P.state(r, u) : ''; },
+    sent: function (r, u) { return !!P && P.sent(r, u); },
+    takeBack: function (r, u) { return P ? P.takeBack(r, u) : none(); },
     card: async function (r, p) { if (!P) return null; var s = p.sent, id = p.userId ? P.cardId(r, p.userId) : s && root.keddieCards.state(s) === 'saved' ? s.id : ''; if (!id) return null; var c = await A.rpc('see_card', { card: id }); return c ? F.round(c) : null; },
     news: function () { return P ? P.news() : []; },
     answer: async function (id, what) { if (!P) return none(); var mine = P; try { var c = await P.answer(id, what); } catch (e) { return failed(e); } if (!c) return '';
