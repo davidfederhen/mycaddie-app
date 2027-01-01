@@ -21,7 +21,7 @@
   function cardOf(r, o) {
     var n = (r.holes || []).length, st = r.start || 0, d = { complete: true, manual: true, holes: [], linkPars: [] }, sum = 0, par = 0, i;
     for (i = 0; i < n; i++) { d.holes.push({ score: null, putts: null, fw: null }); d.linkPars.push(null); }
-    o.holes.forEach(function (x) { var k = x.h - 1 - (n > 9 ? 0 : st); if (k < 0 || k >= n) return; d.holes[k] = { score: x.score, putts: null, fw: null, saved: true }; d.linkPars[k] = x.par; sum += x.score || 0; par += x.par || 0; });
+    o.holes.forEach(function (x) { var k = x.h - 1 - (n > 9 ? 0 : st); if (k < 0 || k >= n) return; d.holes[k] = { score: x.score, putts: typeof x.putts === 'number' ? x.putts : null, fw: null, saved: true }; if (x.pickup) d.holes[k].pickup = true; d.linkPars[k] = x.par; sum += x.score || 0; par += x.par || 0; });
     d.total = sum; d.par = par; ['start', 'from', 'pars', 'kind'].forEach(function (k) { if (r[k] != null) d[k] = r[k]; }); return d;
   }
   async function link(o) {
@@ -57,8 +57,8 @@
     }
     // claimed: the round comes with the next sync. Never over a round, a sheet or somebody typing
     var el = document.activeElement, id = 'c' + c.id; if (!round(id)) { next = Date.now() + 1500; A.run(); return; }
-    if (/^(SignIn|CreateAccount|RoundHole|StartRound)$/.test(at) || document.querySelector('[data-account] [role=dialog]') || (el && el.tagName === 'INPUT')) return;
-    localStorage.removeItem(COME); localStorage.setItem('mycaddie.openRound', id); localStorage.setItem('mycaddie.roundFrom', 'Main.dc.html'); window.DCApp.go('RoundRecord'); A.toast('It’s yours now. One in the books');
+    if (A.naming() || /^(SignIn|CreateAccount|RoundHole|StartRound)$/.test(at) || document.querySelector('[data-account] [role=dialog]') || (el && el.tagName === 'INPUT')) return;
+    localStorage.removeItem(COME); localStorage.setItem('mycaddie.openRound', id); localStorage.setItem('mycaddie.roundFrom', 'Main.dc.html'); window.DCApp.go('RoundRecord'); A.toast('It’s yours now. Check the scores, then sign it');
   }
   setInterval(tick, 700); setInterval(look, 12e4); setTimeout(look, 4000); document.addEventListener('visibilitychange', function () { look(); }); window.addEventListener('keddie-account', function () { if (!A.user()) localStorage.removeItem(KEPT); });
   window.keddieCards = { can: can, link: link, state: state, text: text, came: came, refresh: function () { look(true); } };
