@@ -1972,3 +1972,45 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
   own.remove({}).catch(function () {});   // screens reloaded while it was showing
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
+
+// ==== ANDROID BACK BUTTON (David, 2027-01-01: "the system back button on android phones always closes the web app"). Android only: on iPhones extra history
+// entries would bring Safari's own swipe back. One history entry per step that back can take: open sheet or question, screen, tab other than Home. So on Home
+// with nothing open the button closes the app, as in other apps. Chrome skips entries that were added without a tap, therefore they are added right after taps,
+// and round mode keeps a few spare ones (there back only closes things or opens the "Leave the round?" question, never the round itself).
+(function () {
+  if (!/Android/i.test(navigator.userAgent) || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) return;
+  var App = window.DCApp, have = (history.state && history.state.kback) || 0, skip = 0, timer = 0;
+  function stage() { return document.getElementById('stage'); }
+  function seen(el) { if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false; var r = el.getBoundingClientRect(), s = stage().getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > s.left + 1 && r.left < s.right - 1 && r.bottom > s.top + 1 && r.top < s.bottom - 1; }
+  function all(root, sel) { return Array.prototype.filter.call(root.querySelectorAll(sel), seen); }
+  function layer() { var n = App.activeName(); return n && App.layerOf(n); }
+  // what lies over the screen: the account question (account.js), otherwise the sheets and questions of the top screen, topmost last
+  function modals() { var own = stage() && all(stage(), '[data-account] [aria-modal="true"]'); if (own && own.length) return own; var l = layer(); return l ? all(l, '[aria-modal="true"]') : []; }
+  function depth() {
+    var s = App.stack(), n = s.length; if (!n) return 0;
+    return n - 1 + (s[0] !== 'Main' ? 1 : 0) + modals().length + (s[n - 1] === 'RoundHole' ? 4 : 0);
+  }
+  function word(el) { return (el.getAttribute('aria-label') || el.textContent || '').trim(); }
+  function find(root, re) { return all(root, 'button,a[href],[role="button"]').filter(function (b) { return re.test(word(b)) && !b.disabled; }); }
+  // a sheet's or question's own way out: its Close, otherwise its Cancel. Looked for in the box itself, then around it (the dark area beside a sheet is its Close button)
+  function out(m) { for (var r = m, i = 0; r && r !== stage() && i < 4; i++, r = r.parentElement) { var b = find(r, /^(Close\b.*|Cancel|Not now|Keep\b.*|Back)$/); if (b.length) return b[0]; if (r.hasAttribute('data-screen')) break; } return null; }
+  function back() {
+    var m = modals(), l = layer(), s = App.stack(), b; if (!l) return;
+    if (m.length) { b = out(m[m.length - 1]); if (b) b.click(); return; }   // no way out of its own: it needs an answer, back does nothing
+    if (s[s.length - 1] === 'RoundHole') { b = find(l, /^Close and save\b/)[0] || l.querySelector('[data-exit]'); if (b) b.click(); return; }
+    b = find(l, /^(Back( to .*)?|Close\b.*)$/)[0]; if (b) { b.click(); return; }
+    if (s.length > 1) App.go(s[s.length - 2]); else if (s[0] !== 'Main') App.go('Main');
+  }
+  // as many entries as there are steps back
+  function fit() {
+    if (skip) return; var d = depth();
+    while (have < d) { have++; history.pushState({ kback: have }, ''); }
+    if (have > d) { skip = 1; var n = have - d; have = d; history.go(-n); setTimeout(function () { skip = 0; }, 400); }
+  }
+  function soon() { clearTimeout(timer); setTimeout(fit, 80); timer = setTimeout(fit, 700); }   // the slide of a screen takes 0.3 s
+  window.addEventListener('popstate', function () {
+    if (skip) { skip = 0; soon(); return; }
+    if (!have) return; have--; back(); soon();
+  });
+  window.addEventListener('click', soon, true); window.addEventListener('load', soon);
+})();
