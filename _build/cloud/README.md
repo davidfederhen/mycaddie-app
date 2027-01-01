@@ -93,7 +93,7 @@ an app with this friends.js goes live. Checks: `test/usernames.sql` (in run.sh),
 
 ## Partners who aren't on keddie yet (011_people.sql, src/people.js)
 
-NOT on the live database yet. A partner typed by name is a person with an id (`personId` in the round). Scores wait in `inside.person_cards`, which no phone can read directly. The scorer can open them for 7 days, or 30 days after sending;
+A partner typed by name is a person with an id (`personId` in the round). Scores wait in `inside.person_cards`, which no phone can read directly. The scorer can open them for 7 days, or 30 days after sending;
 then `my_people()` no longer hands them out and people.js turns the partner into "Guest" on every phone. One link per person (`keddie.app/c/<token>`, same address as 007, the page asks `card_by_link` first, then `cards_by_link`).
 `take_cards()` turns chosen cards into unsigned rounds of the player and writes `inside.asks` rows, so that from then on everything works as in 008. `take_back()` undoes it for 14 days. Nobody is told a no.
 people.js never closes anything by the phone's own clock and never writes into an open sheet or a round being played. The calls for the screens are listed at its top. Checks: `test/people.sql` (in run.sh), `TEST=people.test.cjs`,

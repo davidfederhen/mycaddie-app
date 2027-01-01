@@ -58,6 +58,7 @@ const only = process.env.ONLY; let bad = 0; const ok = (n, c, i) => { if (!c) ba
   }
 
   if (!only || only === 'player') {
+  if (!only) { await d.go('Main'); await d.p.evaluate(() => ['mycaddie.nextRound', 'mycaddie.liveHole'].forEach((k) => localStorage.removeItem(k))); await K(d, 'rename', ids.mike, 'Mike'); }   // the first half renamed him and teed off
   const l = await K(d, 'link', ids.mike); await K(d, 'sent', ids.mike);
   const m = await phone(M, base('Mike', 'Tan', 'miketan')); await until(() => sql(`select count(*) from profiles where id='${M}'`) === '1'); await m.p.goto(U + '#card=' + l.url.split('/c/')[1]); await m.p.reload(); ok('after the link the cards open by themselves', await until(async () => await top(m) === 'CardOffer'), await top(m)); await W(m, 700);
   const O = m.sc('CardOffer').last(); let t = await O.innerText(); ok('two cards from David', /David kept two of your cards\./.test(t) && /Save 2 rounds/.test(t) && /90/.test(t), t); await m.shot('offer'); await O.locator('[data-offer-look]').first().click(); await W(m, 600); const C = O.locator('[data-card-look]'); ok('with the course and its day', /Black Mountain/.test(t) && !/object/.test(t), t); ok('the whole card', await C.locator('[data-look-total]').innerText() === '90' && await C.locator('[data-look-holes] [role=img]').count() === 18, await C.innerText()); await m.shot('look'); await m.p.mouse.click(200, 40); await W(m, 600);
