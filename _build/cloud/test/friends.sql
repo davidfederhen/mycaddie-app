@@ -51,7 +51,7 @@ select t('An address nobody confirmed finds nobody', $$names('b@example.com') is
 select be('a'); insert into private_parts(user_id,part,data) values (pid('a'),'settings','{"privacy":{"email":"me"}}'); select t('Not yourself by email', $$names('anna.post@example.com') is null$$); select be('d'); select t('Switched off: not by email, still by name', $$names('anna.post@example.com') is null and names('anna') is not null$$);
 select no('The list of lookups is closed', $$select * from inside.lookups$$);
 select t('Not yourself, nobody without a username', $$find_players('david')='[]' and names('ffff') is null$$);
-select be('c'); select t('Search shows club, handicap, picture and nothing more', $$find_players('david')=jsonb_build_array(jsonb_build_object('id',pid('d'),'handle','david','name','David F','photo',pid('d')||'/face.jpg','home','club-x/north','hcp','18.4','follow','none'))$$);
+select be('c'); select t('Search shows club, handicap, picture and nothing more', $$find_players('david')=jsonb_build_array(jsonb_build_object('id',pid('d'),'handle','david','name','David F','photo',pid('d')||'/face.jpg','home','club-x/north','hcp','18.4','follow','none','group','other'))$$);
 select be('d'); insert into private_parts(user_id,part,data) values (pid('d'),'settings','{"privacy":{"home":"me","hcp":"me"}}'); select be('c'); select t('Hidden club and handicap stay hidden in the search', $$not find_players('david')->0 ?| array['home','hcp']$$);
 select be('d'); update private_parts set data='{}' where part='settings';
 -- the exact username comes first

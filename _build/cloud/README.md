@@ -59,3 +59,11 @@ No table changes. The app asks Supabase for a 6-digit code (`/otp`) and sends it
 `test/run-auth.sh` checks this against the real sign-in server (GoTrue): one address is one account in both orders with another provider, a password somebody
 else set for an address does not open it. `TEST=email-app.test.cjs APP=<built app>` does the same with the app in a browser. How to get GoTrue: see the script.
 A player who hid their address at Apple gets a second account with an email code; the server can't know that they belong together.
+
+## Playing partners on keddie (008_partners.sql, src/partners.js)
+
+A partner with a `userId` is put into the round on the server by itself (`put_partner`), with their scores once the round is complete. The scores wait in `inside.asks`, which no phone can read, because
+a no is never told: for the scorer "no", "no answer" and "blocked" are all `waiting`. The player answers in Notifications (`partner_news`, `answer_partner`): `add` turns the scores into their own card of that
+round, `same` keeps their own round of that day and joins it to the scorer's (`rounds_of`, `played`, `mates`). Only then can the two open each other's cards as playing partners (`near_card`).
+Blocking (`block`, `unblock`, `my_blocks`) makes the two strangers to each other in both directions: `near()` says 9. New functions that show a player must go through `near()`, `near_card()` or `blocked()`.
+Checks: `test/partners.sql` (in run.sh), `TEST=partners.test.cjs` and, in a browser, `TEST=partners-app.test.cjs APP=<built app>`. The screens' calls are listed at the top of partners.js.

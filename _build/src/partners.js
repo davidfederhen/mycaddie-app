@@ -1,0 +1,90 @@
+/* Keddie playing partners who are on keddie (window.keddiePartners). Server side and rules: cloud/008_partners.sql. Partners by link stay with cards.js.
+   SCORER. Nothing to call for putting somebody in: a partner in a round with a userId, { name, userId, card: { holes } }, is sent by itself once the round is saved online, and their scores
+   once the round is complete and every hole has one. Corrections follow until the partner has answered. Taken out of the round = taken out there too.
+     state(round, userId)   'card' = their card can be opened · 'in' = they confirmed · 'waiting' = no answer. A no and a block look the same as no answer, so the screens must not promise more · '' = not sent yet
+     card(round, partner)   promise of the partner's card of this round, shaped like a friend's round in keddieFriends.feed(), or null = nothing to open. Fails without signal. Takes partners by link too
+   PLAYER, for Notifications.
+     news()                 [{ id, kind, who, at, day, course: { course, courseId, club, layout }, card: { total, par, start, holes: [score] } or null, own: id of the player's own round or '' }], newest first
+                            kind 'ask' = put into a round by somebody who isn't a friend (yes / no) · 'card' = their scores are there (add / no) · 'same' = the player has a round of that day already (same / no)
+     answer(id, what)       'yes' | 'no' | 'add' | 'same'. The item goes at once; promise of the id of the player's round ('' for yes and no). After 'add' it is on the phone when the promise comes back. Failures show their own message, and the item comes back
+   BLOCKING. Works in both directions, the other player isn't told. A blocked player's page is null, like one that isn't there.
+     block(id), unblock(id) promises; failures show their own message. blocks() promise of [person + at]
+     refresh()              looks for news now
+   Searching players: keddieFriends.search(text), each with group 'friend' | 'club' | 'other', already in this order. From three letters on. It fails with too_many_searches after 200 searches in an hour.
+   Event "keddie-partners" on window = something changed. */
+(function (root) {
+  var MEM = 'keddie.partners', DATA = 'mycaddie.data', CLOUD = 'keddie.cloud', HOUR = 36e5;
+  // the scores of a partner as the start of their card, or null as long as a hole is missing. Nothing about the scorer
+  function scoresOf(r, p) {
+    var h = p.card && p.card.holes, n = (r.holes || []).length; if (!r.complete || !h || !n || h.length !== n || h.some(function (s) { return s == null; })) return null;
+    var d = { holes: h.map(function (s) { return { score: s, saved: true }; }), total: h.reduce(function (a, s) { return a + s; }, 0) };
+    ['start', 'from', 'par', 'pars', 'kind'].forEach(function (k) { if (r[k] != null) d[k] = r[k]; }); return d;
+  }
+  // o: ls, user, rpc(name, args), now(), changed(), ready() = signed in, synced, with a username
+  function Partners(o) {
+    var ls = o.ls, now = o.now || Date.now, self = this, busy = null, turn = 0;
+    function read(k) { try { return JSON.parse(ls.getItem(k) || 'null'); } catch (e) { return null; } }
+    function mem() { var m = read(MEM); return m && m.user === o.user ? m : { user: o.user, sent: {}, wait: {}, states: {}, news: [] }; }
+    function keep(m) { var v = JSON.stringify(m); if (ls.getItem(MEM) === v) return; ls.setItem(MEM, v); if (o.changed) o.changed(); }
+    function base(id) { var m = read(CLOUD), b = m && m.user === o.user && (m.rounds || {})[id]; return b && b.rev ? b : null; }
+    function rounds() { return ((read(DATA) || {}).rounds || []).filter(Boolean); }
+    function localId(card) { var m = read(CLOUD), r = m && m.user === o.user && m.rounds || {}; return Object.keys(r).find(function (id) { return r[id].card === card; }) || ''; }
+
+    // what the server should know: one entry per partner. here = the server's ids of all rounds on this phone
+    function wanted() {
+      var w = {}, here = {}; rounds().forEach(function (r) { var b = base(r.id); if (!b || !b.mine) return; here[b.round] = 1;
+        (r.partners || []).forEach(function (p) { if (!p || !p.userId || p.userId === o.user) return; var s = scoresOf(r, p); w[b.round + ' ' + p.userId] = { round: b.round, player: p.userId, scores: s, tag: s ? JSON.stringify(s) : 'name' }; }); });
+      return { list: w, here: here };
+    }
+    async function send() {
+      var w = wanted(), m = mem(), k, a;
+      for (k of Object.keys(w.list)) {
+        var x = w.list[k]; if (m.sent[k] === x.tag || m.wait[k] > now()) continue;
+        try { a = await o.rpc('put_partner', { round: x.round, player: x.player, scores: x.scores }); m = mem(); m.sent[k] = x.tag; delete m.wait[k]; m.states[k] = a; keep(m); }
+        catch (e) { if (!/no_such_player|not_your_round|too_many/.test(e.message)) throw e; m = mem(); m.wait[k] = now() + (/too_many/.test(e.message) ? HOUR : 24 * HOUR); keep(m); }
+      }
+      // taken out here. Only what this phone had sent or seen itself, so a phone that is behind never takes out somebody new
+      for (k of Object.keys(m.sent)) { if (w.list[k]) continue; var id = k.split(' '); if (w.here[id[0]]) await o.rpc('drop_partner', { round: id[0], player: id[1] }); m = mem(); delete m.sent[k]; delete m.states[k]; keep(m); }
+    }
+    this.pending = function () { var w = wanted().list, m = mem(); return Object.keys(w).some(function (k) { return m.sent[k] !== w[k].tag && !(m.wait[k] > now()); }) || Object.keys(m.sent).some(function (k) { return !w[k]; }); };
+    this.run = function () {
+      if (busy) return busy; if (!o.ready()) return Promise.resolve();
+      busy = (async function () {
+        await send(); var t = turn, s = await o.rpc('my_partners', {}), n = await o.rpc('partner_news', {}), m = mem(); m.states = {}; (s || []).forEach(function (x) { m.states[x.round + ' ' + x.player] = { state: x.state, card: x.card }; }); if (t === turn) m.news = n || []; keep(m);
+      })().finally(function () { busy = null; }); return busy;
+    };
+    this.state = function (id, user) { var b = base(id), s = b && mem().states[b.round + ' ' + user]; return s ? s.state : ''; };
+    this.cardId = function (id, user) { var b = base(id), s = b && mem().states[b.round + ' ' + user]; return s && s.card || ''; };
+    this.news = function () { return mem().news.map(function (x) { return Object.assign({}, x, { card: x.card || null, own: x.own ? localId(x.own) : '', who: Object.assign({}, x.who, { name: (x.who.name || '').trim() || '@' + x.who.handle }) }); }); };
+    // an answer the server gave before the tap is thrown away (turn)
+    this.answer = async function (id, what) {
+      var m = mem(), x = m.news.find(function (n) { return n.id === id; }), a; m.news = m.news.filter(function (n) { return n.id !== id; }); turn++; keep(m);
+      try { a = await o.rpc('answer_partner', { ask: id, answer: what }); } catch (e) { turn++; m = mem(); if (x && !/no_such_round|already_in_round/.test(e.message) && !m.news.some(function (n) { return n.id === id; })) { m.news.unshift(x); m.news.sort(function (p, q) { return p.at < q.at ? 1 : -1; }); keep(m); } throw e; }
+      turn++; return a && a.card || '';
+    };
+    this.localId = localId;
+    this.forget = function (player) { var m = mem(); m.news = m.news.filter(function (x) { return x.who.id !== player; }); turn++; keep(m); };
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { Partners: Partners, scoresOf: scoresOf }; return; }
+
+  // ---- in the app ----
+  var A = root.keddieAccount, F = root.keddieFriends, P = null, user = null, last = 0;
+  function tell() { root.dispatchEvent(new CustomEvent('keddie-partners')); }
+  function follow() { var u = A.user(); if (u === user) return; user = u; if (!u) localStorage.removeItem(MEM); P = u ? new Partners({ ls: localStorage, user: u, rpc: A.rpc, changed: tell, ready: function () { return A.settled() && F.username().state === 'ok'; } }) : null; last = 0; tell(); }
+  function look(now) { if (!P || document.hidden) return; if (now || Date.now() - last > 12e4 || P.pending()) { if (!now && Date.now() - last < 8000) return; last = Date.now(); P.run().catch(function () {}); } }
+  function failed(e) { var m = String(e && e.message || ''); console.warn('partners', e); A.toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : /already_in_round/.test(m) ? 'You already have this round' : /no_such_round/.test(m) ? 'This round is no longer here' : /no_such_player/.test(m) ? 'This player is no longer here' : 'That didn’t work. Please try again', /already|no_such/.test(m) ? 'warn' : 'bad'); if (/no_such_round|already/.test(m)) look(true); throw e; }
+  var none = function () { return Promise.reject(new Error('signed out')); };
+  function pause(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  root.keddiePartners = {
+    state: function (r, u) { return P ? P.state(r, u) : ''; },
+    card: async function (r, p) { if (!P) return null; var s = p.sent, id = p.userId ? P.cardId(r, p.userId) : s && root.keddieCards.state(s) === 'saved' ? s.id : ''; if (!id) return null; var c = await A.rpc('see_card', { card: id }); return c ? F.round(c) : null; },
+    news: function () { return P ? P.news() : []; },
+    answer: async function (id, what) { if (!P) return none(); var mine = P; try { var c = await P.answer(id, what); } catch (e) { return failed(e); } if (!c) return '';
+      for (var i = 0; what === 'add' && i < 8 && P === mine && !P.localId(c); i++) { await A.run(); if (!P.localId(c)) await pause(600); } look(true); return (P && P.localId(c)) || 'c' + c; },
+    block: function (id) { if (!P) return none(); return A.rpc('block', { player: id }).then(function () { P.forget(id); F.gone(id); look(true); }, failed); },
+    unblock: function (id) { if (!P) return none(); return A.rpc('unblock', { player: id }).then(function () { look(true); tell(); }, failed); },
+    blocks: function () { return P ? A.rpc('my_blocks', {}).then(function (l) { return (l || []).map(function (p) { return Object.assign({}, p, { name: (p.name || '').trim() || '@' + p.handle }); }); }) : none(); },
+    refresh: function () { look(true); }
+  };
+  root.addEventListener('keddie-account', follow); root.addEventListener('online', function () { look(true); }); document.addEventListener('visibilitychange', function () { look(); }); setInterval(look, 5000); follow();
+})(typeof window === 'undefined' ? globalThis : window);

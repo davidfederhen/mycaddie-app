@@ -1,0 +1,40 @@
+// Checks src/partners.js with src/cloud.js (real saving) against the real rules: David scores, Jan is a friend, Mike a stranger. Usage: TEST=partners.test.cjs POSTGREST=… sh run-sync.sh
+const crypto = require('crypto'), { execFileSync } = require('child_process'), { Partners } = require('../../src/partners.js'), { toRound } = require('../../src/friends.js'), C = require(process.env.CLOUD_JS);
+const sql = (q) => execFileSync(process.env.PSQL, ['-h', process.env.PGH, '-U', 'postgres', '-qtAc', q]).toString().trim();
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url'), jwt = (sub) => { const h = b64({ alg: 'HS256', typ: 'JWT' }) + '.' + b64({ role: 'authenticated', sub, exp: 4e9 }); return h + '.' + crypto.createHmac('sha256', process.env.SECRET).update(h).digest('base64url'); };
+let bad = 0; const ok = (n, c, i) => { if (!c) bad++; console.log((c ? 'ok    ' : 'FAIL  ') + n + (c ? '' : ' | ' + JSON.stringify(i === undefined ? '' : i).slice(0, 500))); };
+const store = () => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => delete m[k] }; };
+let clock = Date.now();
+function phone(u) {
+  const ls = store(), g = { ls, log: [], u }; ls.setItem('mycaddie.data', '{"rounds":[]}');
+  g.sync = new C.Sync({ ls, user: u, uuid: () => crypto.randomUUID(), api: C.rest({ url: process.env.REST, key: 'k', user: u, token: () => jwt(u), fetch: (x, i) => fetch(x.replace('/rest/v1', ''), i) }) }); g.sync.approve();
+  g.rpc = async (fn, args) => { if (g.dead) throw new TypeError('no signal'); g.log.push(fn); const r = await fetch(process.env.REST + '/rpc/' + fn, { method: 'POST', headers: { Authorization: 'Bearer ' + jwt(u), 'Content-Type': 'application/json' }, body: JSON.stringify(args) }), t = await r.text(); if (!r.ok) throw new Error(t); return t ? JSON.parse(t) : null; };
+  g.p = new Partners({ ls, user: u, now: () => clock, ready: () => true, rpc: g.rpc });
+  g.rounds = () => JSON.parse(ls.getItem('mycaddie.data')).rounds; g.edit = (fn) => { const d = JSON.parse(ls.getItem('mycaddie.data')); fn(d.rounds); ls.setItem('mycaddie.data', JSON.stringify(d)); g.sync.noticed(); };
+  g.run = async () => { await g.sync.run(); await g.p.run(); }; g.card = async (r, id) => { const c = g.p.cardId(r, id); return c ? toRound(await g.rpc('see_card', { card: c })) : null; }; return g;
+}
+const user = (h, n) => { const u = crypto.randomUUID(); sql(`insert into auth.users(id) values ('${u}'); insert into profiles(id,handle,name) values ('${u}','${h}','${n}'); insert into private_parts(user_id,part,data) values ('${u}','settings','{"privacy":{"rounds":"me"}}')`); return u; };
+const PARS = [4, 5, 3, 4, 4, 5, 4, 3, 4], round = (id, x) => ({ id, date: '2026-12-30', teeTime: '08:40', course: 'Black Mountain · East', courseId: 'bm/east', club: 'Black Mountain', par: 36, pars: PARS, total: 40, complete: true, hcp: '18.4', holes: PARS.map((s) => ({ score: s + 1, putts: 2 })), ...x });
+(async () => {
+  const D = user('david', 'David F'), J = user('jank', 'Jan Kramer'), M = user('miketan', 'Mike Tan'), d = phone(D), j = phone(J), m = phone(M); sql(`insert into follows(follower,player,state) values ('${J}','${D}','confirmed')`);
+  d.edit((r) => r.push(round('l1', { complete: false, live: true, partners: [{ name: 'Jan Kramer', userId: J }, { name: 'Mike Tan', userId: M }, { name: 'Tom', userId: null }] }))); ok('not before the round is saved', !d.p.pending()); await d.p.run(); ok('nothing sent', !d.log.includes('put_partner'));
+  await d.run(); ok('saved: both are sent, the typed name isn’t', d.log.filter((x) => x === 'put_partner').length === 2 && d.p.state('l1', J) === 'waiting' && d.p.state('l1', M) === 'waiting' && !d.p.pending());
+  await d.run(); ok('once is enough', d.log.filter((x) => x === 'put_partner').length === 2);
+  await j.run(); await m.run(); ok('the stranger is asked, the friend isn’t', !j.p.news().length && m.p.news()[0].kind === 'ask' && m.p.news()[0].who.name === 'David F' && m.p.news()[0].card === null, [j.p.news(), m.p.news()]);
+  m.dead = true; let e = null; const a = m.p.answer(m.p.news()[0].id, 'yes').catch((x) => { e = x; }); ok('the item goes at once', !m.p.news().length); await a; ok('no signal: it is back, and the screen is told', !!e && m.p.news().length === 1); m.dead = false; await m.p.answer(m.p.news()[0].id, 'yes'); await d.run(); ok('David sees that he is in, nothing to open', d.p.state('l1', M) === 'in' && await d.card('l1', M) === null);
+  const S = PARS.map((s) => s + 2); d.edit((r) => { r[0].partners[1].card = { holes: S }; }); await d.run(); await m.run(); ok('scores wait until the round is over', !m.p.news().length);
+  d.edit((r) => { r[0].complete = true; r[0].partners[0].card = { holes: S.map((s, i) => (i ? s : null)) }; }); await d.run(); await m.run(); await j.run(); ok('over: the whole card arrives, the one with a hole missing doesn’t', m.p.news()[0].kind === 'card' && m.p.news()[0].card.total === 54 && m.p.news()[0].card.par === 36 && !j.p.news().length, m.p.news());
+  d.edit((r) => { r[0].partners[1].card.holes[0] = 9; }); await d.run(); await m.run(); ok('a correction follows', m.p.news()[0].card.total === 57);
+  const c = await m.p.answer(m.p.news()[0].id, 'add'); await m.sync.run(); ok('added: the round is on Mike’s phone, nothing of David’s in it', m.p.localId(c) === 'c' + c && m.rounds()[0].total === 57 && m.rounds()[0].complete && m.rounds()[0].holes[0].score === 9 && !m.rounds()[0].hcp && !m.rounds()[0].partners && m.rounds()[0].courseId === 'bm/east', m.rounds());
+  await d.run(); let f = await d.card('l1', M); ok('David opens it', f.total === 57 && f.player.name === 'Mike Tan' && f.friend, f); m.edit((r) => { r[0].holes[0].score = 7; r[0].total = 55; }); await m.run(); f = await d.card('l1', M); ok('Mike’s own corrections show there', f.total === 55);
+  d.edit((r) => { r[0].partners[1].card.holes[0] = 3; }); await d.run(); await m.run(); ok('David’s don’t any more', (await d.card('l1', M)).total === 55 && m.rounds()[0].total === 55);
+  // Jan kept his own
+  j.edit((r) => r.push(round('j1', { total: 45, partners: [{ name: 'David F', userId: D }] }))); await j.run(); ok('Jan has that round himself: same round?', j.p.news()[0].kind === 'same' && j.p.news()[0].own === 'j1' && j.p.news()[0].card === null, j.p.news()); await d.run(); ok('David is asked too', d.p.news()[0].kind === 'same' && d.p.news()[0].own === 'l1' && d.p.state('l1', J) === 'waiting');
+  await j.p.answer(j.p.news()[0].id, 'same'); await j.run(); await d.run(); ok('one tap joins both', (await d.card('l1', J)).total === 45 && (await j.card('j1', D)).total === 40 && !d.p.news().length && j.rounds().length === 1, [d.p.news()]);
+  // taken out, and a phone that is behind
+  const d2 = phone(D); await d2.run(); ok('David’s second phone knows it all', d2.p.state('l1', M) === 'card' && d2.p.state('l1', J) === 'card'); d.edit((r) => { r.push(round('l2', { date: '2026-12-31', partners: [{ name: 'Mike Tan', userId: M, card: { holes: S } }] })); }); await d.run(); await d2.p.run(); ok('a phone that is behind takes nobody out', d2.log.filter((x) => x === 'drop_partner').length === 0);
+  await m.run(); ok('a second round waits', m.p.news().length === 1); d.edit((r) => { r.find((x) => x.id === 'l2').partners = []; }); await d.run(); await m.run(); ok('taken out: it is gone', !m.p.news().length && d.p.state('l2', M) === '');
+  const gone = crypto.randomUUID(); d.edit((r) => { r.find((x) => x.id === 'l2').partners = [{ name: 'X', userId: gone }, { name: 'Jan Kramer', userId: J }]; }); await d.run(); ok('a player who isn’t there doesn’t hold up the others', d.p.state('l2', gone) === '' && d.p.state('l2', J) === 'waiting' && !d.p.pending()); const n = d.log.length; await d.run(); ok('and isn’t tried again right away', d.log.slice(n).join() === 'my_partners,partner_news');
+  await m.rpc('block', { player: D }); await d.run(); ok('blocked: nothing to open, no hint', d.p.state('l1', M) === 'in' && await d.card('l1', M) === null);
+  console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
+})();

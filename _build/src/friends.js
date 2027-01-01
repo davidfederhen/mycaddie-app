@@ -7,7 +7,7 @@
      feed()            the newest signed rounds of the players you follow, shaped like the own rounds, plus player and friend: true
      follow(id, person) true = asked, null = no username yet; unfollow(id), answer(id, yes). Failures show their own message
      stamp()           a number that changes with every change
-     search(text)      promise of [person + follow: 'none' | 'asked' | 'following']
+     search(text)      promise of [person + follow: 'none' | 'asked' | 'following', group: 'friend' | 'club' | 'other'], in the order to show. Fails with too_many_searches after 200 in an hour
      page(id)          promise of a player's page as the server hands it out (see_player), or null
      username()        { state: 'none' | 'wait' | 'ok' | 'taken' | 'form', handle }: whether others can find you
      check(handle)     promise of 'free' | 'mine' | 'taken' | 'form'
@@ -63,6 +63,9 @@
     this.unfollow = function (id) { return tap(function (l, m) { out(l.asked, id); out(l.following, id); m.feed = m.feed.filter(function (r) { return r.player.id !== id; }); }, 'unfollow', { player: id }); };
     this.answer = function (id, yes) { return tap(function (l, m) { out(l.requests, id); out(l.followers, id); if (yes) { l.followers.unshift(id); m.people[id] = Object.assign({}, m.people[id], { since: new Date(now()).toISOString() }); } }, 'answer_follow', { follower: id, yes: !!yes }); };
 
+    // somebody I just blocked: gone at once, the server has done the same
+    this.gone = function (id) { var m = mem(); LISTS.forEach(function (k) { out(m.lists[k], id); }); m.feed = m.feed.filter(function (r) { return r.player.id !== id; }); turn++; tried = 0; keep(m); };
+
     this.list = function () { var m = mem(), l = m.lists, P = m.people, age = function (at) { return now() - Date.parse(at || 0); };
       return { requests: l.requests.slice(), followers: l.followers.slice(), following: l.following.slice(), asked: l.asked.slice(),
         back: l.followers.filter(function (id) { return age(P[id] && P[id].since) < 14 * DAY; }).map(function (id) { return { id: id, at: Date.parse(P[id].since) }; }),
@@ -100,7 +103,7 @@
     picture: function (file) { if (!F || !file) return ''; if (faces[file] === undefined) { faces[file] = ''; var mine = F; A.file(file).then(function (b) { if (F !== mine) return; faces[file] = URL.createObjectURL(b); tell(); }, function () { setTimeout(function () { if (!faces[file]) delete faces[file]; }, 60000); }); } return faces[file]; } };
   // the player's own taps. A failure shows as a message here, the lists are back to what they were; follow answers at once: true = asked, null = not possible yet
   function failed(e) { var m = String(e && e.message || ''); console.warn('friends', e); A.toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : /profile_first/.test(m) ? 'Choose a username first, under You' : /too_many/.test(m) ? 'Too many open requests. Wait for some answers first' : 'That didn’t work. Please try again', /profile_first|too_many/.test(m) ? 'warn' : 'bad'); }
-  api.stamp = function () { return stamp; };
+  api.stamp = function () { return stamp; }; api.round = toRound; api.gone = function (id) { if (F) F.gone(id); };
   api.follow = function (id, person) { if (!F) return null; if (F.username().state !== 'ok') { if (F.username().state === 'wait') look(); else { localStorage.setItem(WANT, JSON.stringify({ id: id, person: person || F.person(id), at: Date.now() })); failed(new Error('profile_first')); sessionStorage.setItem('mycaddie.profileTab', 'profile'); root.DCApp.go('Profile'); return null; } } F.follow(id, person).catch(failed); return true; };
   api.unfollow = function (id) { localStorage.removeItem(WANT); if (F) F.unfollow(id).catch(failed); }; api.answer = function (id, yes) { if (F) F.answer(id, yes).catch(failed); };
   ['search', 'page', 'check'].forEach(function (k) { api[k] = function () { return F ? F[k].apply(F, arguments) : none(); }; });
