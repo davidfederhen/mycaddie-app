@@ -335,7 +335,7 @@
     // for friends.js: who is signed in (null while the account is being deleted), whether the account's own data is here already, and calls to the server
     user: function () { var s = session(); return s && !goodbye(s) ? s.user : null; }, settled: function () { return !!sync && sync.status().ok && !!last.at; },
     // for people.js: may rounds be written into the open screen now, and: they were, so redraw and save
-    calm: calm, wrote: function () { if (sync) { sync.noticed(); soon(1500); } redraw(); },
+    calm: calm, wrote: function (quiet) { if (sync) { sync.noticed(); soon(1500); } if (!quiet) redraw(); },
     rpc: async function (name, args) { var r = await fetch(URL_ + '/rest/v1/rpc/' + name, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) }), j = null; try { j = JSON.parse(await r.text()); } catch (e) {} if (!r.ok) throw Object.assign(new Error((j && j.message) || 'http ' + r.status), { status: r.status }); return j; },
     file: async function (path) { var r = await fetch(URL_ + '/storage/v1/object/authenticated/photos/' + path, { headers: { apikey: KEY, Authorization: 'Bearer ' + await token() } }); if (!r.ok) throw new Error('http ' + r.status); return r.blob(); },
     line: function () { var st = sync && sync.status(); return 'account=' + (!st ? 'off' : (st.ok ? st.saved + '/' + st.here : 'asked') + (st.held ? ' held=' + st.held.length : '') + (st.review.length ? ' review=' + st.review.length : '') + (last.error ? ' err=' + last.error : '') + picsLine() + waysLine()) + (why ? ' signin=' + why : ''); } };

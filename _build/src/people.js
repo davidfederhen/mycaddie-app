@@ -1,6 +1,6 @@
 /* Keddie partners who aren't on keddie yet (window.keddiePeople). Server side and rules: cloud/011_people.sql. Players on keddie stay with partners.js.
-   A partner somebody typed: { name, personId, card } in the round. personId comes from add() for somebody new, or from list(). Everything goes out by itself: the name once the round is saved online, the scores once it is complete
-   and every hole has one. Later this file changes the entry itself:
+   A partner somebody typed: { name, personId, card } in the round. personId comes from add() for somebody new, or from list(). Everything goes out by itself: the name once the round is saved online, the scores as soon as
+   every hole has one, signed or not. Later this file changes the entry itself:
      { name: 'Guest', closed: true, personId }   their time is over. Sending a link brings name and scores back
      { name: 'Guest', gone: true, personId }     the same for somebody without scores: nothing can come back
      { name, userId, personId }                  they joined and have the round: from here on a partner on keddie. Taken back = the typed entry with its scores again
@@ -28,13 +28,13 @@
    Event "keddie-people" on window = something changed. */
 (function (root) {
   var MEM = 'keddie.people', DATA = 'mycaddie.data', CLOUD = 'keddie.cloud', HOME = 'https://keddie.app/c/', HOUR = 36e5, DAY = 864e5;
-  var scoresOf = (typeof require === 'function' && typeof module !== 'undefined' ? require('./partners.js') : root.keddiePartners).scoresOf;
+  var lib = typeof require === 'function' && typeof module !== 'undefined' ? require('./partners.js') : root.keddiePartners, scoresOf = lib.scoresOf, playedOf = lib.playedOf;
   function ms(t) { return t ? Date.parse(t) : null; }
   function copy(v) { return JSON.parse(JSON.stringify(v)); }
   function called(p) { return Object.assign({}, p, { name: (p.name || '').trim() || '@' + p.handle }); }
   function cardOf(d) { var h = d.holes || [], c = { holes: h.map(function (x) { return x.score == null ? null : x.score; }) }; if (h.some(function (x) { return x.putts != null; })) c.putts = h.map(function (x) { return x.putts == null ? null : x.putts; }); if (h.some(function (x) { return x.pickup; })) c.pick = h.map(function (x) { return x.pickup ? true : null; }); return c; }
   function typed(p) { return !!p && !p.userId && !!p.personId && !p.closed && !p.gone; }
-  // o: ls, user (null = signed out), rpc, uuid(), now(), changed(), ready() = signed in, synced, with a username; calm() = rounds may be written now; wrote() = rounds were written: redraw and save; claimed(p) = their card went through a link of their own (cards.js)
+  // o: ls, user (null = signed out), rpc, uuid(), now(), changed(), ready() = signed in, synced, with a username; calm() = rounds may be written now; wrote(quiet) = the data was written: save, and redraw unless quiet (no screen shows personLinks, and a redraw would close the sheet that asks for them); claimed(p) = their card went through a link of their own (cards.js)
   function People(o) {
     var ls = o.ls, now = o.now || Date.now, self = this, busy = null, turn = 0;
     function read(k) { try { return JSON.parse(ls.getItem(k) || 'null'); } catch (e) { return null; } }
@@ -44,7 +44,7 @@
     function base(id) { var m = read(CLOUD), b = m && m.user === o.user && (m.rounds || {})[id]; return b && b.rev ? b : null; }
     function localOf(what, v) { var m = read(CLOUD), r = m && m.user === o.user && m.rounds || {}; return Object.keys(r).find(function (id) { return r[id][what] === v; }) || ''; }
     // reads the phone again right before, writes only if something changed
-    function edit(fn) { var d = read(DATA); if (!d) return false; var was = JSON.stringify(d); fn(d); var is = JSON.stringify(d); if (is === was) return false; ls.setItem(DATA, is); if (o.wrote) o.wrote(); return true; }
+    function edit(fn, quiet) { var d = read(DATA); if (!d) return false; var was = JSON.stringify(d); fn(d); var is = JSON.stringify(d); if (is === was) return false; ls.setItem(DATA, is); if (o.wrote) o.wrote(!!quiet); return true; }
     function srv(m, rid, pid) { var p = m.people[pid], b = base(rid); return p && b && (p.cards || []).find(function (c) { return c.round === b.round; }) || null; }
 
     // partners typed in rounds from before, or on an older version: one person per name and round, never closed
@@ -92,22 +92,22 @@
     this.person = function (rid, id) {
       var r = rounds().find(function (x) { return String(x.id) === String(rid); }), p = r && (r.partners || []).find(function (x) { return x && x.personId === id; }); if (!p || p.userId) return null;
       var m = mem(), q = m.people[id], c = srv(m, rid, id), full = !!scoresOf(r, p), st = p.closed ? 'closed' : p.gone ? 'gone' : c && c.state === 'sent' ? (q.asked ? 'asked' : 'sent') : full ? 'unsent' : 'noscores';
-      return { name: p.name, total: total(p.card), par: r.par == null ? null : r.par, state: st, sentAt: c ? ms(c.sent) : null, until: p.closed || p.gone ? null : c ? ms(c.until) : o.user && !p.old ? now() + 7 * DAY : null };
+      return { name: p.name, total: total(p.card), par: playedOf(r).par == null ? null : playedOf(r).par, state: st, sentAt: c ? ms(c.sent) : null, until: p.closed || p.gone ? null : c ? ms(c.until) : o.user && !p.old ? now() + 7 * DAY : null };
     };
     this.due = function (rid) { var r = rounds().find(function (x) { return String(x.id) === String(rid); }); return (r && r.partners || []).filter(typed).map(function (p) { return Object.assign({ personId: p.personId }, self.person(rid, p.personId)); }); };
     this.list = function () { var x = {}, m = mem(); rounds().forEach(function (r) { (r.partners || []).forEach(function (p) { if (!typed(p) || (m.people[p.personId] || {}).joined) return; var e = x[p.personId] = x[p.personId] || { id: p.personId, name: p.name, rounds: 0, last: '' }; e.rounds++; if (String(r.date || '') > e.last) { e.last = String(r.date); e.name = p.name; } }); });
       return Object.keys(x).map(function (k) { return x[k]; }).sort(function (a, b) { return a.last < b.last ? 1 : a.last > b.last ? -1 : 0; }); };
     this.card = function (rid, id) { var r = rounds().find(function (x) { return String(x.id) === String(rid); }), p = r && (r.partners || []).find(function (x) { return x && x.personId === id; }); if (!typed(p) || total(p.card) == null) return null;
       var c = { id: 'p' + r.id + id, friend: true, date: r.date, teeTime: '', complete: !!scoresOf(r, p), player: { id: '', name: p.name }, guests: [], total: total(p.card), holes: p.card.holes.map(function (s, i) { return { score: s, putts: (p.card.putts || [])[i] == null ? null : p.card.putts[i], fw: null, pickup: !!(p.card.pick || [])[i] }; }) };
-      ['course', 'courseId', 'club', 'layout', 'start', 'from', 'par', 'pars', 'kind'].forEach(function (k) { if (r[k] != null) c[k] = r[k]; }); return c; };
+      r = playedOf(r); ['course', 'courseId', 'club', 'layout', 'start', 'from', 'par', 'pars', 'kind'].forEach(function (k) { if (r[k] != null) c[k] = r[k]; }); return c; };
 
     this.known = function (id) { return Object.keys(mem().sent).some(function (k) { return k.split(' ')[1] === id; }) || !!mem().people[id]; };
     this.link = async function (id) {
       var d = read(DATA) || {}, url = (d.personLinks || {})[id], m = mem(), r = rounds().find(function (x) { return (x.partners || []).some(function (p) { return p && p.personId === id; }); });
-      if (!url) { if (!self.known(id) || self.pending()) await self.run(); if (!self.known(id)) throw new Error('sync'); url = HOME + await act('person_link', { person: id }); edit(function (x) { x.personLinks = Object.assign({}, x.personLinks); x.personLinks[id] = url; }); }
+      if (!url) { if (!self.known(id) || self.pending()) await self.run(); if (!self.known(id)) throw new Error('sync'); url = HOME + await act('person_link', { person: id }); edit(function (x) { x.personLinks = Object.assign({}, x.personLinks); x.personLinks[id] = url; }, true); }
       return { url: url, text: 'I kept the card. You keep the story. Your round' + (r && (r.course || r.club) ? ' at ' + (r.course || r.club) : '') + ': ' + url };
     };
-    function forgetLink(id) { edit(function (x) { if (!x.personLinks || !x.personLinks[id]) return; x.personLinks = Object.assign({}, x.personLinks); delete x.personLinks[id]; }); }
+    function forgetLink(id) { edit(function (x) { if (!x.personLinks || !x.personLinks[id]) return; x.personLinks = Object.assign({}, x.personLinks); delete x.personLinks[id]; }, true); }
     this.sent = async function (id) { await act('person_sent', { person: id }); await fresh(); };
     this.unlink = async function (id) { try { await act('unlink_person', { person: id }); } catch (e) { if (/used/.test(e.message)) { await fresh(); throw new Error('used'); } throw e; } forgetLink(id); await fresh(); };
     this.connect = async function (id, user) { if (!self.known(id) || self.pending()) await self.run(); await act('connect_person', { person: id, player: user }); await fresh(); };
@@ -134,7 +134,7 @@
   function tell() { root.dispatchEvent(new CustomEvent('keddie-people')); }
   function playing() { return /^(RoundHole|StartRound)$/.test(root.DCApp && root.DCApp.activeName && root.DCApp.activeName() || ''); }
   function make() { var u = A.user() || null; if (u === user) return; user = u; if (!u) localStorage.removeItem(MEM);
-    P = new People({ ls: localStorage, user: u, rpc: A.rpc, changed: tell, uuid: uuid, ready: function () { return A.settled() && F.username().state === 'ok'; }, calm: function () { return A.calm() && !playing(); }, wrote: function () { A.wrote(); tell(); }, claimed: function (p) { return !!p.sent && root.keddieCards.state(p.sent) === 'saved'; } }); last = 0; tell(); }
+    P = new People({ ls: localStorage, user: u, rpc: A.rpc, changed: tell, uuid: uuid, ready: function () { return A.settled() && F.username().state === 'ok'; }, calm: function () { return A.calm() && !playing(); }, wrote: function (quiet) { A.wrote(quiet); if (!quiet) tell(); }, claimed: function (p) { return !!p.sent && root.keddieCards.state(p.sent) === 'saved'; } }); last = 0; tell(); }
   function uuid() { if (root.crypto.randomUUID) return root.crypto.randomUUID(); var b = root.crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128; var h = [].map.call(b, function (x) { return (x + 256).toString(16).slice(1); }).join(''); return [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-'); }
   function look(now) { if (!user || document.hidden) return; if (now || Date.now() - last > 12e4 || P.pending()) { if (!now && Date.now() - last < 8000) return; last = Date.now(); P.run().catch(function () {}); } }
   // after a link: the offer opens once it is here, never over a round, a sheet or somebody typing
