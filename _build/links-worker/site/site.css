@@ -40,6 +40,7 @@ th{font-weight:700}
 @media (max-width:560px){thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}tr{display:block;padding:12px 0;border-bottom:1px solid #DDDCDC}td{display:block;border:0;padding:0 0 4px}td:first-child{font-weight:600}td+td::before{content:attr(data-l) ': ';color:#64615F}}
 footer{display:flex;align-items:center;justify-content:space-between;min-height:80px;border-top:1px solid #DDDCDC;font-size:15px}
 /* the page behind a scorecard link (card.html, card.js) */
+.one{border-bottom:1px solid #DDDCDC}.one summary{display:flex;align-items:center;gap:16px;min-height:60px;cursor:pointer;list-style:none}.one summary::-webkit-details-marker{display:none}.one .at{flex:1;font-weight:600}.one b{font-size:20px;white-space:nowrap}.one b span{font-weight:400;font-size:15px;color:#64615F;margin-left:6px}.one[open]{padding-bottom:12px}.one:last-of-type{margin-bottom:22px}
 .card{max-width:480px;padding-top:12px;padding-bottom:40px}
 .card h1{font-size:34px;line-height:1.1;margin-bottom:12px}
 .where{color:#64615F;font-size:16px}

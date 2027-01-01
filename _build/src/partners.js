@@ -76,6 +76,7 @@
   var none = function () { return Promise.reject(new Error('signed out')); };
   function pause(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   root.keddiePartners = {
+    scoresOf: scoresOf,   // for people.js
     state: function (r, u) { return P ? P.state(r, u) : ''; },
     card: async function (r, p) { if (!P) return null; var s = p.sent, id = p.userId ? P.cardId(r, p.userId) : s && root.keddieCards.state(s) === 'saved' ? s.id : ''; if (!id) return null; var c = await A.rpc('see_card', { card: id }); return c ? F.round(c) : null; },
     news: function () { return P ? P.news() : []; },
