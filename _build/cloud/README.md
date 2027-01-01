@@ -59,3 +59,23 @@ No table changes. The app asks Supabase for a 6-digit code (`/otp`) and sends it
 `test/run-auth.sh` checks this against the real sign-in server (GoTrue): one address is one account in both orders with another provider, a password somebody
 else set for an address does not open it. `TEST=email-app.test.cjs APP=<built app>` does the same with the app in a browser. How to get GoTrue: see the script.
 A player who hid their address at Apple gets a second account with an email code; the server can't know that they belong together.
+
+## Deleted rounds that came by a link (007b_deleted_cards.sql)
+
+A phone asks for its cards together with their round. Of a deleted card in somebody else's round the server used to hide the round (`round: null`), and cloud.js stopped there for good. 007b lets a player read the round of their own deleted card; cloud.js now also leaves out one bad row and goes on. `sync.test.cjs` "a round from somebody else, deleted again" checks both, with two phones. Applied to the live database on 1 January 2027.
+
+## Playing partners on keddie (008_partners.sql, src/partners.js)
+
+A round somebody else kept is saved **unsigned**, by link (008 replaces 007's `claim_card`) and by "Add to my rounds": `complete` is false, and its player signs it with the slider in My Round. Whoever kept it sees "Saved" right away. Followers see it only once it is signed, as with every round.
+
+A partner with a `userId` is put into the round on the server by itself (`put_partner`), with their scores once the round is complete. The scores wait in `inside.asks`, which no phone can read, because
+a no is never told: for the scorer "no", "no answer" and "blocked" are all `waiting`. The player answers in Notifications (`partner_news`, `answer_partner`): `add` turns the scores into their own card of that
+round, `same` keeps their own round of that day and joins it to the scorer's (`rounds_of`, `played`, `mates`). Only then can the two open each other's cards as playing partners (`near_card`).
+Blocking (`block`, `unblock`, `my_blocks`) makes the two strangers to each other in both directions: `near()` says 9. New functions that show a player must go through `near()`, `near_card()` or `blocked()`.
+Checks: `test/partners.sql` (in run.sh), `TEST=partners.test.cjs` and, in a browser, `TEST=partners-app.test.cjs APP=<built app>` and `TEST=partners-screens.test.cjs APP=<built app>` (the real screens, canvas 1798792650-feac or newer). The screens' calls are listed at the top of partners.js.
+
+## Likes and comments (009_reactions.sql, src/reactions.js)
+
+Whoever may see a signed round may like it, comment on it and read everything there. Only functions, no table can be reached. The writer and the player whose round it is can remove a comment; a reported one is gone
+for the reporter and its words stay in `inside.reports`, which nobody is told about: look there (`select * from inside.reports order by created_at desc`). Before the App Store: Apple (guideline 1.2) also wants a filter
+against objectionable words, timely answers to reports and contact details in the app. Checks: `test/reactions.sql`, `TEST=reactions.test.cjs`, `TEST=reactions-app.test.cjs APP=<built app>`, `TEST=reactions-screens.test.cjs APP=<built app>` (the real screens, canvas 1798795927-6853 or newer).
