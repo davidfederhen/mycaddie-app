@@ -1978,11 +1978,12 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
 
 // ==== ANDROID BACK BUTTON (David, 2027-01-01: "the system back button on android phones always closes the web app"). Android only: on iPhones extra history
 // entries would bring Safari's own swipe back. One history entry per step that back can take: open sheet or question, screen, tab other than Home. So on Home
-// with nothing open the button closes the app, as in other apps. Chrome skips entries that were added without a tap, therefore they are added right after taps,
-// and round mode keeps a few spare ones (there back only closes things or opens the "Leave the round?" question, never the round itself).
+// with nothing open the button closes the app, as in other apps. Chrome skips ALL entries of the page as soon as one was added without a tap of its own, so each tap adds
+// one at most. Whatever is missing then, and round mode as a whole (back only closes things there or asks "Leave the round?"), is caught by a CloseWatcher: Chrome gives
+// it the back button before the history, and one may always exist without a tap. Chrome before 126 has none: there round mode collects up to 4 spare entries (stop 50b, 2027-01-01).
 (function () {
   if (!/Android/i.test(navigator.userAgent) || (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())) return;
-  var App = window.DCApp, have = (history.state && history.state.kback) || 0, skip = 0, timer = 0;
+  var App = window.DCApp, have = (history.state && history.state.kback) || 0, skip = 0, timer = 0, tap = false, watch = null;
   function stage() { return document.getElementById('stage'); }
   function seen(el) { if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return false; var r = el.getBoundingClientRect(), s = stage().getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > s.left + 1 && r.left < s.right - 1 && r.bottom > s.top + 1 && r.top < s.bottom - 1; }
   function all(root, sel) { return Array.prototype.filter.call(root.querySelectorAll(sel), seen); }
@@ -1991,7 +1992,7 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
   function modals() { var own = stage() && all(stage(), '[data-account] [aria-modal="true"]'); if (own && own.length) return own; var l = layer(); return l ? all(l, '[aria-modal="true"]') : []; }
   function depth() {
     var s = App.stack(), n = s.length; if (!n) return 0;
-    return n - 1 + (s[0] === 'SignIn' && n === 1 ? (find(layer(), /^Back( to .*)?$/).length ? 1 : 0) : s[0] !== 'Main' ? 1 : 0) + modals().length + (s[n - 1] === 'RoundHole' ? 4 : 0);
+    return n - 1 + (s[0] === 'SignIn' && n === 1 ? (find(layer(), /^Back( to .*)?$/).length ? 1 : 0) : s[0] !== 'Main' ? 1 : 0) + modals().length + (s[n - 1] === 'RoundHole' && !window.CloseWatcher ? 4 : 0);
   }
   function word(el) { return (el.getAttribute('aria-label') || el.textContent || '').trim(); }
   function find(root, re) { return all(root, 'button,a[href],[role="button"]').filter(function (b) { return re.test(word(b)) && !b.disabled; }); }
@@ -2004,16 +2005,24 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
     b = find(l, /^(Back( to .*)?|Close\b.*)$/)[0]; if (b) { b.click(); return; }
     if (s.length > 1) App.go(s[s.length - 2]); else if (s[0] !== 'Main' && s[0] !== 'SignIn') App.go('Main');   // the first start and after Log out: nothing lies behind Sign in
   }
+  // the watcher is there while a round is open or entries are missing, and gone on Home, where back closes the app
+  function guard() {
+    if (!window.CloseWatcher) return; var on = App.activeName() === 'RoundHole' || (!skip && depth() > have);
+    if (on && !watch) { watch = new window.CloseWatcher(); watch.onclose = function () { watch = null; back(); guard(); soon(); }; }
+    else if (!on && watch) { var w = watch; watch = null; w.onclose = null; w.destroy(); }
+  }
   // as many entries as there are steps back
   function fit() {
     if (skip) return; var d = depth();
-    while (have < d) { have++; history.pushState({ kback: have }, ''); }
+    if (have < d && tap) { tap = false; have++; history.pushState({ kback: have }, ''); }
     if (have > d) { skip = 1; var n = have - d; have = d; history.go(-n); setTimeout(function () { skip = 0; }, 400); }
+    guard();
   }
   function soon() { clearTimeout(timer); setTimeout(fit, 80); timer = setTimeout(fit, 700); }   // the slide of a screen takes 0.3 s
   window.addEventListener('popstate', function () {
     if (skip) { skip = 0; soon(); return; }
     if (!have) return; have--; back(); soon();
   });
-  window.addEventListener('click', soon, true); window.addEventListener('load', soon);
+  window.addEventListener('click', function (e) { if (e.isTrusted) tap = true; soon(); }, true); window.addEventListener('load', soon);
+  if (window.CloseWatcher) setInterval(guard, 1000);   // a round can open without a tap, and later than a tap's 0.7 s
 })();
