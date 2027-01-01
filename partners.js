@@ -1,6 +1,6 @@
 /* Keddie playing partners who are on keddie (window.keddiePartners). Server side and rules: cloud/008_partners.sql. Partners by link stay with cards.js.
    SCORER. Nothing to call for putting somebody in: a partner in a round with a userId, { name, userId, card: { holes } }, is sent by itself once the round is saved online, and their scores
-   once the round is complete and every hole has one. Corrections follow until the partner has answered. Taken out of the round = taken out there too.
+   as soon as every hole has one, whether the round is signed or not (they can only be entered once it is over). Corrections follow until the partner has answered. Taken out of the round = taken out there too.
      state(round, userId)   'card' = their card can be opened · 'in' = they confirmed · 'waiting' = no answer. A no and a block look the same as no answer, so the screens must not promise more · '' = not sent yet
      card(round, partner)   promise of the partner's card of this round, shaped like a friend's round in keddieFriends.feed(), or null = nothing to open. Fails without signal. Takes partners by link too
    PLAYER, for Notifications.
@@ -15,8 +15,17 @@
 (function (root) {
   var MEM = 'keddie.partners', DATA = 'mycaddie.data', CLOUD = 'keddie.cloud', HOUR = 36e5;
   // the scores of a partner as the start of their card, or null as long as a hole is missing. Nothing about the scorer
+  // The round as the card is about it. "complete" means signed, and that may take days. Before that a round of 18 may hold one played nine only: signing cuts it to that nine, here it is read as if it
+  // were cut (liveNine() in My Round). A round keeps the pars of all 18 holes; a card of nine holes gets its own nine, because the page behind a link counts from its first hole
+  function playedOf(r) {
+    var H = r.holes || [], n = [0, 9].map(function (k) { return H.slice(k, k + 9).filter(function (x) { return x && x.score != null; }).length; }), nine = r.complete || !r.live || H.length !== 18 ? -1 : n[0] === 9 && !n[1] ? 0 : n[1] === 9 && !n[0] ? 9 : -1, c = Object.assign({}, r);
+    if (nine >= 0) { H = c.holes = H.slice(nine, nine + 9); c.start = nine; delete c.from; }
+    if (Array.isArray(c.pars) && c.pars.length === 18 && H.length === 9) c.pars = c.pars.slice(c.start || 0, (c.start || 0) + 9);
+    if (Array.isArray(c.pars) && H.length && c.pars.length === H.length && c.pars.every(function (x) { return x > 0; })) c.par = c.pars.reduce(function (a, b) { return a + b; }, 0);
+    return c;
+  }
   function scoresOf(r, p) {
-    var h = p.card && p.card.holes, n = (r.holes || []).length; if (!r.complete || !h || !n || h.length !== n || h.some(function (s) { return s == null; })) return null;
+    r = playedOf(r); var h = p.card && p.card.holes, n = (r.holes || []).length; if (!h || !n || h.length !== n || h.some(function (s) { return s == null; })) return null;
     var t = p.card.putts || [], u = p.card.pick || [], d = { holes: h.map(function (s, i) { var x = { score: s, saved: true }; if (typeof t[i] === 'number') x.putts = t[i]; if (u[i]) x.pickup = true; return x; }), total: h.reduce(function (a, s) { return a + s; }, 0) };
     ['start', 'from', 'par', 'pars', 'kind'].forEach(function (k) { if (r[k] != null) d[k] = r[k]; }); return d;
   }
@@ -65,7 +74,7 @@
     this.localId = localId;
     this.forget = function (player) { var m = mem(); m.news = m.news.filter(function (x) { return x.who.id !== player; }); turn++; keep(m); };
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { Partners: Partners, scoresOf: scoresOf }; return; }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { Partners: Partners, scoresOf: scoresOf, playedOf: playedOf }; return; }
 
   // ---- in the app ----
   var A = root.keddieAccount, F = root.keddieFriends, P = null, user = null, last = 0;
@@ -76,6 +85,7 @@
   var none = function () { return Promise.reject(new Error('signed out')); };
   function pause(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   root.keddiePartners = {
+    scoresOf: scoresOf, playedOf: playedOf,   // for people.js
     state: function (r, u) { return P ? P.state(r, u) : ''; },
     card: async function (r, p) { if (!P) return null; var s = p.sent, id = p.userId ? P.cardId(r, p.userId) : s && root.keddieCards.state(s) === 'saved' ? s.id : ''; if (!id) return null; var c = await A.rpc('see_card', { card: id }); return c ? F.round(c) : null; },
     news: function () { return P ? P.news() : []; },
