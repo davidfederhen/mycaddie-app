@@ -57,8 +57,8 @@
     }
     // claimed: the round comes with the next sync. Never over a round, a sheet or somebody typing
     var el = document.activeElement, id = 'c' + c.id; if (!round(id)) { next = Date.now() + 1500; A.run(); return; }
-    if (/^(SignIn|CreateAccount|RoundHole|StartRound)$/.test(at) || document.querySelector('[data-account] [role=dialog]') || (el && el.tagName === 'INPUT')) return;
-    localStorage.removeItem(COME); localStorage.setItem('mycaddie.openRound', id); localStorage.setItem('mycaddie.roundFrom', 'Main.dc.html'); window.DCApp.go('RoundRecord'); A.toast('It’s yours now. One in the books');
+    if (A.naming() || /^(SignIn|CreateAccount|RoundHole|StartRound)$/.test(at) || document.querySelector('[data-account] [role=dialog]') || (el && el.tagName === 'INPUT')) return;
+    localStorage.removeItem(COME); localStorage.setItem('mycaddie.openRound', id); localStorage.setItem('mycaddie.roundFrom', 'Main.dc.html'); window.DCApp.go('RoundRecord'); A.toast('It’s yours now. Check the scores, then sign it');
   }
   setInterval(tick, 700); setInterval(look, 12e4); setTimeout(look, 4000); document.addEventListener('visibilitychange', function () { look(); }); window.addEventListener('keddie-account', function () { if (!A.user()) localStorage.removeItem(KEPT); });
   window.keddieCards = { can: can, link: link, state: state, text: text, came: came, refresh: function () { look(true); } };

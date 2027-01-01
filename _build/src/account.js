@@ -129,13 +129,35 @@
   function arrived(s, name) {
     document.querySelectorAll('[data-account-toast]').forEach(function (e) { e.remove(); });
     writeProfile(function (p) { p.email = s.email; p.authProvider = s.via; if (name && !(p.name || p.firstName || p.lastName)) { var n = String(name).trim().split(/\s+/); p.lastName = n.length > 1 ? n.pop() : ''; p.firstName = n.join(' '); p.name = (p.firstName + ' ' + p.lastName).trim(); } });
-    if (window.DCApp.activeName() === 'SignIn') window.DCApp.go(home ? 'Settings' : 'Main');
-    start(); if (goodbye(s)) { sure = true; setTimeout(open, 450); return; }   // deleting was interrupted and the sign-in ran out: ask again
+    start(); nameShown = false; if (names() && !handle() && !goodbye(s) && !sync.status().here && window.DCApp.activeName() === 'SignIn') hold(); else away();
+    if (goodbye(s)) { sure = true; setTimeout(open, 450); return; }   // deleting was interrupted and the sign-in ran out: ask again
     var st = sync.status();
     if (!st.ok && !st.here) { sync.approve(); soon(0); }   // no rounds on this phone: nothing to ask, fetch what the account has
     if (st.ok || !st.here) { first = true; if (s.moved) toast('Signed in. The other player’s rounds are put away', 'tip'); else toast('Signed in'); return; }
     var me = sync; Promise.race([Promise.all([checking, new Promise(function (ok) { setTimeout(ok, 450); })]), new Promise(function (ok) { setTimeout(ok, 4000); })]).then(function () { if (sync !== me) return; if (sync.status().ok) { first = true; toast('Signed in'); } else open(); });
   }
+  // ---------------------------------------------------------------- the username step (W563, David 2027-01-01)
+  // The Sign in screen draws it whenever nameNow() is true and calls nameDone() after writing profile.handle. Here: when that screen opens.
+  // Once per start or sign-in, and only from Home or Settings: never over a round, a question, a sheet or somebody typing, never without signal, never before the account's own data is here (the username may be in it)
+  var nameShown = false, holding = 0;   // holding = signed in on an empty phone, the Sign in screen stays until it is known whether a username is missing
+  function names() { var s = window.DC_SCREENS && window.DC_SCREENS.SignIn; return !!s && /nameDone/.test(s.js || ''); }   // a Sign in screen without the step must never open for somebody who is signed in
+  function handle() { return String(((read(DATA) || {}).profile || {}).handle || '').trim(); }
+  function nameNow() { var s = session(); return !!s && !goodbye(s) && !!sync && sync.status().ok && !!last.at && !handle(); }
+  function naming() { var s = session(); return names() && !nameShown && !!s && !goodbye(s) && !handle() && navigator.onLine !== false && !waits(); }   // still to come: an invite or a card waits for it
+  function away() { holding = 0; if (window.DCApp.activeName() === 'SignIn') window.DCApp.go(home ? 'Settings' : 'Main'); }
+  function hold() {
+    var me = holding = Date.now(); (function look() {
+      if (holding !== me) return; if (!session() || window.DCApp.activeName() !== 'SignIn') { holding = 0; return; }
+      if (nameNow() && !waits()) { holding = 0; nameShown = true; return; }
+      if (last.at || last.error || Date.now() - me > 5000) { away(); return; } setTimeout(look, 100);
+    })();
+  }
+  function nameStep() {
+    var at = window.DCApp.activeName(); if (nameShown || holding || !/^(Main|Settings)$/.test(at) || !naming() || !nameNow() || playing() || asks() || box || !calm()) return;
+    nameShown = true; home = at === 'Settings'; window.DCApp.go('SignIn');
+  }
+  function nameDone() { nameShown = true; away(); if (sync && look()) soon(0); }
+
   // Log out asks first (the question: inside()). Meanwhile a last save runs, so the number of rounds that aren't saved can still go down
   var ask = false;
   function signOut() { if (!session()) return; if (leaving || leaveErr || goodbye(session())) { open(); return; } ask = true; open(); if (!playing()) { picsFrom = 0; run(); } }
@@ -208,7 +230,7 @@
   // screens save straight to localStorage, so look for a difference instead of asking each of them to report it
   function snap() { return localStorage.getItem(DATA) + '|' + localStorage.getItem('mycaddie.notesSeen'); }   // the second one: notifications looked at, for the red dot on the other phone
   function look() { var now = snap(); if (now === seen) return false; seen = now; sync.noticed(); return true; }
-  function beat() { if (!sync || document.hidden) return; if (look()) soon(3000); if (next && Date.now() >= next && calm()) run();
+  function beat() { if (!sync || document.hidden) return; if (look()) soon(3000); if (next && Date.now() >= next && calm()) run(); nameStep();
     if (stale && !picsOn && calm() && window.DCApp.activeName() !== 'RoundHole') { stale = false; redraw(); }   // photos came in: show them, but never in the middle of a round
     if (pics && last.at) { if (pics.look() && !picsWait) picsNext = Math.min(picsNext, picsFrom + 10000); if (!picsOn && Date.now() >= picsNext) runPics(); } }
   function run() {
@@ -309,7 +331,7 @@
   // the test tools lie above everything and covered the sheet's buttons (David's test 27a, 2026-12-28)
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
-  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; ask = false; sure = true; open(); }, locked: locked, lastVia: function () { return locked() ? (read(LOCK) || {}).how || '' : ''; }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run, toast: toast,
+  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; ask = false; sure = true; open(); }, locked: locked, nameNow: nameNow, nameDone: nameDone, naming: naming, arriving: function () { return !!holding; }, lastVia: function () { return locked() ? (read(LOCK) || {}).how || '' : ''; }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run, toast: toast,
     // for friends.js: who is signed in (null while the account is being deleted), whether the account's own data is here already, and calls to the server
     user: function () { var s = session(); return s && !goodbye(s) ? s.user : null; }, settled: function () { return !!sync && sync.status().ok && !!last.at; },
     rpc: async function (name, args) { var r = await fetch(URL_ + '/rest/v1/rpc/' + name, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) }), j = null; try { j = JSON.parse(await r.text()); } catch (e) {} if (!r.ok) throw Object.assign(new Error((j && j.message) || 'http ' + r.status), { status: r.status }); return j; },

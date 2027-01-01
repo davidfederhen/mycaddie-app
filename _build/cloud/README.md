@@ -66,6 +66,8 @@ A phone asks for its cards together with their round. Of a deleted card in someb
 
 ## Playing partners on keddie (008_partners.sql, src/partners.js)
 
+A round somebody else kept is saved **unsigned**, by link (008 replaces 007's `claim_card`) and by "Add to my rounds": `complete` is false, and its player signs it with the slider in My Round. Whoever kept it sees "Saved" right away. Followers see it only once it is signed, as with every round.
+
 A partner with a `userId` is put into the round on the server by itself (`put_partner`), with their scores once the round is complete. The scores wait in `inside.asks`, which no phone can read, because
 a no is never told: for the scorer "no", "no answer" and "blocked" are all `waiting`. The player answers in Notifications (`partner_news`, `answer_partner`): `add` turns the scores into their own card of that
 round, `same` keeps their own round of that day and joins it to the scorer's (`rounds_of`, `played`, `mates`). Only then can the two open each other's cards as playing partners (`near_card`).

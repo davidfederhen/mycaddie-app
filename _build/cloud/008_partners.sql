@@ -10,6 +10,7 @@
 --   Nothing enters anybody's rounds, and nobody gets to see a round as a partner, without that player's own tap.
 --   A no is never told: for the scorer, "no", "no answer yet" and "blocked" are all 'waiting'. That's why the scores wait in inside.asks, which no phone can read, and not in "cards".
 --   A player's own record of a round wins. "Same round" joins the two: the player's card then counts as a card of the scorer's round too. Nothing is merged or copied.
+--   A round somebody else kept is saved UNSIGNED, from a link too (claim_card below replaces the one of 007): signing confirms the scores and is the player's own, separate step. Until then only playing partners can open it.
 -- Scores nobody answered go after 90 days, like the cards behind a link (007).
 
 begin;
@@ -271,6 +272,21 @@ create function public.partner_news() returns jsonb language sql stable security
        and not exists (select 1 from public.cards s where s.round_id = a.round_id and s.owner = a.player)
      order by a.created_at desc limit 50) x
 $$;
+-- as in 007, but unsigned
+create or replace function public.claim_card(token text) returns uuid language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); c public.cards;
+begin
+  if me is null then raise exception 'sign_in_first'; end if;
+  select x.* into c from public.cards x join public.claim_links l on l.card_id = x.id
+   where l.token_hash = sha256(convert_to(token, 'UTF8')) and l.expires_at > now() and x.deleted_at is null for update of x;
+  if not found then raise exception 'link_not_valid'; end if;
+  if c.owner is not null then raise exception 'already_claimed'; end if;
+  if c.keeper = me or exists (select 1 from public.cards o where o.round_id = c.round_id and o.owner = me) then raise exception 'already_in_round'; end if;
+  update public.cards set owner = me, claimed_at = now(), kept_data = data, data = data - 'linkPars' || '{"complete": false}', signed_at = null where id = c.id;
+  delete from public.claim_links where card_id = c.id;
+  return c.id;
+end $$;
+
 -- Gives the player's card back, if there is one now. 'no' also takes back a 'same'
 create function public.answer_partner(ask uuid, answer text) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare me uuid := auth.uid(); a inside.asks; c uuid;
@@ -286,7 +302,7 @@ begin
     if a.state not in ('open', 'yes') or a.data is null then raise exception 'no_such_round'; end if;
     if exists (select 1 from public.cards o where o.round_id = a.round_id and o.owner = me) then raise exception 'already_in_round'; end if;
     c := gen_random_uuid();
-    insert into public.cards (id, round_id, owner, keeper, data, kept_data, claimed_at, signed_at) values (c, a.round_id, me, a.scorer, a.data, a.data, now(), now());
+    insert into public.cards (id, round_id, owner, keeper, data, kept_data, claimed_at) values (c, a.round_id, me, a.scorer, a.data || '{"complete": false}', a.data, now());   -- unsigned
     update inside.asks x set state = 'added', own = c, data = null, answered_at = now() where x.id = a.id;
   elsif answer = 'same' then
     if a.state = 'same' then return jsonb_build_object('card', a.own); end if;

@@ -53,7 +53,7 @@ select t('The scores follow', $$put_partner(rid(1),pid('b'),sc())='{"state":"in"
 select t('and lie nowhere David could read them from', $$(select count(*) from cards)=5 and kept_cards()='{}'$$);
 select be('b'); select t('Mike gets the card: total, par, holes', $$news()='card' and partner_news()->0->'card'='{"total":91,"par":72,"start":0,"holes":[5,null,null]}'$$);
 select t('Add', $$say(0,'add') ? 'card'$$); insert into box select 'mike', id::text from cards where owner=auth.uid();
-select t('It is his round now, signed, with what David wrote', $$(select owner=pid('b') and keeper=pid('d') and round_id=rid(1) and signed_at is not null and kept_data=data from cards where id=v('mike')::uuid)$$);
+select t('It is his round now, not signed yet, with what David wrote', $$(select owner=pid('b') and keeper=pid('d') and round_id=rid(1) and signed_at is null and data->'complete'='false' and kept_data - 'complete'=data - 'complete' from cards where id=v('mike')::uuid)$$);
 select t('Nothing slipped in', $$(select not data ?| array['name','hcp','seenBy','route'] and data->'holes'->0='{"score":5,"putts":null,"fw":null}' and data->'holes'->2->'score'='null' from cards where id=v('mike')::uuid)$$);
 select t('Now he sees David''s card of that round', $$see_card(cid(1))->>'total'='81'$$); select t('but not the other rounds', $$see_card(cid(2)) is null$$);
 select be('d'); select t('David opens Mike''s card, though Mike shows his rounds to nobody', $$st(1,'b')='card' and see_card((my_partners()->0->>'card')::uuid)->>'total'='91'$$);

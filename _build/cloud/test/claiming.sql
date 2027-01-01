@@ -39,7 +39,7 @@ select yes('he corrects Tom''s card', $$update cards set data = data || '{"holes
 select t('the link shows the correction', $$card_by_link(v('l1'))->'holes' = '[{"score":4}]'$$);
 select be('a');
 select t('Tom saves it', $$claim_card(v('l1')) = cid(11)$$);
-select t('it is his, signed, with what David wrote', $$(select owner = auth.uid() and signed_at is not null and kept_data->'par' = '72' from cards where id = cid(11))$$);
+select t('it is his, not signed yet, with what David wrote', $$(select owner = auth.uid() and signed_at is null and data->'complete' = 'false' and not data ? 'linkPars' and kept_data->'complete' = 'true' and kept_data->'par' = '72' from cards where id = cid(11))$$);
 select t('the link is used up', $$card_by_link(v('l1')) is null and not reject_card(v('l1'))$$);
 select no('and can''t be used again', $$select claim_card(v('l1'))$$);
 select t('Tom has no cards that he kept', $$kept_cards() = '{}'$$);
