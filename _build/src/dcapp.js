@@ -1988,7 +1988,7 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
   function modals() { var own = stage() && all(stage(), '[data-account] [aria-modal="true"]'); if (own && own.length) return own; var l = layer(); return l ? all(l, '[aria-modal="true"]') : []; }
   function depth() {
     var s = App.stack(), n = s.length; if (!n) return 0;
-    return n - 1 + (s[0] !== 'Main' ? 1 : 0) + modals().length + (s[n - 1] === 'RoundHole' ? 4 : 0);
+    return n - 1 + (s[0] === 'SignIn' && n === 1 ? (find(layer(), /^Back( to .*)?$/).length ? 1 : 0) : s[0] !== 'Main' ? 1 : 0) + modals().length + (s[n - 1] === 'RoundHole' ? 4 : 0);
   }
   function word(el) { return (el.getAttribute('aria-label') || el.textContent || '').trim(); }
   function find(root, re) { return all(root, 'button,a[href],[role="button"]').filter(function (b) { return re.test(word(b)) && !b.disabled; }); }
@@ -1999,7 +1999,7 @@ window.keddieCacheKey = function (path) { return /^https?:$/.test(location.proto
     if (m.length) { b = out(m[m.length - 1]); if (b) b.click(); return; }   // no way out of its own: it needs an answer, back does nothing
     if (s[s.length - 1] === 'RoundHole') { b = find(l, /^Close and save\b/)[0] || l.querySelector('[data-exit]'); if (b) b.click(); return; }
     b = find(l, /^(Back( to .*)?|Close\b.*)$/)[0]; if (b) { b.click(); return; }
-    if (s.length > 1) App.go(s[s.length - 2]); else if (s[0] !== 'Main') App.go('Main');
+    if (s.length > 1) App.go(s[s.length - 2]); else if (s[0] !== 'Main' && s[0] !== 'SignIn') App.go('Main');   // the first start and after Log out: nothing lies behind Sign in
   }
   // as many entries as there are steps back
   function fit() {
