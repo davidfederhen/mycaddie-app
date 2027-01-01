@@ -66,6 +66,10 @@ select t('again: the same card, no new link', $$hand_card(rid(4),'Ann B','{"hole
 select t('and the link shows the new score', $$(select card_by_link(token)->'holes'->0->>'score' from h) = '5'$$);
 select be('e'); select no('Eve can''t hand out cards in David''s round', $$select hand_card(rid(4),'x','{}')$$); select no('nor change this one', $$select hand_card(rid(4),'x','{}',(select id::uuid from h))$$);
 select t('Eve saves it, the helper goes', $$claim_card((select token from h)) is not null$$); select t('no linkPars left on it', $$(select not data ? 'linkPars' from cards where id=(select id::uuid from h))$$);
+-- 007b: a phone asks for its cards together with their round, also after a deletion
+select be('a'); select t('Tom plays in David''s round', $$(select count(*) from rounds where started_by <> auth.uid()) = 1$$); select yes('he deletes his card', $$update cards set deleted_at = now() where owner = auth.uid() and deleted_at is null$$);
+select t('and can still read which round it was', $$(select count(*) from rounds where started_by <> auth.uid()) = 1$$); select t('but none of the others'' cards in it', $$(select count(*) from cards where owner is distinct from auth.uid()) = 0$$); select no('nor change the round', $$update rounds set tee_time = '10:00'$$);
+select yes('back again', $$update cards set deleted_at = null where owner = auth.uid()$$);
 select be('d'); select no('saved: David can''t correct it', $$select hand_card(rid(4),'x','{}',(select id::uuid from h))$$);
 select t('David closes his account', $$delete_my_account() is not null$$);
 select be('a'); select t('Tom keeps his card', $$(select count(*) from cards) = 1$$);
