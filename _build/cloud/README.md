@@ -72,4 +72,4 @@ Checks: `test/partners.sql` (in run.sh), `TEST=partners.test.cjs` and, in a brow
 
 Whoever may see a signed round may like it, comment on it and read everything there. Only functions, no table can be reached. The writer and the player whose round it is can remove a comment; a reported one is gone
 for the reporter and its words stay in `inside.reports`, which nobody is told about: look there (`select * from inside.reports order by created_at desc`). Before the App Store: Apple (guideline 1.2) also wants a filter
-against objectionable words, timely answers to reports and contact details in the app. Checks: `test/reactions.sql`, `TEST=reactions.test.cjs`, `TEST=reactions-app.test.cjs APP=<built app>`.
+against objectionable words, timely answers to reports and contact details in the app. Checks: `test/reactions.sql`, `TEST=reactions.test.cjs`, `TEST=reactions-app.test.cjs APP=<built app>`, `TEST=reactions-screens.test.cjs APP=<built app>` (the real screens, canvas 1798795927-6853 or newer).
