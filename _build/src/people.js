@@ -17,7 +17,7 @@
      confirm(id), takeBack(id)   the answer to "Is Mike Tan your Mike?"; id = personId
      card(round, id)        their card of this round, shaped like a friend's round, or null
    PLAYER
-     offer()                { personId, by: person, hand, cards: [{ id, day, course, total, par, pars, start, from, holes: [score], own: own round of that day or '' }] } or null. One scorer after the other
+     offer()                { personId, by: person, hand, cards: [{ id, day, course, courseId, club, layout, total, par, pars, start, from, holes: [score], own: own round of that day or '' }] } or null. One scorer after the other
      take(ids)              promise of the ids of the rounds. A card with own keeps the own round and joins it. none() = None of these are mine, nobody is told
    news()                   for Notifications, newest first:
      { id, kind: 'soon', personId, name, round, course, day, state: 'noscores' | 'unsent', until }   two days before they leave
@@ -33,6 +33,8 @@
   function copy(v) { return JSON.parse(JSON.stringify(v)); }
   function called(p) { return Object.assign({}, p, { name: (p.name || '').trim() || '@' + p.handle }); }
   function cardOf(d) { var h = d.holes || [], c = { holes: h.map(function (x) { return x.score == null ? null : x.score; }) }; if (h.some(function (x) { return x.putts != null; })) c.putts = h.map(function (x) { return x.putts == null ? null : x.putts; }); if (h.some(function (x) { return x.pickup; })) c.pick = h.map(function (x) { return x.pickup ? true : null; }); return c; }
+  // the server keeps the place of a round as { course, courseId, club, layout }; the screens get course as text and the rest beside it, as in a round
+  function placed(c) { var q = c && c.course && typeof c.course === 'object' ? c.course : null; return q ? Object.assign({}, c, q, { course: q.course || q.club || '' }) : c; }
   function typed(p) { return !!p && !p.userId && !!p.personId && !p.closed && !p.gone; }
   // o: ls, user (null = signed out), rpc, uuid(), now(), changed(), ready() = signed in, synced, with a username; calm() = rounds may be written now; wrote(quiet) = the data was written: save, and redraw unless quiet (no screen shows personLinks, and a redraw would close the sheet that asks for them); claimed(p) = their card went through a link of their own (cards.js)
   function People(o) {
@@ -114,7 +116,7 @@
     this.confirm = async function (id) { await act('keep_person', { person: id }); await fresh(); };
     this.takeBack = async function (id) { await act('take_back', { person: id }); forgetLink(id); await fresh(); };
 
-    this.offer = function (id) { var x = mem().offers.find(function (a) { return a.cards && (!id || a.person === id); }); return x ? { personId: x.person, by: called(x.by), hand: !!x.hand, cards: x.cards.map(function (c) { return Object.assign({}, c, { own: c.own ? localOf('card', c.own) : '', same: !!c.own }); }) } : null; };
+    this.offer = function (id) { var x = mem().offers.find(function (a) { return a.cards && (!id || a.person === id); }); return x ? { personId: x.person, by: called(x.by), hand: !!x.hand, cards: x.cards.map(function (c) { return Object.assign({}, placed(c), { own: c.own ? localOf('card', c.own) : '', same: !!c.own }); }) } : null; };
     this.take = async function (person, ids) { var x = mem().offers.find(function (a) { return a.person === person; }), own = {}; (x && x.cards || []).forEach(function (c) { if (c.own) own[c.id] = 1; });
       var got = await act('take_cards', { person: person, take: ids.filter(function (i) { return !own[i]; }), same: ids.filter(function (i) { return own[i]; }) }); var m = mem(); m.offers = m.offers.filter(function (a) { return a.person !== person; }); keep(m); await fresh(); return got || []; };
     this.localId = function (card) { return localOf('card', card); };
@@ -123,7 +125,7 @@
       R.forEach(function (r) { (r.partners || []).forEach(function (p) { if (!typed(p)) return; var c = srv(m, r.id, p.personId), u = c && ms(c.until); if (!u || u - t > 2 * DAY || u <= t || (c.state !== 'unsent' && c.state !== 'noscores')) return; out.push({ id: 'soon' + c.round + p.personId, kind: 'soon', personId: p.personId, name: p.name, round: r.id, course: r.course || r.club || '', day: r.date, state: self.person(r.id, p.personId).state, until: u, at: u - 2 * DAY }); }); });
       Object.keys(m.people).forEach(function (id) { var p = m.people[id], j = ms(p.joined); if (!j || p.kept || !p.who || t > j + 14 * DAY) return; var took = (p.cards || []).filter(function (c) { return c.state === 'taken'; }).map(function (c) { var l = localOf('round', c.round), r = R.find(function (x) { return String(x.id) === l; }) || {}; return { round: l, day: r.date || '', course: r.course || r.club || '', total: c.total == null ? null : c.total }; });
         out.push({ id: 'joined' + id, kind: 'joined', personId: id, name: p.name || called(p.who).name, who: called(p.who), took: took, until: j + 14 * DAY, at: j }); });
-      m.offers.forEach(function (a) { if (a.cards) out.push({ id: 'offer' + a.person + a.at, kind: 'offer', personId: a.person, who: called(a.by), count: a.cards.length, at: ms(a.at) }); if (a.back) out.push({ id: 'back' + a.person + a.at, kind: 'takenBack', who: called(a.by), rounds: a.back, at: ms(a.at) }); });
+      m.offers.forEach(function (a) { if (a.cards) out.push({ id: 'offer' + a.person + a.at, kind: 'offer', personId: a.person, who: called(a.by), count: a.cards.length, at: ms(a.at) }); if (a.back) out.push({ id: 'back' + a.person + a.at, kind: 'takenBack', who: called(a.by), rounds: a.back.map(placed), at: ms(a.at) }); });
       return out.sort(function (a, b) { return b.at - a.at; });
     };
   }
@@ -143,15 +145,17 @@
   var SAY = { offline: 'No connection. Try again when you have signal', used: 'Somebody has saved these cards already', no_scores: 'Add the scores first', too_late: 'The 14 days are over', no_such_player: 'This player is no longer here', no_such_cards: 'These cards are no longer here', too_many: 'That’s a lot for one day. Try again tomorrow', sync: 'Your round isn’t saved online yet. Try again in a moment', signin: 'Sign in first' };
   function failed(e) { var k = why(e); console.warn('people', e); A.toast(SAY[k] || 'That didn’t work. Please try again', k && k !== 'offline' ? 'warn' : 'bad'); look(true); throw new Error(k || (e && e.message)); }
   function need(fn) { return function () { var a = arguments; if (!user) return Promise.reject(new Error('signin')); return Promise.resolve(fn.apply(null, a)).catch(failed); }; }
+  // while the cards are on their way the offer stays as it was, so the screen doesn't fall empty
+  var held = null; function hold(x, p) { held = x; function free() { held = null; } p.then(free, free); return p; }
   async function bring(cards) { var mine = P, out = []; for (var i = 0; i < 8 && P === mine && cards.some(function (c) { return !P.localId(c); }); i++) { await A.run(); if (cards.some(function (c) { return !P.localId(c); })) await new Promise(function (r) { setTimeout(r, 600); }); } cards.forEach(function (c) { out.push(P.localId(c) || 'c' + c); }); return out; }
   var api = root.keddiePeople = {
-    list: function () { return P.list(); }, add: function (n) { return P.add(n); }, person: function (r, i) { return P.person(r, i); }, due: function (r) { return P.due(r); }, card: function (r, i) { return P.card(r, i); }, news: function () { return P.news(); }, offer: function (i) { return P.offer(i); },
+    list: function () { return P.list(); }, add: function (n) { return P.add(n); }, person: function (r, i) { return P.person(r, i); }, due: function (r) { return P.due(r); }, card: function (r, i) { return P.card(r, i); }, news: function () { return P.news(); }, offer: function (i) { return held && (!i || held.personId === i) ? held : P.offer(i); },
     can: function () { return !user ? 'signin' : !A.settled() ? 'sync' : ''; },
     // no message of its own: the sheet asks for the link before anybody tapped
     link: function (i) { return user ? P.link(i).catch(function (e) { throw new Error(why(e) || (e && e.message)); }) : Promise.reject(new Error('signin')); },
     rename: need(function (i, n) { return P.rename(i, n); }), sent: need(function (i) { return P.sent(i); }), unlink: need(function (i) { return P.unlink(i); }), connect: need(function (i, u) { return P.connect(i, u); }), confirm: need(function (i) { return P.confirm(i); }),
     takeBack: need(function (i) { return P.takeBack(i).then(function () { A.run(); }); }),
-    take: need(function (ids, person) { var x = P.offer(person); if (!x) return []; return P.take(x.personId, ids).then(bring); }), none: need(function (person) { var x = P.offer(person); return x ? P.take(x.personId, []) : []; }),
+    take: need(function (ids, person) { var x = P.offer(person); if (!x) return []; return hold(x, P.take(x.personId, ids).then(bring)); }), none: need(function (person) { var x = P.offer(person); return x ? P.take(x.personId, []) : []; }),
     came: function () { come = true; look(true); }, refresh: function () { look(true); }
   };
   root.addEventListener('keddie-account', make); root.addEventListener('online', function () { look(true); }); document.addEventListener('visibilitychange', function () { look(); }); setInterval(look, 5000); setInterval(open, 900); make();

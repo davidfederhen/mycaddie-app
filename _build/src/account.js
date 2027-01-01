@@ -224,7 +224,8 @@
   // the recorder's points, after the rounds. No signal: the next save tries again
   function runWays() { if (!ways) return; var mine = ways; track(mine.run()).then(function () { waysErr = ''; }, function (e) { if (ways === mine) waysErr = String(e && e.message || e).slice(0, 80); }); }
   function soon(ms) { next = next ? Math.min(next, Date.now() + ms) : Date.now() + ms; }
-  function redraw() { seen = snap(); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) window.DCApp.refresh(); }
+  // CardOffer listens for itself: built anew it would lose the ticks, and what comes after "Save"
+  function redraw() { seen = snap(); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName() && window.DCApp.activeName() !== 'CardOffer') window.DCApp.refresh(); }
   // incoming rounds redraw the open screen, so wait while the player types or has a sheet open
   function calm() { var a = document.activeElement, n = window.DCApp && window.DCApp.activeName && window.DCApp.activeName(), el = n && window.DCApp.layerOf(n); return !!el && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !el.querySelector('[aria-modal="true"]'); }
   // screens save straight to localStorage, so look for a difference instead of asking each of them to report it
