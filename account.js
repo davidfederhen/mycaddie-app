@@ -10,7 +10,7 @@
   var URL_ = 'https://elldqzwzjctpetytonwq.supabase.co', KEY = 'sb_publishable_2rMJoXpTZQ-w8Y33Dr2TKw_Y-WgE8Ra';
   var GOOGLE_IPHONE = '362027451374-f6ul36evju0kq7659qd81g2dao7u9r3d.apps.googleusercontent.com';
   var GOOGLE_WEB = '362027451374-rnu751c3volsq525fgp5v4gpe2v6mnlo.apps.googleusercontent.com', DIRECT = location.hostname === 'app.keddie.app';   // DIRECT: Google only sends players back to addresses entered for this client
-  var SESSION = 'keddie.session', FIRST = 'keddie.first', LATER = 'keddie.later', PKCE = 'keddie.pkce', LEAVING = 'keddie.leaving', MAIL = 'keddie.mail', DATA = 'mycaddie.data';
+  var SESSION = 'keddie.session', FIRST = 'keddie.first', LATER = 'keddie.later', PKCE = 'keddie.pkce', LEAVING = 'keddie.leaving', MAIL = 'keddie.mail', LOCK = 'keddie.locked', DATA = 'mycaddie.data';
   var C = window.Capacitor, native = !!(C && C.isNativePlatform && C.isNativePlatform());
   var own = C && C.isPluginAvailable && C.isPluginAvailable('KeddieSignIn') && C.Plugins && C.Plugins.KeddieSignIn;
 
@@ -25,8 +25,13 @@
   // A phone without any keddie data starts on the Sign in screen until the player signed in or tapped "Not now" (David, 2026-12-28: no forced sign-up). Everybody else starts on Home as always.
   // This file runs before dcapp.js, which reads DC_APP.start.
   if (!session() && !localStorage.getItem(LATER) && (localStorage.getItem(FIRST) || !localStorage.getItem(DATA)) && window.DC_APP) { localStorage.setItem(FIRST, '1'); window.DC_APP.start = 'SignIn'; }
+  // LOCK (David, 2027-01-01, "Only after logging out"): after the player's own tap on Log out the phone shows nothing but the Sign in screen until somebody signs in, also after a restart.
+  // Only logOut() sets it. A sign-in that ran out, no signal or a deleted account never lock anybody out. dcapp.js asks locked() before it opens a screen
+  function locked() { return !session() && !!localStorage.getItem(LOCK); }
+  function shut() { var on = locked(); document.documentElement.toggleAttribute('data-k-locked', on); return on; }   // the attribute takes "Not now" and the back arrow off the Sign in screen
+  if (shut() && window.DC_APP) window.DC_APP.start = 'SignIn';
   function decided() { localStorage.removeItem(FIRST); localStorage.setItem(LATER, '1'); }
-  function skip() { decided(); window.DCApp.go('Main'); }
+  function skip() { if (locked()) return; decided(); window.DCApp.go('Main'); }
 
   // ---------------------------------------------------------------- the session
   async function auth(path, body, token) {
@@ -35,19 +40,34 @@
     if (!r.ok) throw Object.assign(new Error((j && (j.msg || j.error_description || j.message)) || 'http ' + r.status), { status: r.status, kind: (j && j.error_code) || '' }); return j;
   }
   // counts from when the answer came in, so a phone with a wrong clock works too
-  function store(j) { localStorage.removeItem(MAIL); var s = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in || 3600) * 1000, user: j.user.id, email: j.user.email || '', via: (j.user.app_metadata || {}).provider || '' }; localStorage.setItem(SESSION, JSON.stringify(s)); decided(); return s; }
+  // the button used for this sign-in: google, apple or email. Not app_metadata.provider, which stays the account's first one. Sessions from before this line: from the token, or '' if it doesn't say
+  function button(s) {
+    if (!s) return ''; if (s.how) return s.how;
+    try { var m = (JSON.parse(atob(s.access.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).amr || [])[0].method; return m === 'otp' ? 'email' : m === 'oauth' && s.via !== 'email' ? s.via : ''; } catch (e) { return ''; }
+  }
+  function store(j, how) { localStorage.removeItem(MAIL); localStorage.removeItem(LOCK); var s = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in || 3600) * 1000, user: j.user.id, email: j.user.email || '', via: (j.user.app_metadata || {}).provider || '', how: how || '' }; localStorage.setItem(SESSION, JSON.stringify(s)); decided(); shut(); return s; }
+  // a fresh sign-in. If the rounds on this phone are another player's, they are put away first (away.js). Never during a round: it would be gone from the course
+  async function welcome(j, how) {
+    var was = window.keddieAway ? window.keddieAway.owner() : '', other = !!was && was !== j.user.id, moved = false;
+    try { if (other && playing()) throw new Error('round'); if (window.keddieAway) moved = await window.keddieAway.arrive(j.user.id, (j.user.app_metadata || {}).provider); }
+    catch (e) {
+      auth('logout?scope=local', {}, j.access_token).catch(function () {}); console.warn('other account', e); why = 'away ' + String((e && (e.name + ' ' + e.message)) || e).slice(0, 60);
+      toast(e.message === 'round' ? 'A round is going on. Log in with the account it was started with' : 'This phone has no room for a second account. Log in with the first one', 'warn'); throw Object.assign(new Error(why), { told: true });
+    }
+    return Object.assign(store(j, how), { moved: moved });
+  }
   var renewing = null;
   function token() {
     var s = session(); if (!s) return Promise.reject(Object.assign(new Error('signed out'), { status: 401 }));
     if (s.until - Date.now() > 60000) return Promise.resolve(s.access);
-    if (!renewing) renewing = auth('token?grant_type=refresh_token', { refresh_token: s.refresh }).then(function (j) { var n = session(); if (!n || n.user !== s.user) throw new Error('signed out'); return store(Object.assign({ user: { id: s.user, email: s.email, app_metadata: { provider: s.via } } }, j)).access; }, function (e) {
+    if (!renewing) renewing = auth('token?grant_type=refresh_token', { refresh_token: s.refresh }).then(function (j) { var n = session(); if (!n || n.user !== s.user) throw new Error('signed out'); return store(Object.assign({ user: { id: s.user, email: s.email, app_metadata: { provider: s.via } } }, j), button(s)).access; }, function (e) {
       // only a clear "no" ends the session; no signal or a busy server doesn't. Rounds stay on the phone in every case
       if (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408) { var l = goodbye(s); if (l && l.sent) gone(); else { drop(); toast(l ? 'Log in again to finish deleting your account' : 'Log in again to keep saving your rounds', 'warn'); } }
       throw e;
     }).finally(function () { renewing = null; });
     return renewing;
   }
-  function drop() { localStorage.removeItem(SESSION); stop(); writeProfile(function (p) { delete p.email; delete p.authProvider; }); tell(); }
+  function drop() { ask = false; localStorage.removeItem(SESSION); stop(); writeProfile(function (p) { delete p.email; delete p.authProvider; }); tell(); }
   function writeProfile(fn) { var d = read(DATA) || {}; d.profile = d.profile || {}; fn(d.profile); localStorage.setItem(DATA, JSON.stringify(d)); redraw(); }
 
   // ---------------------------------------------------------------- signing in
@@ -58,7 +78,7 @@
       if (own) {
         var a = who === 'apple' ? await own.apple() : await own.google({ clientId: GOOGLE_IPHONE });
         var body = { provider: who, id_token: a.idToken, nonce: a.nonce }; if (a.accessToken) body.access_token = a.accessToken;
-        arrived(store(await auth('token?grant_type=id_token', body)), a.name);
+        arrived(await welcome(await auth('token?grant_type=id_token', body), who), a.name);
       } else if (native) toast('Update keddie first, this version can’t sign in yet', 'warn');
       else if (who === 'google') {
         var v = b64(random(32)), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)), state = DIRECT ? b64(random(16)) : undefined; localStorage.setItem(PKCE, JSON.stringify({ v: v, at: Date.now(), home: home, state: state }));
@@ -70,7 +90,7 @@
     } catch (e) { failed(e); }
     opening = false;
   }
-  function failed(e) { if (e && e.code === 'cancelled') return; console.warn('sign in', e); why = String((e && (e.message || e.code)) || e).slice(0, 80); toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : 'That didn’t work. Please try again', 'bad'); }
+  function failed(e) { if (e && (e.code === 'cancelled' || e.told)) return; console.warn('sign in', e); why = String((e && (e.message || e.code)) || e).slice(0, 80); toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : 'That didn’t work. Please try again', 'bad'); }
   var why = '';
 
   // By email: a 6-digit code, no password ever. The same address always leads to the same account, also after Google (checked against the real server: cloud/test/email.test.cjs).
@@ -93,7 +113,7 @@
   }
   async function enterCode(address, code, fromSettings) {
     var c = String(code || '').replace(/\D/g, ''); if (c.length !== 6) return { ok: false, why: 'wrong' }; if (opening) return { ok: false, why: 'failed' }; opening = true;
-    try { var j = await auth('verify', { type: 'email', email: clean(address), token: c }); home = !!fromSettings; arrived(store(j)); return { ok: true }; } catch (e) { return no(e, true); } finally { opening = false; }
+    try { var j = await auth('verify', { type: 'email', email: clean(address), token: c }); home = !!fromSettings; arrived(await welcome(j, 'email')); return { ok: true }; } catch (e) { return no(e, true); } finally { opening = false; }
   }
   // back from Google. The address is cleaned at once, so a reload can't send the used code again
   function comingBack() {
@@ -103,7 +123,7 @@
     home = !!p.home; if (home) ready(function () { window.DCApp.go('Settings'); });
     if (err) { if (!/denied/i.test(err + q.get('error') + h.get('error'))) ready(function () { failed(new Error(err)); }); return; }   // denied = the player pressed Cancel at Google
     var over = false; ready(function () { if (!over && !session()) toast('Signing you in …', 'tip'); });   // over: a quick refusal can be there before the app is, and this would cover its message
-    (id ? auth('token?grant_type=id_token', { provider: 'google', id_token: id, nonce: p.v }) : auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v })).then(function (j) { var s = store(j), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { over = true; ready(function () { failed(e); }); });
+    (id ? auth('token?grant_type=id_token', { provider: 'google', id_token: id, nonce: p.v }) : auth('token?grant_type=pkce', { auth_code: code, code_verifier: p.v })).then(async function (j) { var s = await welcome(j, 'google'), m = j.user.user_metadata || {}; ready(function () { arrived(s, m.full_name || m.name); }); }, function (e) { over = true; ready(function () { failed(e); }); });
   }
   function ready(fn) { if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName()) fn(); else setTimeout(function () { ready(fn); }, 100); }
   function arrived(s, name) {
@@ -113,10 +133,22 @@
     start(); if (goodbye(s)) { sure = true; setTimeout(open, 450); return; }   // deleting was interrupted and the sign-in ran out: ask again
     var st = sync.status();
     if (!st.ok && !st.here) { sync.approve(); soon(0); }   // no rounds on this phone: nothing to ask, fetch what the account has
-    if (st.ok || !st.here) { first = true; toast('Signed in'); return; }
+    if (st.ok || !st.here) { first = true; if (s.moved) toast('Signed in. The other player’s rounds are put away', 'tip'); else toast('Signed in'); return; }
     var me = sync; Promise.race([Promise.all([checking, new Promise(function (ok) { setTimeout(ok, 450); })]), new Promise(function (ok) { setTimeout(ok, 4000); })]).then(function () { if (sync !== me) return; if (sync.status().ok) { first = true; toast('Signed in'); } else open(); });
   }
-  function signOut() { var s = session(); drop(); close(); if (s) auth('logout?scope=local', {}, s.access).catch(function () {}); toast('Logged out. Your rounds stay on this phone'); }
+  // Log out asks first (the question: inside()). Meanwhile a last save runs, so the number of rounds that aren't saved can still go down
+  var ask = false;
+  function signOut() { if (!session()) return; if (leaving || leaveErr || goodbye(session())) { open(); return; } ask = true; open(); if (!playing()) { picsFrom = 0; run(); } }
+  function logOut() {
+    var s = session(); if (!s || playing()) return; localStorage.setItem(LOCK, JSON.stringify({ user: s.user, via: s.via, how: button(s), at: Date.now() })); localStorage.removeItem(MAIL); try { sessionStorage.removeItem('mycaddie.signInFrom'); } catch (e) {}
+    drop(); shut(); close(); auth('logout?scope=local', {}, s.access).catch(function () {}); window.DCApp.go('SignIn'); toast('Logged out');
+  }
+  // a round that is going on (the rules of "Continue" on Play): no logging out then, there may be no signal on the course to get back in
+  function playing() {
+    var nr = read('mycaddie.nextRound'), t = nr && nr.course ? Date.parse(nr.at || '') : NaN, lh = read('mycaddie.liveHole') || {}; if (isNaN(t) || Date.now() - t > 16 * 36e5) return false;
+    var id = 'l' + t, rec = ((read(DATA) || {}).rounds || []).find(function (r) { return r && r.id === id; });
+    return lh.id === id && !(rec && (rec.complete || rec.pars)) && !(!rec && (lh.had || Date.now() - t > 2 * 36e5));
+  }
 
   // ---------------------------------------------------------------- deleting the account
   // Photo files first (the database can't delete them and refuses while some are left), then everything else in one step. Rounds and photos on the phone stay.
@@ -205,14 +237,20 @@
     if (leaving) return ['Deleting your account', p(who) + p('<span data-count>This takes a moment …</span>') + bar()];
     if (leaveErr) return ['Not deleted yet', p('Your account couldn’t be deleted completely. keddie tries again as soon as you have signal.') + btn('leave', 'Try again', REDP) + btn('close', 'Close', PLAIN)];
     if (sure || goodbye(s)) return ['Delete your account?', p('This deletes ' + who + ' and all rounds and photos saved in it. It can’t be undone.') + p('Rounds and photos on this phone stay here.') + btn('leave', 'Delete account', REDP) + btn('close', goodbye(s) ? 'Not now' : 'Cancel', PLAIN)];
+    if (ask && playing()) return ['Finish your round first', p('You have a round going. Save it, then you can log out.') + btn('play', 'Go to my round', PINK) + btn('close', 'Cancel', PLAIN)];
+    if (ask) return ['Log out?', p('keddie then stays locked on this phone until you log in again. ' + (navigator.onLine === false ? '<strong style="color:#1C1714">You’re offline right now, and logging in needs signal.</strong>' : 'Logging in needs signal.')) + p(unsaved(st)) + btn('out', 'Log out', PINK) + btn('close', 'Cancel', PLAIN)];
     if (!st.ok) return ['Sync with your account?', p('keddie syncs your rounds, photos and all account information (profile, bags, settings) between this phone and your account ' + who + '. Anything new is added on both sides, nothing is saved twice.') + btn('yes', 'Sync now', PINK) + btn('close', 'Not now', PLAIN)];   // names everything (David, 2026-12-31)
     if (st.held) return ['Delete these rounds?', p(many(st.held.length) + (st.held.length === 1 ? ' is' : ' are') + ' gone from this phone but still in your account.') + btn('back', 'Bring them back', PINK) + btn('gone', 'Delete them from my account', RED)];
     var rv = sync.reviews()[0];
     if (rv) return ['Which one is right?', p(esc((rv.here.course || rv.here.club || 'This round') + ', ' + new Date(rv.here.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ' is different on this phone and in your account.') + btn('phone', 'This phone: ' + points(rv.here), PINK, rv.id) + btn('cloud', 'My account: ' + points(rv.there), P + 'background:#EDECEC;color:#1C1714', rv.id)];
     return ['', ''];
   }
+  function unsaved(st) {
+    var ph = pics ? pics.status() : { here: 0, saved: 0 }, n = (st.here || 0) - (st.ok ? st.saved : 0), m = Math.max(0, ph.here - (st.ok ? ph.saved : 0)), t = [n > 0 ? many(n) : '', m > 0 ? m + (m === 1 ? ' photo' : ' photos') : ''].filter(Boolean).join(' and ');
+    return !t ? (st.here ? 'All your rounds are saved in your account.' : 'Your account keeps everything you saved.') : '<strong style="color:#1C1714">' + t + (n + m === 1 ? ' isn’t' : ' aren’t') + ' saved in your account yet.</strong> ' + (n + m === 1 ? 'It stays' : 'They stay') + ' on this phone until you’re back.';
+  }
   // something to answer or to watch. Otherwise there is no sheet: Settings shows the account and has Log out and Delete account (David, 2026-12-29)
-  function asks() { return sure || waits(); }
+  function asks() { return sure || ask || waits(); }
   function waits() { var st = sync && sync.status(); return leaving || leaveErr || !!goodbye(session()) || !!st && (!st.ok || !!st.held || !!sync.reviews().length); }
   // for the account row in Settings: null = signed out, ask = a tap on the row has something to show (open). "keddie-account" tells the screen that the line changed
   function info() {
@@ -235,11 +273,13 @@
     ['pointerup', 'pointercancel'].forEach(function (t) { grab.addEventListener(t, function () { if (from == null) return; from = null; sheet.style.transition = 'transform .25s ease'; if (dy > 90) close(); else sheet.style.transform = ''; }); });
     document.getElementById('stage').appendChild(box); paint();
   }
-  function close() { sure = false; tell(); if (!box) return; var b = box, s = b.querySelector('[role=dialog]'); box = null; b.style.pointerEvents = 'none'; b.removeAttribute('data-account'); b.setAttribute('aria-hidden', 'true'); b.querySelector('h2').removeAttribute('id');   // the next question can come up while this one still slides out
+  function close() { sure = false; ask = false; tell(); if (!box) return; var b = box, s = b.querySelector('[role=dialog]'); box = null; b.style.pointerEvents = 'none'; b.removeAttribute('data-account'); b.setAttribute('aria-hidden', 'true'); b.querySelector('h2').removeAttribute('id');   // the next question can come up while this one still slides out
     s.style.animation = 'none'; s.style.transition = 'transform .25s ease'; b.firstElementChild.nextElementSibling.style.cssText += ';transition:opacity .25s;opacity:0'; requestAnimationFrame(function () { s.style.transform = 'translateY(100%)'; }); setTimeout(function () { b.remove(); }, 260); }
   function act(a, id) {
     if (a === 'close') close();
     else if (a === 'leave') leave();
+    else if (a === 'out') logOut();
+    else if (a === 'play') { close(); window.DCApp.go('Play'); }
     else if (a === 'yes') { sync.approve(); sync.noticed(); first = true; toast('Syncing ' + many(sync.status().here) + ' …', 'tip'); paint(); run(); }
     else if (a === 'back' || a === 'gone') { sync.release(a === 'gone'); picsFrom = 0; paint(); run(); }
     else if (a === 'phone' || a === 'cloud') { sync.choose(id, a); redraw(); paint(); run(); }
@@ -263,10 +303,13 @@
   }, true);
   if (!own) { var css = document.createElement('style'); css.textContent = '[data-screen="SignIn"] a[aria-label="Continue with Apple"]{display:none!important}'; document.head.appendChild(css); }
 
+  // after Log out: no way past the Sign in screen
+  var shutCss = document.createElement('style'); shutCss.textContent = ':root[data-k-locked] [data-screen="SignIn"] :is(a[href="Main.dc.html"]:not([aria-label]),a[aria-label="Back to settings"]),:root[data-k-locked] :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(shutCss);
+
   // the test tools lie above everything and covered the sheet's buttons (David's test 27a, 2026-12-28)
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
-  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; sure = true; open(); }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run, toast: toast,
+  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; ask = false; sure = true; open(); }, locked: locked, lastVia: function () { return locked() ? (read(LOCK) || {}).how || '' : ''; }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run, toast: toast,
     // for friends.js: who is signed in (null while the account is being deleted), whether the account's own data is here already, and calls to the server
     user: function () { var s = session(); return s && !goodbye(s) ? s.user : null; }, settled: function () { return !!sync && sync.status().ok && !!last.at; },
     rpc: async function (name, args) { var r = await fetch(URL_ + '/rest/v1/rpc/' + name, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) }), j = null; try { j = JSON.parse(await r.text()); } catch (e) {} if (!r.ok) throw Object.assign(new Error((j && j.message) || 'http ' + r.status), { status: r.status }); return j; },
