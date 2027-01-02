@@ -7,7 +7,7 @@
   function put() { box.replaceChildren.apply(box, arguments); }
   function sign(v) { return v > 0 ? '+' + v : v === 0 ? 'E' : '−' + -v; }
   function button(text, fn) { var b = el('button', 'cta', text); b.type = 'button'; b.onclick = fn; return b; }
-  function gone() { put(el('h1', '', 'This card has moved on.'), el('p', 'lead', 'It’s been saved already, or the link has run out. Ask the player who sent it for a new one.')); }
+  function gone() { put(el('h1', '', 'This card has moved on.'), el('p', 'lead', 'It’s been claimed already, or the link has run out. Ask the player who sent it for a new one.')); }
   function offline() { put(el('h1', '', 'No signal out here.'), el('p', 'lead', 'Your card is safe. Try again in a moment.'), button('Try again', load)); }
 
   // the line below the card: the best thing that happened. Never about a bad hole
@@ -36,20 +36,20 @@
   }
   // several cards: one line each, a tap opens the scores
   function showAll(a) {
-    var by = a.by || 'Your playing partner', not = el('button', 'plain', 'These aren’t my cards'), save = el('a', 'cta', 'Save to my rounds'), N = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']; save.href = APP + '#card=' + token; not.type = 'button'; not.onclick = function () { refuse(by, a); };
-    put(el('h1', '', by + ' kept ' + (N[a.cards.length - 2] || a.cards.length) + ' of your cards.'), el('p', 'lead', 'Tap a round to see the scores. Once you save it, it’s your round and you can change every score.'));
+    var by = a.by || 'Your playing partner', not = el('button', 'plain', 'These aren’t my cards'), save = el('a', 'cta', 'Claim my scorecards'), N = ['two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine']; save.href = APP + '#card=' + token; not.type = 'button'; not.onclick = function () { refuse(by, a); };
+    put(el('h1', '', by + ' kept ' + (N[a.cards.length - 2] || a.cards.length) + ' of your cards.'), el('p', 'lead', 'Tap a round to see the scores. Once you claim it, it’s your round and you can change every score.'));
     a.cards.forEach(function (c) { var r = read(c), d = el('details', 'one'), s = el('summary'), b = el('b', '', r.total); if (r.par != null) b.append(el('span', '', sign(r.total - r.par))); s.append(el('span', 'at', r.where), b); d.append.apply(d, [s].concat(r.tables)); box.append(d); });
-    box.append(save, not, el('p', 'small', 'keddie keeps these cards because ' + (a.by || 'somebody') + ' played with you. Cards you don’t save are deleted after 12 months.'));
+    box.append(save, not, el('p', 'small', 'keddie keeps these cards because ' + (a.by || 'somebody') + ' played with you. Cards you don’t claim are deleted after 12 months.'));
   }
   function show(c) {
     var by = c.by || 'Your playing partner', r = read(c), hs = r.hs, total = r.total, par = r.par;
     var big = el('div', 'big', total); if (par != null) big.append(el('span', '', sign(total - par)));
     var where = el('p', 'where', r.where); where.append(el('br'), by + ' kept your card');
-    var save = el('a', 'cta', 'Save to my rounds'); save.href = APP + '#card=' + token;
+    var save = el('a', 'cta', 'Claim my scorecard'); save.href = APP + '#card=' + token;
     var not = el('button', 'plain', 'This isn’t my card'); not.type = 'button'; not.onclick = function () { refuse(by, c); };
     put(el('h1', '', (c.player ? c.player + ', you' : 'You') + ' had yourself a round.'), where, big);
     box.append.apply(box, r.tables);
-    box.append(el('p', 'kick', moment(hs)), save, not, el('p', 'small', 'keddie keeps this card because ' + (c.by || 'somebody') + ' played with you. If you don’t save it, it’s deleted after ' + (c.person ? '12 months' : '90 days') + '.'));
+    box.append(el('p', 'kick', moment(hs)), save, not, el('p', 'small', 'keddie keeps this card because ' + (c.by || 'somebody') + ' played with you. If you don’t claim it, it’s deleted after ' + (c.person ? '12 months' : '90 days') + '.'));
   }
   // asks first: it can't be brought back from here
   function refuse(by, c) {

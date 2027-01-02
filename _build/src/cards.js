@@ -5,7 +5,7 @@
                      Fails with message 'saved' (the player has it, nobody else can change it any more) or 'offline'
      state(sent)     'open' | 'saved' | 'gone' (not theirs, or 90 days over) | '' (not known yet)
      text(o)         the message that goes with the link
-   PLAYER: https://keddie.app/c/<token> shows the card; "Save to my rounds" opens the web app with #card=<token>. Kept here through signing in, then claimed; the round opens as soon as it is there. A link for all rounds of a person (011_people.sql) has the same address and goes to people.js.
+   PLAYER: https://keddie.app/c/<token> shows the card; "Claim my scorecard" opens the web app with #card=<token>. Kept here through signing in, then claimed; the round opens as soon as it is there. A link for all rounds of a person (011_people.sql) has the same address and goes to people.js.
    Event "keddie-cards" on window = something changed. */
 (function () {
   var A = window.keddieAccount, DATA = 'mycaddie.data', CLOUD = 'keddie.cloud', COME = 'keddie.card', KEPT = 'keddie.kept', HOME = 'https://keddie.app/c/', MONTH = 30 * 864e5;
