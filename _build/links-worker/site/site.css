@@ -43,9 +43,6 @@ footer{display:flex;align-items:center;justify-content:space-between;min-height:
 .one{border-bottom:1px solid #DDDCDC}.one summary{display:flex;align-items:center;gap:16px;min-height:60px;cursor:pointer;list-style:none}.one summary::-webkit-details-marker{display:none}.one .at{flex:1;font-weight:600}.one b{font-size:20px;white-space:nowrap}.one b span{font-weight:400;font-size:15px;color:#64615F;margin-left:6px}.one[open]{padding-bottom:12px}.one:last-of-type{margin-bottom:22px}
 .card{max-width:480px;padding-top:12px;padding-bottom:40px}
 .card h1{font-size:34px;line-height:1.1;margin-bottom:12px}
-.where{color:#64615F;font-size:16px}
-.big{font:800 64px/1 Archivo,Inter,sans-serif;font-stretch:118%;letter-spacing:-.03em;margin:14px 0 18px}
-.big span{font-size:26px;color:#64615F;margin-left:12px;letter-spacing:0}
 .score{table-layout:fixed;font-size:13px;text-align:center;margin-bottom:12px}
 .score th,.score td{vertical-align:middle;padding:5px 0;text-align:center;border:0;display:table-cell;font-weight:400;color:#64615F}
 .score thead{position:static;clip-path:none;width:auto;height:auto;display:table-header-group;background:#F5F5F4}.score tr{display:table-row;padding:0;border:0}
@@ -53,10 +50,31 @@ footer{display:flex;align-items:center;justify-content:space-between;min-height:
 .score td+td::before{content:none}
 .score tbody tr:last-child td{color:#1C1714;font-weight:700;font-size:16px}
 .score span{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px}
-.score .bi{background:#F0457A;color:#FFFFFF;border-radius:14px}.score .bo,.score .do{box-sizing:border-box;background:#FFFFFF;color:#1C1714;border:1.5px solid #E58A3A}.score .do{border-color:#B4532A;outline:1px solid #B4532A;outline-offset:-4px}
+.score .bi{background:#F0457A;color:#FFFFFF;border-radius:14px}.score .bo{border:1.5px solid #E58A3A}.score .do{border:1.5px solid #B4532A;box-shadow:inset 0 0 0 2px #FFFFFF,inset 0 0 0 3.5px #B4532A}
 .score .sum{color:#1C1714;font-weight:700}
-.kick{font-weight:600;font-size:18px;margin:20px 0 22px}
 .card .cta{width:100%;border:0;font-family:inherit;cursor:pointer}.card .dark{background:#1C1714}
 .plain{display:block;width:100%;min-height:48px;margin-top:6px;border:0;background:none;color:inherit;font:600 16px Inter,sans-serif;cursor:pointer}
 .card .small{text-align:center}
 button:focus-visible{outline:2px solid #1C1714;outline-offset:3px}
+/* picture on top, like a finished round in the app (David, 2 January 2027): drawn landscape, white page with round corners over it, the main button always in view */
+.pic .card{padding-top:0;padding-bottom:0}
+.pic header{position:absolute;z-index:2;top:0;left:0;right:0;max-width:480px;color:#FFFFFF}
+.top{position:relative;height:clamp(300px,43vh,368px);margin:0 -20px;padding:76px 20px 0;overflow:hidden;color:#FFFFFF}
+.art{position:absolute;inset:0;width:100%;height:100%}
+.top::after{content:'';position:absolute;inset:0;background:linear-gradient(rgba(28,23,20,.5),rgba(28,23,20,0) 40%,rgba(28,23,20,.45))}
+.top>:not(.art){position:relative;z-index:1}
+.club{font-weight:700;font-size:18px;line-height:24px;margin:0}.sub{font-size:15px;line-height:20px;margin:0}
+.top>.big{position:absolute;left:16px;bottom:44px;display:flex;align-items:flex-start;font:800 min(132px,34vw)/.8 Archivo,Inter,sans-serif;font-stretch:118%;letter-spacing:-.05em}
+.top>.wide{font-size:min(108px,27vw)}
+.big span{font-size:30px;line-height:1;letter-spacing:0;margin-left:14px}
+.pic .top>h1{position:absolute;left:20px;right:20px;bottom:44px;margin:0;font-size:34px}
+.sheet{position:relative;z-index:2;background:#FFFFFF;border-radius:24px 24px 0 0;margin:-24px -20px 0;padding:22px 20px 0}
+.sheet h1{font-size:28px;margin-bottom:22px}.sheet .lead{font-size:17px;margin-bottom:8px}
+.kept{font-size:15px;color:#64615F;margin:0 0 8px}
+.card .sec{font-size:18px;line-height:24px;font-weight:700;letter-spacing:0;margin:0 -20px 12px;padding:20px 20px 0;border-top:1px solid #DDDCDC}
+.one .at .sub{display:block;font-weight:400;color:#64615F}.one summary{padding:10px 0;box-sizing:border-box;line-height:1.35}
+.sheet .plain{margin-top:14px}
+.bar{position:sticky;bottom:0;z-index:3;margin:0 -20px;padding:16px 20px max(20px,env(safe-area-inset-bottom));background:linear-gradient(rgba(255,255,255,0),#FFFFFF 26%)}
+.bar .cta{font-family:Archivo,Inter,sans-serif;font-stretch:118%;font-weight:800;box-shadow:0 6px 18px rgba(28,23,20,.16)}
+@media (max-width:350px){.score tr>:first-child{width:36px}.score tbody tr:last-child td{font-size:14px}.score span{width:24px;height:24px}}
+@media (min-width:520px){.pic .card,.pic header{margin-top:24px}.top{border-radius:24px 24px 0 0}}
