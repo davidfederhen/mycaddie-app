@@ -18,7 +18,7 @@ With `TEST=app.test.cjs APP=<built app>` it checks sign-in and saving in the app
 folder off /mnt/project-files first, that drive can't run scripts.
 
 ## A sent card arrives, and the scorer is a partner (014_arrives.sql)
-Blocking only hides what waits between two players, it answers nothing: after unblocking everything sent is there. (Before 014 a block turned open questions into a "no" for good, while the scorer read "Sent".) `partner_news()` tells the time of sending and `again`. A card somebody else kept lists that player as a partner (trigger `met_scorer` on `cards`, all three ways a card gets to its player), and `my_partners()` has a row for it with state `card`. Others of the round aren't named there. A player's own list is never touched.
+Blocking only hides what waits between two players, it answers nothing: after unblocking everything sent is there. (Before 014 a block turned open questions into a "no" for good, while the scorer read "Sent".) `partner_news()` tells the time of sending and `again`. A card somebody else kept lists that player as a partner (trigger `met_scorer` on `cards`, all three ways a card gets to its player), and `my_partners()` has a row for it with state `card`. Since 015_everyone.sql everybody of the scorer's round is in that list (`inside.give_mates`), and it follows the scorer's list (trigger `pass_mates`). Entries that came this way have `theirs`; typed names come without a personId, so the player's phone never invites or sends for them. Own entries stay, whoever was taken out stays out.
 
 ## Reset (013_clear.sql, cloud.js, account.js)
 

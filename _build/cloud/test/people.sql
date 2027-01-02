@@ -40,6 +40,8 @@ create function public.age(d int) returns void language sql security definer as 
 create function public.offer(rn int) returns uuid language sql security definer as $$ select id from inside.person_cards where round_id=rid(rn) and taken_at is null limit 1 $$;
 create function public.keepit(k text, v text) returns void language sql security definer as $$ insert into box values (k,v) on conflict (k) do update set v=excluded.v $$;
 
+create function public.ours15(r uuid) returns void language sql security definer as $$ insert into card_private(card_id,owner,data) select c.id,c.owner,jsonb_build_object('round',jsonb_build_object('partners',jsonb_build_array(jsonb_build_object('name','Mike','personId',per(1)),jsonb_build_object('name','Bob','personId',gen_random_uuid())))) from cards c where c.round_id=r and c.owner=pid('d') on conflict (card_id) do update set data=excluded.data $$;
+create function public.names15(r uuid) returns text language sql security definer as $$ select string_agg(x->>'name', ',' order by i) from cards c join card_private p on p.card_id=c.id, jsonb_array_elements(p.data->'round'->'partners') with ordinality q(x,i) where c.round_id=r and c.owner=pid('b') $$;
 set role authenticated;
 -- typed names
 select be('d'); select put_person(per(1),rid(1),' Mike '); select put_person(per(2),rid(1),'Mike'); select t('Two Mikes are two people', $$jsonb_array_length(my_people())=2 and pp(1)->>'name'='Mike' and ps(1)='1:noscores' and days(1,1)=7$$);
@@ -63,7 +65,10 @@ select be('c'); select t('Without the link no offer', $$my_offers()='[]'$$); sel
 select be('d'); select no('The own link', $$select open_link(v('tok'))$$);
 select be('b'); select t('Another link isn''t ours', $$open_link('abcdefghijklmnopqrstuv')=false$$); select open_link(v('tok')); select t('Mike sees three cards, from whom, with his own round of the 30th', $$jsonb_array_length(my_offers()->0->'cards')=3 and my_offers()->0->'by'->>'name'='David F' and my_offers()->0->'cards'->1->>'own'=cid(11)::text and not my_offers()->0 ? 'name' and my_offers()->0->'cards'->0->'holes'='[5,null,6]'$$);
 select keepit('c1',offer(1)::text), keepit('c2',offer(2)::text), keepit('c3',offer(3)::text);
+-- 015: the scorer's list names the person, and it must not come back to them as a partner of their own round
+select ours15(rid(1));
 select keepit('got',take_cards(per(1),array[v('c1')::uuid],array[v('c2')::uuid])::text); select t('Takes one, joins one, leaves one', $$jsonb_array_length(v('got')::jsonb)=2 and v('got')::jsonb ? cid(11)::text$$);
+select t('015: Mike finds the scorer and Bob, not himself', $$names15(rid(1))='David F,Bob'$$);
 select t('Unsigned, his, with the scores', $$(select count(*) from cards where owner=pid('b') and round_id=rid(1) and signed_at is null and data->>'total'='91' and data->>'complete'='false')=1$$); select t('The offer is over, the same tap twice is once', $$my_offers()='[]' and take_cards(per(1),array[v('c1')::uuid])=v('got')::jsonb$$);
 select be('d'); select t('David sees who took which', $$pp(1)->'who'->>'handle'='miketan' and ps(1)='1:taken,2:taken,3:sent' and not pp(1) ? 'kept'$$); select t('and may open both', $$(select count(*) from jsonb_array_elements(my_partners()) x where x->>'state'='card')=2 and see_card(cid(11))->>'total'='91'$$); select no('No new link for somebody who joined', $$select person_link(per(1))$$); select no('no unlinking', $$select unlink_person(per(1))$$);
 select put_person(per(1),rid(4),'Mike',sc()); select t('A later round goes the other way', $$ps(1)='1:taken,2:taken,3:sent'$$);
