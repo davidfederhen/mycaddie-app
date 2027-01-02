@@ -53,7 +53,7 @@ footer{display:flex;align-items:center;justify-content:space-between;min-height:
 .score td+td::before{content:none}
 .score tbody tr:last-child td{color:#1C1714;font-weight:700;font-size:16px}
 .score span{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px}
-.score .bi{background:#F0457A;color:#FFFFFF;border-radius:14px}.score .bo{background:#F0B27A}.score .do{background:#B4532A;color:#FFFFFF}
+.score .bi{background:#F0457A;color:#FFFFFF;border-radius:14px}.score .bo,.score .do{box-sizing:border-box;background:#FFFFFF;color:#1C1714;border:1.5px solid #E58A3A}.score .do{border-color:#B4532A;outline:1px solid #B4532A;outline-offset:-4px}
 .score .sum{color:#1C1714;font-weight:700}
 .kick{font-weight:600;font-size:18px;margin:20px 0 22px}
 .card .cta{width:100%;border:0;font-family:inherit;cursor:pointer}.card .dark{background:#1C1714}
