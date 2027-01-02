@@ -240,7 +240,16 @@
   function runWays() { if (!ways) return; var mine = ways; track(mine.run()).then(function () { waysErr = ''; }, function (e) { if (ways === mine) waysErr = String(e && e.message || e).slice(0, 80); }); }
   function soon(ms) { next = next ? Math.min(next, Date.now() + ms) : Date.now() + ms; }
   // CardOffer listens for itself: built anew it would lose the ticks, and what comes after "Save"
-  function redraw() { seen = snap(); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName() && window.DCApp.activeName() !== 'CardOffer') window.DCApp.refresh(); }
+  // How often to ask the server for news of others: every 5 s while a screen that shows them is open and somebody uses the phone (David, 2027-01-02: two players side by side), every 10 s on Home,
+  // every 2 minutes otherwise, in a round and after 3 minutes without a touch. friends.js, reactions.js and partners.js go by this
+  var touched = Date.now(), PACE = { Main: 1e4, Profile: 5e3, PublicProfile: 5e3, Notifications: 5e3, RoundRecord: 5e3 };
+  ['pointerdown', 'keydown', 'scroll'].forEach(function (e) { document.addEventListener(e, function () { touched = Date.now(); }, { capture: true, passive: true }); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) touched = Date.now(); });
+  function pace() { return !document.hidden && navigator.onLine !== false && Date.now() - touched < 18e4 && PACE[window.DCApp && window.DCApp.activeName && window.DCApp.activeName()] || 12e4; }
+  // pulling a screen down: everything at once, own rounds and the news of others
+  function lookNow() { if (!session()) return; run(); ['Friends', 'Reactions', 'Partners', 'People'].forEach(function (k) { var x = window['keddie' + k]; if (x && x.refresh) x.refresh(true); }); }
+  // rebuilds the screen. Not while the ring of a pulled-down screen turns (0.9 s), or the page would jump back early (W585)
+  function redraw() { if (document.querySelector('[data-ptr-spin]')) { setTimeout(redraw, 150); return; } seen = snap(); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName() && window.DCApp.activeName() !== 'CardOffer') window.DCApp.refresh(); }
   // incoming rounds redraw the open screen, so wait while the player types or has a sheet open
   function calm() { var a = document.activeElement, n = window.DCApp && window.DCApp.activeName && window.DCApp.activeName(), el = n && window.DCApp.layerOf(n); return !!el && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !el.querySelector('[aria-modal="true"]'); }
   // screens save straight to localStorage, so look for a difference instead of asking each of them to report it
@@ -347,7 +356,7 @@
   // the test tools lie above everything and covered the sheet's buttons (David's test 27a, 2026-12-28)
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
-  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; ask = false; sure = true; open(); }, locked: locked, nameNow: nameNow, nameDone: nameDone, naming: naming, arriving: function () { return !!holding; }, lastVia: function () { return locked() ? (read(LOCK) || {}).how || '' : ''; }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run, clearAll: clearAll, toast: toast,
+  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; ask = false; sure = true; open(); }, locked: locked, nameNow: nameNow, nameDone: nameDone, naming: naming, arriving: function () { return !!holding; }, lastVia: function () { return locked() ? (read(LOCK) || {}).how || '' : ''; }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run, lookNow: lookNow, pace: pace, clearAll: clearAll, toast: toast,
     // for friends.js: who is signed in (null while the account is being deleted), whether the account's own data is here already, and calls to the server
     user: function () { var s = session(); return s && !goodbye(s) ? s.user : null; }, settled: function () { return !!sync && sync.status().ok && !!last.at; },
     // for people.js: may rounds be written into the open screen now, and: they were, so redraw and save

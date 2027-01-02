@@ -4,10 +4,10 @@
    until the partner has answered. Taken out of the round = taken out there too.
      sent(round, userId)    true = their scores are on the server, also those that went out by themselves before this rule. handed without sent() = waits for signal
      takeBack(round, userId) promise: the scores leave the server and the partner's Notifications, the partner stays in the round, sent() is false. Only a tap with a later handed sends again. Fails with 'saved' (they have the card already), 'offline' or 'failed'; shows no message itself
-     state(round, userId)   'card' = their card can be opened · 'in' = they confirmed · 'waiting' = no answer. A no and a block look the same as no answer, so the screens must not promise more · '' = not sent yet
+     state(round, userId)   'card' = their card can be opened · 'in' = they confirmed · 'waiting' = no answer. A no and a block look the same as no answer, so the screens must not promise more · '' = not sent yet. In a round somebody else kept for the player, everyone who played is a partner too (014, 015), and always 'card'. Entries that came that way have "theirs"; one with theirs and no userId is a typed name, with nothing to send
      card(round, partner)   promise of the partner's card of this round, shaped like a friend's round in keddieFriends.feed(), or null = nothing to open. Fails without signal. Takes partners by link too
    PLAYER, for Notifications.
-     news()                 [{ id, kind, who, at, day, course: { course, courseId, club, layout }, card: { total, par, holes: [score per hole], and as far as the scorer's round has them pars, start, from } or null, own: id of the player's own round or '' }], newest first
+     news()                 [{ id, kind, who, at, day, course: { course, courseId, club, layout }, card: { total, par, holes: [score per hole], and as far as the scorer's round has them pars, start, from } or null, own: id of the player's own round or '', again: taken back and sent again, how many times (missing = never) }], newest first. Belongs into the key of what was seen: id + kind + (again || '')
                             kind 'ask' = put into a round by somebody who isn't a friend (yes / no) · 'card' = their scores are there (add / no) · 'same' = the player has a round of that day already (same / no)
      answer(id, what)       'yes' | 'no' | 'add' | 'same'. The item goes at once; promise of the id of the player's round ('' for yes and no). After 'add' it is on the phone when the promise comes back. Failures show their own message, and the item comes back
    BLOCKING. Works in both directions, the other player isn't told. A blocked player's page is null, like one that isn't there.
@@ -100,7 +100,7 @@
   var A = root.keddieAccount, F = root.keddieFriends, P = null, user = null, last = 0;
   function tell() { root.dispatchEvent(new CustomEvent('keddie-partners')); }
   function follow() { var u = A.user(); if (u === user) return; user = u; if (!u) localStorage.removeItem(MEM); P = u ? new Partners({ ls: localStorage, user: u, rpc: A.rpc, changed: tell, ready: function () { return A.settled() && F.username().state === 'ok'; } }) : null; last = 0; tell(); }
-  function look(now) { if (!P || document.hidden) return; if (now || Date.now() - last > 12e4 || P.pending()) { if (!now && Date.now() - last < 8000) return; last = Date.now(); P.run().catch(function () {}); } }
+  function look(now) { if (!P || document.hidden) return; if (now || Date.now() - last > Math.min(12e4, 3 * A.pace()) || P.pending()) { if (!now && Date.now() - last < 8000) return; last = Date.now(); P.run().catch(function () {}); } }
   function failed(e) { var m = String(e && e.message || ''); console.warn('partners', e); A.toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : /already_in_round/.test(m) ? 'You already have this round' : /no_such_round/.test(m) ? 'This round is no longer here' : /no_such_player/.test(m) ? 'This player is no longer here' : 'That didn’t work. Please try again', /already|no_such/.test(m) ? 'warn' : 'bad'); if (/no_such_round|already/.test(m)) look(true); throw e; }
   var none = function () { return Promise.reject(new Error('signed out')); };
   function pause(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
