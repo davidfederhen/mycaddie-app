@@ -246,6 +246,8 @@
   ['pointerdown', 'keydown', 'scroll'].forEach(function (e) { document.addEventListener(e, function () { touched = Date.now(); }, { capture: true, passive: true }); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) touched = Date.now(); });
   function pace() { return !document.hidden && navigator.onLine !== false && Date.now() - touched < 18e4 && PACE[window.DCApp && window.DCApp.activeName && window.DCApp.activeName()] || 12e4; }
+  // pulling a screen down: everything at once, own rounds and the news of others
+  function lookNow() { if (!session()) return; run(); ['Friends', 'Reactions', 'Partners', 'People'].forEach(function (k) { var x = window['keddie' + k]; if (x && x.refresh) x.refresh(); }); }
   function redraw() { seen = snap(); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName() && window.DCApp.activeName() !== 'CardOffer') window.DCApp.refresh(); }
   // incoming rounds redraw the open screen, so wait while the player types or has a sheet open
   function calm() { var a = document.activeElement, n = window.DCApp && window.DCApp.activeName && window.DCApp.activeName(), el = n && window.DCApp.layerOf(n); return !!el && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !el.querySelector('[aria-modal="true"]'); }
@@ -353,7 +355,7 @@
   // the test tools lie above everything and covered the sheet's buttons (David's test 27a, 2026-12-28)
   var hide = document.createElement('style'); hide.textContent = 'body:has([data-account]) :is(#dcdbg,#dcrt,#dcfx,.dcgo){display:none!important}'; document.head.appendChild(hide);
 
-  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; ask = false; sure = true; open(); }, locked: locked, nameNow: nameNow, nameDone: nameDone, naming: naming, arriving: function () { return !!holding; }, lastVia: function () { return locked() ? (read(LOCK) || {}).how || '' : ''; }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run, pace: pace, clearAll: clearAll, toast: toast,
+  window.keddieAccount = { open: open, signOut: signOut, askDelete: function () { if (!session()) return; ask = false; sure = true; open(); }, locked: locked, nameNow: nameNow, nameDone: nameDone, naming: naming, arriving: function () { return !!holding; }, lastVia: function () { return locked() ? (read(LOCK) || {}).how || '' : ''; }, info: info, skip: skip, email: { send: sendCode, enter: enterCode, pending: pending, forget: function () { localStorage.removeItem(MAIL); } }, signedIn: function () { return !!session(); }, run: run, lookNow: lookNow, pace: pace, clearAll: clearAll, toast: toast,
     // for friends.js: who is signed in (null while the account is being deleted), whether the account's own data is here already, and calls to the server
     user: function () { var s = session(); return s && !goodbye(s) ? s.user : null; }, settled: function () { return !!sync && sync.status().ok && !!last.at; },
     // for people.js: may rounds be written into the open screen now, and: they were, so redraw and save
