@@ -30,7 +30,7 @@
   }
   // o: ls, user, rpc(name, args), now(), changed(), limit(answer) = no change of the username left, the old one is back
   function Friends(o) {
-    var ls = o.ls, now = o.now || Date.now, self = this, busy = null, turn = 0, tried = 0;
+    var ls = o.ls, now = o.now || Date.now, self = this, busy = null, quick = false, turn = 0, tried = 0;
     function read(k) { try { return JSON.parse(ls.getItem(k) || 'null'); } catch (e) { return null; } }
     function mem() { var m = read(MEM); return m && m.user === o.user ? m : { user: o.user, at: 0, people: {}, lists: { requests: [], followers: [], following: [], asked: [] }, feed: [], me: null }; }
     function keep(m) { var v = JSON.stringify(m); if (ls.getItem(MEM) === v) return; ls.setItem(MEM, v); if (o.changed) o.changed(); }
@@ -54,8 +54,16 @@
     this.username = function () { var me = mine(), m = mem(); return { handle: me.handle, state: !me.handle ? 'none' : m.me && m.me.tag === me.handle + '\n' + me.name ? m.me.state : 'wait' }; };
     this.check = function (h) { return o.rpc('check_handle', { handle: h }); };
 
+    // only who follows whom, for the quick checks. The rounds (they are big) come along only when the players I follow have changed
+    this.glance = function () {
+      if (busy) return busy; var t = turn; quick = true;
+      busy = (async function () {
+        var was = mem().lists.following.slice().sort().join(), x = await o.rpc('my_follows', {}), f = (x.following || []).filter(Boolean).map(function (p) { return p.id; }).sort().join() === was ? null : await o.rpc('friends_rounds', {});
+        if (t !== turn) return; var m = mem(); take(m, x); if (f) m.feed = f.filter(Boolean).map(toRound); keep(m);
+      })().finally(function () { busy = null; quick = false; if (t !== turn) { tried = 0; self.refresh().catch(function () {}); } }); return busy;
+    };
     this.refresh = function (force) {
-      if (busy) return busy; if (!force && now() - tried < 10000) return Promise.resolve(); tried = now(); var t = turn;
+      if (busy) { var again = function () { return self.refresh(force); }; return quick ? busy.then(again, again) : busy; } if (!force && now() - tried < 10000) return Promise.resolve(); tried = now(); var t = turn;
       busy = (async function () {
         await sayName(); await getCode().catch(function () {}); var x = await o.rpc('my_follows', {}), f = await o.rpc('friends_rounds', {});
         if (t !== turn) return; var m = mem(); take(m, x); m.feed = (f || []).filter(Boolean).map(toRound); m.at = now(); keep(m);
@@ -105,7 +113,8 @@
     if (!u) { F = null; localStorage.removeItem(MEM); localStorage.removeItem(WANT); tell(); return; }
     F = new Friends({ ls: localStorage, user: u, rpc: A.rpc, ready: A.settled, changed: tell, limit: function (a) { A.toast('You can change your username again on ' + new Date(a.again).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + '. It’s @' + a.handle + ' again', 'warn'); } }); tell(); look();
   }
-  function look() { if (F && !document.hidden) F.refresh().catch(function () {}); }
+  function look() { if (F && !document.hidden) { glanced = Date.now(); F.refresh().catch(function () {}); } }
+  var glanced = 0; function glance() { var p = A.pace(); if (!F || document.hidden || p >= SOON || Date.now() - glanced < p || !A.settled() || F.username().state !== 'ok') return; glanced = Date.now(); F.glance().catch(function () {}); }
   var none = function () { return Promise.reject(new Error('signed out')); }, api = { refresh: function () { look(); }, list: function () { return F && F.list(); }, person: function (id) { return F && F.person(id); }, feed: function () { return F ? F.feed() : []; }, username: function () { return F ? F.username() : { state: 'none', handle: '' }; },
     face: function (id) { var p = F && F.person(id); return p && p.photo ? api.picture(p.photo) : ''; },
     // any picture address from a search result or a page
@@ -132,7 +141,7 @@
   function openWish() { var w = F && F.username().state === 'ok' && kept(WANT); if (!w) return; localStorage.removeItem(WANT); F.follow(w.id, w.person).then(function () { A.toast('Request sent to ' + ((w.person || {}).name || 'your friend')); }, failed); }
   root.keddieFriends = api;
   root.addEventListener('keddie-account', follow_); root.addEventListener('online', look);
-  document.addEventListener('visibilitychange', look); setInterval(look, SOON); follow_();
+  document.addEventListener('visibilitychange', look); setInterval(look, SOON); setInterval(glance, 1000); follow_();
   // a new or changed username goes out as soon as nobody is typing in it any more
   setInterval(function () { var a = document.activeElement; if (F && F.username().state === 'wait' && A.settled() && !(a && a.tagName === 'INPUT')) look(); openWish(); }, 3000); setInterval(openInvite, 700);
 })(typeof window === 'undefined' ? globalThis : window);

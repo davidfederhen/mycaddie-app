@@ -29,6 +29,9 @@ const card = (u, day, extra = '{}') => { const r = crypto.randomUUID(), c = cryp
   // an old answer on its way must not undo the tap
   let go; d.slow = new Promise((r) => { go = r; }); clock += 11000; const old = d.f.refresh(); d.slow2 = 1; const an = d.f.answer(A, true); ok('tap while a look is on its way', d.f.list().followers[0] === A); go(); d.slow = null; await an; await old; await wait(300); ok('stays confirmed', d.f.list().followers[0] === A && !d.f.list().requests.length);
   ok('and offers to follow back', d.f.list().back[0].id === A);
+  // the quick check while a screen is open: rounds only when the players I follow have changed, an old answer never undoes a tap
+  let g0 = a.log.length; await a.f.glance(); ok('quick check: confirmed, the rounds come along', a.f.list().following[0] === D && a.f.feed().length > 0 && a.log.slice(g0).join() === 'my_follows,friends_rounds', a.log.slice(g0)); g0 = a.log.length; const was = a.told; await a.f.glance(); ok('nothing new: one small question, no redraw', a.log.slice(g0).join() === 'my_follows' && a.told === was, a.log.slice(g0));
+  g0 = a.log.length; clock += 11000; const q1 = a.f.glance(), q2 = a.f.refresh(); await q1; await q2; ok('a full look during a quick one still happens', a.log.slice(g0).includes('friends_rounds'), a.log.slice(g0));
   clock += 11000; await a.f.refresh(); l = a.f.list(); ok('she follows now, with news', l.following[0] === D && l.news[0].who === D && l.news[0].kind === 'yes' && !l.asked.length, l);
   const f = a.f.feed(); ok('his rounds, newest first, not the private one', f.map((r) => r.id).join() === 'f' + c2 + ',f' + c1, f.map((r) => r.id));
   ok('shaped like the own rounds', f[0].friend && f[0].player.id === D && f[0].date === '2026-12-30' && f[0].courseId === 'th-bm/east' && f[0].from === 10 && f[0].holes[0].score === 5 && f[0].route.v === 1 && f[0].teeTime === '' && f[0].total === 82, f[0]);
