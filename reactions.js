@@ -16,7 +16,7 @@
   function called(p) { return Object.assign({}, p, { name: (p.name || '').trim() || '@' + p.handle }); }
   // o: ls, user, rpc(name, args), now(), changed(), ready(), me() = { id, handle, name } of this player
   function Reactions(o) {
-    var ls = o.ls, now = o.now || Date.now, self = this, busy = null, turn = {}, want = {}, asked = {};
+    var ls = o.ls, now = o.now || Date.now, self = this, busy = null, turn = {}, want = {}, asked = {}, shown = {};
     function read(k) { try { return JSON.parse(ls.getItem(k) || 'null'); } catch (e) { return null; } }
     function mem() { var m = read(MEM); return m && m.user === o.user ? m : { user: o.user, cards: {}, news: [] }; }
     function keep(m) { var v = JSON.stringify(m); if (ls.getItem(MEM) === v) return; ls.setItem(MEM, v); if (o.changed) o.changed(); }
@@ -26,7 +26,7 @@
     function roundOf(card) { var r = saved(), id = Object.keys(r).find(function (k) { return r[k].card === card; }); return id || (o.known && o.known('f' + card) ? 'f' + card : ''); }
     this.cardOf = cardOf; this.isOwn = function (id) { return !!own(String(id)); };
 
-    this.of = function (id) { var c = cardOf(id); if (!c) return null; if (!asked[c] || now() - asked[c] > OLD) want[c] = 1; var x = mem().cards[c]; return x ? { likes: x.likes, liked: x.liked, comments: x.comments, who: x.who.map(called) } : null; };
+    this.of = function (id) { var c = cardOf(id); if (!c) return null; shown[c] = now(); if (!asked[c] || now() - asked[c] > OLD) want[c] = 1; var x = mem().cards[c]; return x ? { likes: x.likes, liked: x.liked, comments: x.comments, who: x.who.map(called) } : null; };
     this.waiting = function () { return Object.keys(want).length > 0; };
     // the numbers of all rounds somebody asked for, and the news. A tap that happened meanwhile wins over the answer (turn)
     this.run = function (news) {
@@ -58,6 +58,8 @@
     this.report = function (id, comment) { return less(id, 'report_comment', comment); };
     this.news = function () { return mem().news.map(function (n) { return Object.assign({}, n, { id: n.id || 'l' + n.card + n.at, round: roundOf(n.card), who: called(n.who), player: n.player && called(n.player) }); }); };
     this.stale = function () { asked = {}; };
+    // the rounds a screen showed last: ask again, also when nothing makes the screen ask
+    this.again = function () { Object.keys(shown).sort(function (x, y) { return shown[y] - shown[x]; }).slice(0, 30).forEach(function (c) { want[c] = 1; }); };
   }
   if (typeof module !== 'undefined' && module.exports) { module.exports = { Reactions: Reactions }; return; }
 
@@ -67,7 +69,7 @@
   function me() { var p = {}; try { p = (JSON.parse(localStorage.getItem(DATA) || '{}') || {}).profile || {}; } catch (e) {} return { id: user, handle: String(p.handle || '').replace(/^@/, '').toLowerCase(), name: String(p.name || [p.firstName, p.lastName].filter(Boolean).join(' ')).trim() }; }
   function follow() { var u = A.user(); if (u === user) return; user = u; if (!u) localStorage.removeItem(MEM); last = 0;
     P = u ? new Reactions({ ls: localStorage, user: u, rpc: A.rpc, changed: tell, ready: A.settled, me: me, known: function (id) { return F.feed().some(function (r) { return r.id === id; }); } }) : null; tell(); }
-  function look(now) { if (!P || document.hidden) return; var news = now || Date.now() - last > 12e4; if (!news && !P.waiting()) return; if (news && A.settled()) last = Date.now(); P.run(news).catch(function () {}); }
+  function look(now) { if (!P || document.hidden) return; var p = A.pace(), news = now || Date.now() - last >= p; if (!news && !P.waiting()) return; if (news && A.settled()) { last = Date.now(); if (p < 12e4) P.again(); } P.run(news).catch(function () {}); }
   function failed(e) { var m = String(e && e.message || ''); console.warn('reactions', e); A.toast(navigator.onLine === false || e instanceof TypeError ? 'No connection. Try again when you have signal' : /profile_first/.test(m) ? 'Choose a username first, under You' : /no_such_round/.test(m) ? 'This round is no longer here' : /too_long/.test(m) ? 'That’s too long. 500 letters at most' : /too_many/.test(m) ? 'That’s a lot at once. Try again in an hour' : 'That didn’t work. Please try again', /profile_first|no_such|too_/.test(m) ? 'warn' : 'bad'); throw e; }
   var none = function () { return Promise.reject(new Error('signed out')); }, api = {
     of: function (r) { return P ? P.of(r) : null; },
@@ -78,5 +80,5 @@
   ['likes', 'comments'].forEach(function (k) { api[k] = function (r) { return P ? P[k](r) : none(); }; });
   ['add', 'remove', 'report'].forEach(function (k) { api[k] = function (r, x) { return P ? P[k](r, x).catch(failed) : none(); }; });
   root.keddieReactions = api;
-  root.addEventListener('keddie-account', follow); root.addEventListener('online', function () { look(true); }); document.addEventListener('visibilitychange', function () { look(); }); setInterval(look, 1500); follow();
+  root.addEventListener('keddie-account', follow); root.addEventListener('online', function () { look(true); }); document.addEventListener('visibilitychange', function () { look(); }); setInterval(look, 1000); follow();
 })(typeof window === 'undefined' ? globalThis : window);
