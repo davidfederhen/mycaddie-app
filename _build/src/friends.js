@@ -16,7 +16,7 @@
      picture(file)     the same for the photo of a search result or page
      invite()          this player's link ('' without a username), share() opens the phone's share sheet with it or copies it
      invited()         the username of the player whose link opened keddie, until their page was shown
-     refresh()         looks for news now (at most every 10 s)
+     refresh()         looks for news now (at most every 10 s, with true always)
    Event "keddie-friends" on window = something changed. */
 (function (root) {
   var MEM = 'keddie.friends', DATA = 'mycaddie.data', LISTS = ['requests', 'followers', 'following', 'asked'], DAY = 864e5;
@@ -113,9 +113,9 @@
     if (!u) { F = null; localStorage.removeItem(MEM); localStorage.removeItem(WANT); tell(); return; }
     F = new Friends({ ls: localStorage, user: u, rpc: A.rpc, ready: A.settled, changed: tell, limit: function (a) { A.toast('You can change your username again on ' + new Date(a.again).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + '. It’s @' + a.handle + ' again', 'warn'); } }); tell(); look();
   }
-  function look() { if (F && !document.hidden) { glanced = Date.now(); F.refresh().catch(function () {}); } }
+  function look(force) { if (F && !document.hidden) { glanced = Date.now(); F.refresh(force === true).catch(function () {}); } }
   var glanced = 0; function glance() { var p = A.pace(); if (!F || document.hidden || p >= SOON || Date.now() - glanced < p || !A.settled() || F.username().state !== 'ok') return; glanced = Date.now(); F.glance().catch(function () {}); }
-  var none = function () { return Promise.reject(new Error('signed out')); }, api = { refresh: function () { look(); }, list: function () { return F && F.list(); }, person: function (id) { return F && F.person(id); }, feed: function () { return F ? F.feed() : []; }, username: function () { return F ? F.username() : { state: 'none', handle: '' }; },
+  var none = function () { return Promise.reject(new Error('signed out')); }, api = { refresh: function (force) { look(force); }, list: function () { return F && F.list(); }, person: function (id) { return F && F.person(id); }, feed: function () { return F ? F.feed() : []; }, username: function () { return F ? F.username() : { state: 'none', handle: '' }; },
     face: function (id) { var p = F && F.person(id); return p && p.photo ? api.picture(p.photo) : ''; },
     // any picture address from a search result or a page
     picture: function (file) { if (!F || !file) return ''; if (faces[file] === undefined) { faces[file] = ''; var mine = F; A.file(file).then(function (b) { if (F !== mine) return; faces[file] = URL.createObjectURL(b); tell(); }, function () { setTimeout(function () { if (!faces[file]) delete faces[file]; }, 60000); }); } return faces[file]; } };

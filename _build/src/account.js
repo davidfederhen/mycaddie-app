@@ -247,8 +247,9 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) touched = Date.now(); });
   function pace() { return !document.hidden && navigator.onLine !== false && Date.now() - touched < 18e4 && PACE[window.DCApp && window.DCApp.activeName && window.DCApp.activeName()] || 12e4; }
   // pulling a screen down: everything at once, own rounds and the news of others
-  function lookNow() { if (!session()) return; run(); ['Friends', 'Reactions', 'Partners', 'People'].forEach(function (k) { var x = window['keddie' + k]; if (x && x.refresh) x.refresh(); }); }
-  function redraw() { seen = snap(); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName() && window.DCApp.activeName() !== 'CardOffer') window.DCApp.refresh(); }
+  function lookNow() { if (!session()) return; run(); ['Friends', 'Reactions', 'Partners', 'People'].forEach(function (k) { var x = window['keddie' + k]; if (x && x.refresh) x.refresh(true); }); }
+  // rebuilds the screen. Not while the ring of a pulled-down screen turns (0.9 s), or the page would jump back early (W585)
+  function redraw() { if (document.querySelector('[data-ptr-spin]')) { setTimeout(redraw, 150); return; } seen = snap(); if (window.DCApp && window.DCApp.activeName && window.DCApp.activeName() && window.DCApp.activeName() !== 'CardOffer') window.DCApp.refresh(); }
   // incoming rounds redraw the open screen, so wait while the player types or has a sheet open
   function calm() { var a = document.activeElement, n = window.DCApp && window.DCApp.activeName && window.DCApp.activeName(), el = n && window.DCApp.layerOf(n); return !!el && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !el.querySelector('[aria-modal="true"]'); }
   // screens save straight to localStorage, so look for a difference instead of asking each of them to report it
