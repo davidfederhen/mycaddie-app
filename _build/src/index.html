@@ -71,7 +71,9 @@ input,textarea,[contenteditable=""],[contenteditable=true]{-webkit-user-select:t
 .dc-layer[data-kind=sheet]:not([data-slider]) [data-ch-root]{background:rgba(20,24,21,0.35)!important}
 [data-proto-statusbar],[data-proto-picker]{display:none!important}
 /* lists stop at their ends instead of dragging the screen behind them (iOS keyboard open) */
-#stage *{overscroll-behavior:contain}
+/* only on boxes that really scroll (W412, 2 Jan 2027): on every box it made newer Chrome versions ignore each flick that began on a picture or a sideways strip (flow272) */
+#stage [style*="overflow-y: auto"],#stage [style*="overflow-y:auto"],#stage [style*="overflow: hidden auto"],#stage [style*="overflow: auto;"],#stage [style*="overflow: scroll"]{overscroll-behavior-y:contain}
+#stage [style*="overflow-x: auto"],#stage [style*="overflow-x:auto"],#stage [style*="overflow: auto hidden"],#stage [style*="overflow: auto;"],#stage [style*="overflow: scroll"]{overscroll-behavior-x:contain}
 #stage.kb [data-search-list]{padding-bottom:calc(28px + var(--kb,0px))!important}
 .dc-kbpad::after{content:'';display:block;flex:none;height:var(--kbpad,0px)}
 #stage.kb [data-fold-dock],#stage.kb [data-fold]{visibility:hidden!important}
