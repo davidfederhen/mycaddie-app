@@ -58,7 +58,7 @@ select be('d'); select yes('David keeps one of his cards private', $$update card
 select be('a');
 select t('Tom claims his card', format('claim_card(%L) is not null', (select v from box where k='link')));
 select t('Tom sees the round and his card; David''s only through see_card', $$(select count(*) from rounds)=1 and (select count(*) from cards)=1 and see_card('20000000-0000-0000-0000-00000000000d') is not null$$);
-select t('Tom can''t see David''s notes', $$(select count(*) from card_private)=0$$);
+select t('Tom can''t see David''s notes', $$(select count(*) from card_private where owner<>auth.uid() or data::text like '%secret%')=0$$);
 select t('Tom plays in the round and still can''t see David''s photos', $$(select (select count(*) from photos)+(select count(*) from storage.objects where bucket_id='photos'))=0$$);
 select yes('Tom corrects his score', $$update cards set data='{"s":4}' where id='20000000-0000-0000-0000-00000000000a'$$);
 select t('What David wrote is kept beside it', $$(select kept_data->>'s'='6' from cards where id='20000000-0000-0000-0000-00000000000a')$$);
@@ -84,7 +84,8 @@ select delete_my_account();
 select no('A second phone still signed in can''t leave a file behind', $$insert into storage.objects(bucket_id,name) values ('photos','00000000-0000-0000-0000-00000000000d/late.jpg')$$);
 select yes('Deleting twice does no harm', 'select delete_my_account()');
 reset role;
-select t('Nothing of David is left', $$(select (select count(*) from auth.users where email='david')+(select count(*) from profiles)+(select count(*) from private_parts)+(select count(*) from photos)+(select count(*) from card_private)+(select count(*) from rounds where started_by is not null)+(select count(*) from cards where keeper is not null or owner is distinct from '00000000-0000-0000-0000-00000000000a'))=0$$);
+-- 014: Tom's own list of who he played with keeps the name, as if he had typed it
+select t('Nothing of David is left', $$(select (select count(*) from auth.users where email='david')+(select count(*) from profiles)+(select count(*) from private_parts)+(select count(*) from photos)+(select count(*) from card_private where owner is distinct from '00000000-0000-0000-0000-00000000000a')+(select count(*) from rounds where started_by is not null)+(select count(*) from cards where keeper is not null or owner is distinct from '00000000-0000-0000-0000-00000000000a'))=0$$);
 set role authenticated; select be('a');
 select t('Tom''s claimed card survives David''s account', $$(select count(*) from cards)=1 and (select count(*) from rounds)=1$$);
 
